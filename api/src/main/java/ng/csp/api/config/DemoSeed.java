@@ -32,19 +32,20 @@ public class DemoSeed implements CommandLineRunner {
   private static final Logger log = LoggerFactory.getLogger(DemoSeed.class);
 
   /*
-   * Keycloak subjects for the demo realm's console accounts.
+   * Subjects for the console accounts.
    *
-   * These are the `id` values pinned in deploy/local/keycloak-realm.json. They
-   * have to be written down in both places: Keycloak owns the identity, this
-   * table owns the sponsor scope, and the subject is the only thing that joins
-   * them. Change one and you must change the other.
+   * These are the `sub` values an environment-configured console account must
+   * carry to land on the seeded officer (see AuthServerProperties). The
+   * authorization server owns the identity, this table owns the sponsor scope,
+   * and the subject is the only thing that joins them. Change one and you must
+   * change the other.
    */
-  private static final String KC_AMINA = "11111111-0000-4000-8000-000000000001";
-  private static final String KC_MUSA = "11111111-0000-4000-8000-000000000002";
-  private static final String KC_NGOZI = "11111111-0000-4000-8000-000000000003";
-  private static final String KC_IBRAHIM = "11111111-0000-4000-8000-000000000004";
-  private static final String KC_ASSESSOR = "11111111-0000-4000-8000-000000000005";
-  private static final String KC_OPS = "11111111-0000-4000-8000-000000000006";
+  private static final String SUBJECT_AMINA = "11111111-0000-4000-8000-000000000001";
+  private static final String SUBJECT_MUSA = "11111111-0000-4000-8000-000000000002";
+  private static final String SUBJECT_NGOZI = "11111111-0000-4000-8000-000000000003";
+  private static final String SUBJECT_IBRAHIM = "11111111-0000-4000-8000-000000000004";
+  private static final String SUBJECT_ASSESSOR = "11111111-0000-4000-8000-000000000005";
+  private static final String SUBJECT_OPS = "11111111-0000-4000-8000-000000000006";
 
   private static final long PREMIUM = Money.PREMIUM_STANDARD;
 
@@ -165,12 +166,13 @@ public class DemoSeed implements CommandLineRunner {
      * rather than being told about it.
      *
      * Keyed by `oidc_subject` and not by a phone number, because the console
-     * door is Keycloak — an OTP sign-in is refused for these roles on purpose
-     * (see AuthService: the query filters to member and next_of_kin, so a
-     * preparer cannot skip TOTP by asking for an SMS). The subjects match the
-     * pinned user ids in deploy/local/keycloak-realm.json. Without that pinning
-     * the realm mints a random subject, resolveOidcUser finds nobody, and the
-     * first sign-in silently creates a *second* Amina Bello alongside this one.
+     * door is the authorization server — an OTP sign-in is refused for these
+     * roles on purpose (see AuthService: the query filters to member and
+     * next_of_kin, so a preparer cannot skip the console sign-in by asking for
+     * an SMS). The subjects match the `sub` values of the environment-configured
+     * console accounts. Without that pinning the server mints a subject that
+     * matches nothing, resolveOidcUser finds nobody, and the first sign-in
+     * silently creates a *second* Amina Bello alongside this one.
      */
     /*
      * `lastSeenDaysAgo` is part of the story, not decoration. An account nobody
@@ -183,10 +185,10 @@ public class DemoSeed implements CommandLineRunner {
     record Staff(String subject, String name, String email, String role, Integer lastSeenDaysAgo) {}
     for (var s :
         List.of(
-            new Staff(KC_AMINA, "Amina Bello", "a.bello@education.gov.ng", "sponsor_preparer", 0),
-            new Staff(KC_MUSA, "Musa Danjuma", "m.danjuma@education.gov.ng", "sponsor_approver", 2),
-            new Staff(KC_NGOZI, "Ngozi Eze", "n.eze@education.gov.ng", "sponsor_viewer", 23),
-            new Staff(KC_IBRAHIM, "Ibrahim Sule", "i.sule@education.gov.ng", "sponsor_admin", null))) {
+            new Staff(SUBJECT_AMINA, "Amina Bello", "a.bello@education.gov.ng", "sponsor_preparer", 0),
+            new Staff(SUBJECT_MUSA, "Musa Danjuma", "m.danjuma@education.gov.ng", "sponsor_approver", 2),
+            new Staff(SUBJECT_NGOZI, "Ngozi Eze", "n.eze@education.gov.ng", "sponsor_viewer", 23),
+            new Staff(SUBJECT_IBRAHIM, "Ibrahim Sule", "i.sule@education.gov.ng", "sponsor_admin", null))) {
       db.sql(
               """
               INSERT INTO users (oidc_subject, full_name, email, role, sponsor_id, last_seen_at)
@@ -207,8 +209,8 @@ public class DemoSeed implements CommandLineRunner {
               (:assessor, 'A. Bello', 'assessor@csp.ng', 'assessor'),
               (:ops, 'CSP Operations', 'ops@csp.ng', 'csp_admin')
             """)
-        .param("assessor", KC_ASSESSOR)
-        .param("ops", KC_OPS)
+        .param("assessor", SUBJECT_ASSESSOR)
+        .param("ops", SUBJECT_OPS)
         .update();
 
     var adaeze = memberIds.get("federal");
@@ -219,13 +221,13 @@ public class DemoSeed implements CommandLineRunner {
     log.info("seeded {} sponsors, {} members", SPONSORS.size(), MEMBERS.size());
     log.info("  member app — sign in with a phone number and the SMS code:");
     log.info("    +234 803 000 0214   Adaeze Okafor (federal rail)");
-    log.info("  console — sign in through Keycloak (username / password):");
-    log.info("    amina    / password   Amina Bello    preparer");
-    log.info("    musa     / password   Musa Danjuma   approver");
-    log.info("    ngozi    / password   Ngozi Eze      viewer");
-    log.info("    ibrahim  / password   Ibrahim Sule   admin");
-    log.info("    assessor / password   A. Bello       assessor");
-    log.info("    ops      / password   CSP Operations csp_admin");
+    log.info("  console — sign in with an environment-configured account (see SETUP.md):");
+    log.info("    Amina Bello    preparer");
+    log.info("    Musa Danjuma   approver");
+    log.info("    Ngozi Eze      viewer");
+    log.info("    Ibrahim Sule   admin");
+    log.info("    A. Bello       assessor");
+    log.info("    CSP Operations csp_admin");
   }
 
   /**

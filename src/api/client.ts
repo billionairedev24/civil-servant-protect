@@ -171,7 +171,7 @@ export class CspApi {
 
   // ── Sign in ────────────────────────────────────────────────────────────────
 
-  /** Members and next of kin. Console roles come through Keycloak instead. */
+  /** Members and next of kin. Console roles come through the authorization server instead. */
   async requestOtp(msisdn: string): Promise<{ challengeId: string; expiresIn: number; devCode?: string }> {
     return this.call('POST', '/v1/auth/otp', { msisdn }, { anonymous: true })
   }
@@ -206,7 +206,7 @@ export class CspApi {
     return tokens
   }
 
-  /** For the console, whose tokens are minted by Keycloak rather than by us. */
+  /** For the console, whose tokens are minted by the authorization server rather than by us. */
   adopt(accessToken: string, refreshToken = ''): void {
     this.tokens.write({ accessToken, refreshToken })
   }

@@ -11,10 +11,10 @@ import { C } from '../../theme/tokens'
 /**
  * The console's front door.
  *
- * Keycloak, not a form. The realm holds the eight roles and enforces TOTP, and
- * an officer's account is administered where the rest of their MDA access is —
- * which is also what makes SSO to OAGF later a configuration change rather than
- * a rewrite.
+ * The authorization server, not a form. The Spring Authorization Server holds
+ * the console accounts and their roles, and an officer's account is administered
+ * where the rest of their MDA access is — which is also what makes SSO to OAGF
+ * later a configuration change rather than a rewrite.
  *
  * Shown only when running live and signed out. On fixtures the console opens
  * straight onto the dashboard, because there is nothing to sign in to.
@@ -30,9 +30,9 @@ export function ConsoleSignIn() {
   const config = useMemo(configFromEnv, [])
 
   /*
-   * Handle the redirect back from Keycloak, if this is one.
+   * Handle the redirect back from the authorization server, if this is one.
    *
-   * Exactly once. The exchange consumes the PKCE verifier and Keycloak honours
+   * Exactly once. The exchange consumes the PKCE verifier and the server honours
    * an authorization code a single time, so a second run finds neither and
    * reports a failed sign-in to someone who signed in perfectly well. React's
    * StrictMode double-invokes effects in development precisely to surface this.
