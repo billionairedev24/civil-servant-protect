@@ -10,7 +10,8 @@ import type { Session } from './types'
  *
  * Two mechanisms, because there are two kinds of person. A member has a phone
  * number and nothing else, so they get an SMS code. A finance officer has an MDA
- * account with TOTP, so they get Keycloak. Forcing either through the other's
+ * account, so they sign in through the authorization server. Forcing either through
+ * the other's
  * mechanism makes it worse for them — see SecurityConfig on the server, which
  * splits the same way.
  *
@@ -36,7 +37,7 @@ interface AuthActions {
   submitKinCode: (challengeId: string, code: string) => Promise<boolean>
   /** Step two. Resolves true when the code was right. */
   submitCode: (challengeId: string, code: string) => Promise<boolean>
-  /** Console: hand over the token Keycloak issued. */
+  /** Console: hand over the token the authorization server issued. */
   adoptConsoleToken: (accessToken: string) => void
   signOut: () => void
   clearError: () => void

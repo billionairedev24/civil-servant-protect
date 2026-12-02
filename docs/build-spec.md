@@ -43,7 +43,7 @@ Level 1 assets or a DR exemption NITDA has actually granted.
 | Database | **PostgreSQL 16 · Patroni HA** | Partitioned by cycle; row-level security by rail; pgAudit; append-only audit table with hash chain. | — |
 | Object storage | **S3-compatible (MinIO / Ceph)** | Roll files, PGP signatures, claim evidence; server-side encryption; object lock for audit retention. | Provider object store if S3 API |
 | Cache / events | **Redis 7 · Kafka 3** | Redis: OTP challenges, rate limits, console sessions. Kafka: load-stage events, audit stream, SMS/USSD outbox. | Redis Streams instead of Kafka at v1 scale |
-| Console identity | **Keycloak (OIDC) · TOTP MFA** | 8 roles as realm roles; SSO-ready for OAGF later; every action carries the user id into audit. | Azure AD B2C only if hosted in-country |
+| Console identity | **Spring Authorization Server (OIDC)** | 8 roles; SSO-ready for OAGF later; every action carries the user id into audit. | Azure AD B2C only if hosted in-country |
 | Member identity | **Custom: NIN+DOB lookup · SMS OTP · device-bound refresh token** | No accounts to create; biometrics stay on device; rate limits at the gateway. | — |
 | Integration adapters | **Spring Boot services**: `nimc-adapter` (JAX-WS SOAP over IPsec) · `comms` (SMS/USSD REST) · `payout` (NIBSS REST) · SFTP (Apache MINA) | Each external system isolated in its own service with Resilience4j circuit breaker and a replay log. | Apache Camel routes |
 | Platform | **Kubernetes · Terraform · Helm · ArgoCD · GitLab CI** | Runs identically on GBB, any NITDA-registered provider, or a hyperscaler if policy allows; signed images. | OpenShift |

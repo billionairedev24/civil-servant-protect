@@ -15,7 +15,7 @@ come from the seeded database, not from fixtures.
 |---|---|
 | **Member sign-in** | Phone number → SMS code → session. Device-bound refresh token, so a reload does not cost another SMS. |
 | **Member app** (`/m`, `/`) | See cover and who it pays, read the contribution ledger, open the protection card, edit and confirm beneficiaries, see and change family cover at the server's quoted price, **file a claim with its papers**, and track it. |
-| **Console sign-in** | Keycloak, OIDC + PKCE, eight realm roles carried into every request. |
+| **Console sign-in** | Spring Authorization Server, OIDC + PKCE, eight console roles carried into every request. |
 | **Console — collection** | Upload a monthly schedule (chunked, restartable, 50,000 rows in ~7s), watch the load, work the reconciliation queue under maker–checker, close a cycle, read the direct-debit run and the remittance history. |
 | **Console — people** | Enrol one member or a staff list against NIMC, take somebody off the schedule with their cover intact, search the roster, read claims as an employer may see them. |
 | **Console — claims** | An assessor works the queue: read each claim's trail, open the evidence itself, approve, decline or ask for more — and operations pays it, which the assessor who approved it cannot. |
