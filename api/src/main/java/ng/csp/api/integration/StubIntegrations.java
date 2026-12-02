@@ -43,7 +43,9 @@ public class StubIntegrations {
             ReplayLog.Call.once("comms", "send_otp", subject, "otp:" + subject),
             Redacted.of("channel", "sms").msisdn("to", msisdn).withheld("code").build(),
             () -> {
-              log.info("SMS (stub) to {}: your code is {}", Redacted.maskMsisdn(msisdn), code);
+              // The code itself is never logged: it lives only in the OTP store,
+              // for five minutes, and that is the only copy.
+              log.info("SMS (stub) to {}: one-time code sent", Redacted.maskMsisdn(msisdn));
               return new Accepted("stub-" + UUID.randomUUID(), "accepted");
             });
       }

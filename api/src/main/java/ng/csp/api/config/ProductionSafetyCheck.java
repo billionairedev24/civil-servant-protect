@@ -41,10 +41,19 @@ public class ProductionSafetyCheck implements InitializingBean {
       throw new IllegalStateException(
           """
           Refusing to start: csp.auth-server.enabled is true under the prod profile.
-          The embedded demo authorization server holds hardcoded test passwords. Detach it into \
-          a backed OIDC service, set CSP_AUTH_SERVER_ENABLED=false on this API, and point \
+          The embedded authorization server is a demo component: its signing key is generated at \
+          startup and its accounts live in this process's environment. Detach it into a backed \
+          OIDC service, set CSP_AUTH_SERVER_ENABLED=false on this API, and point \
           CSP_OIDC_ISSUER_URI at the external issuer.""");
     }
+    if (props.jwtSecret() == null || props.jwtSecret().isBlank()) {
+      throw new IllegalStateException(
+          """
+          Refusing to start: csp.jwt-secret is unset under the prod profile.
+          Member tokens would be signed with no key at all. Put a secret of at least 32 \
+          characters in Vault and set JWT_SECRET.""");
+    }
+
     if (props.otp().isRelaxed()) {
       throw new IllegalStateException(
           """
