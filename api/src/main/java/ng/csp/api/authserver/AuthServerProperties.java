@@ -1,6 +1,7 @@
 package ng.csp.api.authserver;
 
 import java.util.List;
+import java.util.Optional;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
@@ -17,7 +18,28 @@ public record AuthServerProperties(
     String issuerUri,
     String clientId,
     List<String> redirectUris,
-    List<String> postLogoutRedirectUris) {
+    List<String> postLogoutRedirectUris,
+    List<ConsoleUser> consoleUsers) {
+
+  /**
+   * One console account, supplied by the operator — never committed.
+   *
+   * <p>Bound from the environment, one account per index: {@code
+   * CSP_AUTH_SERVER_CONSOLE_USERS_0_USERNAME}, {@code _PASSWORD}, {@code _SUBJECT}, {@code _ROLE},
+   * {@code _FULL_NAME}, {@code _EMAIL}, {@code _SPONSOR_REF}. The password comes from the secret
+   * store and is held only in memory; it is BCrypt-hashed when the account is looked up, never
+   * written down. The subject is the {@code sub} the token carries, so it must match the seeded
+   * {@code users.oidc_subject} for the account to land on a seeded officer — see DemoSeed. With no
+   * accounts configured, console sign-in has no valid sign-in.
+   */
+  public record ConsoleUser(
+      String subject,
+      String username,
+      String password,
+      String fullName,
+      String email,
+      String role,
+      String sponsorRef) {}
 
   public AuthServerProperties {
     if (issuerUri == null || issuerUri.isBlank()) {
@@ -37,5 +59,15 @@ public record AuthServerProperties(
       postLogoutRedirectUris =
           List.of("http://localhost:5173/console", "http://localhost:5174/console");
     }
+    if (consoleUsers == null) {
+      consoleUsers = List.of();
+    }
+  }
+
+  public Optional<ConsoleUser> findByUsername(String username) {
+    if (username == null) {
+      return Optional.empty();
+    }
+    return consoleUsers.stream().filter(u -> username.equals(u.username())).findFirst();
   }
 }

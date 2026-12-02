@@ -12,6 +12,9 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * <p>Kept self-contained (plain HTML, no template engine dependency) so the auth server package can
  * be extracted later without carrying UI templates.
+ *
+ * <p>Console accounts are configured by the operator through the environment — see {@link
+ * AuthServerProperties} — and are never listed here.
  */
 @RestController
 @ConditionalOnProperty(name = "csp.auth-server.enabled", havingValue = "true", matchIfMissing = true)
@@ -38,18 +41,6 @@ public class AuthServerLoginController {
       banner = "<div class=\"alert ok\">You have been signed out.</div>";
     }
 
-    var accounts = new StringBuilder();
-    for (var u : ConsoleUsers.all()) {
-      accounts
-          .append("<button type=\"button\" class=\"pill\" onclick=\"pick('")
-          .append(escape(u.username()))
-          .append("')\"><strong>")
-          .append(escape(u.username()))
-          .append("</strong><span>")
-          .append(escape(u.role()))
-          .append("</span></button>");
-    }
-
     return """
         <!doctype html>
         <html lang="en">
@@ -72,12 +63,6 @@ public class AuthServerLoginController {
             .alert { padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-bottom: 12px; }
             .err { background: #FBEFEA; border: 1px solid #E2B3A3; color: #7C2B14; }
             .ok { background: #E8F1EC; border: 1px solid #A9C5B6; color: #03502A; }
-            .demo { margin-top: 20px; padding-top: 16px; border-top: 1px solid #E2E1DA; }
-            .demo-title { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #636C67; margin-bottom: 8px; }
-            .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
-            .pill { text-align: left; padding: 7px 9px; border-radius: 8px; border: 1px solid #DAD8CE; background: #F7F6F2; cursor: pointer; display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
-            .pill:hover { border-color: #046A38; background: #F1F6F3; }
-            .pill span { color: #5C6560; font-size: 11px; }
           </style>
         </head>
         <body>
@@ -94,21 +79,10 @@ public class AuthServerLoginController {
               <input id="password" name="password" type="password" autocomplete="current-password" required>
               <button type="submit">Sign in</button>
             </form>
-            <div class="demo">
-              <div class="demo-title">Demo accounts (password: password)</div>
-              <div class="grid">%s</div>
-            </div>
           </main>
-          <script>
-            function pick(u) {
-              document.getElementById('username').value = u;
-              document.getElementById('password').value = 'password';
-              document.getElementById('username').focus();
-            }
-          </script>
         </body>
         </html>
-        """.formatted(banner, csrfField, accounts);
+        """.formatted(banner, csrfField);
   }
 
   private static String escape(String value) {

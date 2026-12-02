@@ -99,9 +99,9 @@ public class AuthServerConfig {
   }
 
   @Bean
-  UserDetailsService authServerUsers(PasswordEncoder encoder) {
+  UserDetailsService authServerUsers(PasswordEncoder encoder, AuthServerProperties props) {
     return username ->
-        ConsoleUsers.findByUsername(username)
+        props.findByUsername(username)
             .map(
                 u ->
                     User.withUsername(u.username())
@@ -183,14 +183,14 @@ public class AuthServerConfig {
    * and ID tokens so the resource server resolves them identically to a detached OIDC provider.
    */
   @Bean
-  OAuth2TokenCustomizer<JwtEncodingContext> consoleTokenCustomizer() {
+  OAuth2TokenCustomizer<JwtEncodingContext> consoleTokenCustomizer(AuthServerProperties props) {
     return context -> {
       var tokenType = context.getTokenType().getValue();
       if (!OAuth2TokenType.ACCESS_TOKEN.getValue().equals(tokenType)
           && !"id_token".equals(tokenType)) {
         return;
       }
-      var user = ConsoleUsers.findByUsername(context.getPrincipal().getName()).orElse(null);
+      var user = props.findByUsername(context.getPrincipal().getName()).orElse(null);
       if (user == null) {
         return;
       }

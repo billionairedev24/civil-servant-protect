@@ -129,6 +129,11 @@ csp:
   auth-server:
     # Embedded Spring Authorization Server for local/demo monoliths. Detach later by
     # setting CSP_AUTH_SERVER_ENABLED=false and CSP_OIDC_ISSUER_URI to the new host.
+    # Console accounts are supplied by the operator, never committed — one
+    # account per index, e.g. CSP_AUTH_SERVER_CONSOLE_USERS_0_USERNAME,
+    # CSP_AUTH_SERVER_CONSOLE_USERS_0_PASSWORD (from the secret store),
+    # CSP_AUTH_SERVER_CONSOLE_USERS_0_SUBJECT, _ROLE, _FULL_NAME, _EMAIL and
+    # _SPONSOR_REF. With none configured, console sign-in has no valid sign-in.
     enabled: ${CSP_AUTH_SERVER_ENABLED:true}
     issuer-uri: ${CSP_AUTH_SERVER_ISSUER_URI:http://localhost:8080}
     client-id: ${CSP_AUTH_SERVER_CLIENT_ID:csp-console}

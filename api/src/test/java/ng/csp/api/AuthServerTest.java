@@ -102,7 +102,7 @@ class AuthServerTest {
             .andReturn()
             .getResponse()
             .getContentAsString();
-    assertThat(loginHtml).contains("amina").contains("name=\"_csrf\"");
+    assertThat(loginHtml).contains("Sponsor console sign in").contains("name=\"_csrf\"");
 
     var session = new MockHttpSession();
     var loginResult =
@@ -112,7 +112,7 @@ class AuthServerTest {
                     .with(csrf())
                     .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                     .param("username", "amina")
-                    .param("password", "password"))
+                    .param("password", "test-password"))
             .andExpect(status().isFound())
             .andReturn();
     assertThat(loginResult.getResponse().getRedirectedUrl()).doesNotContain("error");
