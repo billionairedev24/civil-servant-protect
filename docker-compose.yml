@@ -1,7 +1,8 @@
 # Local development.
 #
-# Brings up what the API needs and nothing it does not: Postgres, Redis, and
-# Keycloak for the console's sign-in. The API itself runs from your IDE or from
+# Brings up what the API needs and nothing it does not: Postgres and Redis.
+# The console signs in through the API's embedded Spring Authorization Server,
+# so no identity service runs here. The API itself runs from your IDE or from
 # `mvn spring-boot:run`, because you will be restarting it constantly.
 #
 #   docker compose up -d
@@ -58,26 +59,7 @@ services:
       timeout: 3s
       retries: 20
 
-  keycloak:
-    image: quay.io/keycloak/keycloak:26.0
-    profiles: ["keycloak"]
-    command: ["start-dev", "--import-realm"]
-    environment:
-      KC_BOOTSTRAP_ADMIN_USERNAME: admin
-      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
-      KC_HEALTH_ENABLED: "true"
-    ports:
-      - "${CSP_KEYCLOAK_PORT:-8081}:8080"
-    volumes:
-      # The realm, its eight roles, and four console users with known passwords.
-      - ./deploy/local/keycloak-realm.json:/opt/keycloak/data/import/csp-realm.json:ro
-    healthcheck:
-      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && echo -e 'GET /health/ready HTTP/1.1\\nhost: localhost\\n' >&3 && cat <&3 | grep -q '200 OK'"]
-      interval: 5s
-      timeout: 5s
-      retries: 30
-
-  # Claim evidence, when you want the real thing rather than a directory.
+  # Benefit evidence, when you want the real thing rather than a directory.
   #
   # `csp.evidence.mode=local` needs none of this and is the default, so this
   # service is in the `s3` profile and stays down unless you ask for it:
