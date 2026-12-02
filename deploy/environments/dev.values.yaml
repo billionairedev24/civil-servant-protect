@@ -21,8 +21,9 @@ postgres:
 redis:
   host: csp-redis-master.csp-dev.svc.cluster.local
 
-keycloak:
-  issuerUri: https://id.dev.csp.gov.ng/realms/csp
+authServer:
+  # Console identity: the detached Spring Authorization Server (see prod).
+  issuerUri: https://id.dev.csp.gov.ng
 
 ingress:
   hosts:

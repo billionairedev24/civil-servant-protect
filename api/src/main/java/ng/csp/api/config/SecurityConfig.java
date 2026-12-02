@@ -58,7 +58,7 @@ public class SecurityConfig {
   public SecurityConfig(
       CspProperties props,
       KeyVault keys,
-      @Value("${csp.oidc.issuer-uri:${csp.keycloak.issuer-uri:}}") String externalIssuer,
+      @Value("${csp.oidc.issuer-uri:}") String externalIssuer,
       ObjectProvider<JWKSource<SecurityContext>> authServerJwkSource,
       ObjectProvider<AuthServerProperties> authServerProps) {
     this.props = props;
