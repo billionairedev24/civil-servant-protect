@@ -14,10 +14,10 @@ public final class TokenRoles {
   private TokenRoles() {}
 
   /**
-   * Ours puts the role in a {@code role} claim. Keycloak puts realm roles in {@code
-   * realm_access.roles}, where a user may hold several — including realm defaults like {@code
-   * offline_access} that mean nothing here. So the most capable CSP role present wins, rather than
-   * the first, which would depend on Keycloak's ordering.
+   * Ours puts the role in a {@code role} claim. An external OIDC provider may put its roles in
+   * {@code realm_access.roles}, where a user may hold several — including provider defaults like
+   * {@code offline_access} that mean nothing here. So the most capable CSP role present wins,
+   * rather than the first, which would depend on the provider's ordering.
    */
   public static Role of(Jwt jwt, String ourIssuer) {
     var issuer = jwt.getIssuer() == null ? null : jwt.getIssuer().toString();

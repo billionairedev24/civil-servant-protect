@@ -15,7 +15,7 @@ on it.
 | **JDK** | 25 | Build spec. `--release 25` is set in the pom, so 21 will not compile it. |
 | **Maven** | 3.9+ | |
 | **Node** | 22+ | The frontends. |
-| **Docker + Compose** | any current | Postgres, Redis and Keycloak. Nothing else needs it. |
+| **Docker + Compose** | any current | Postgres and Redis. Nothing else needs it. |
 
 ```bash
 java -version    # must say 25
@@ -36,8 +36,8 @@ docker compose version
 docker compose up -d
 ```
 
-That is Postgres 16, Redis 7, and Keycloak with the CSP realm imported. Wait for
-all three to report healthy:
+That is Postgres 16 and Redis 7. Wait for
+both to report healthy:
 
 ```bash
 docker compose ps
@@ -47,7 +47,6 @@ docker compose ps
 |---|---|---|
 | Postgres | 5432 | app role `csp` / `csp`, databases `csp` and `csp_test`; bootstrap superuser is `postgres` |
 | Redis | 6379 | no persistence — OTP challenges are worthless after five minutes |
-| Keycloak | 8081 | admin `admin` / `admin` at http://localhost:8081 |
 
 ## 2. Run the API
 
@@ -55,10 +54,12 @@ docker compose ps
 cd api
 
 JWT_SECRET=local-development-secret-at-least-32-chars \
-OTP_ECHO=true \
-OTP_FIXED_CODE=000000 \
 mvn spring-boot:run -Dspring-boot.run.profiles=seed
 ```
+
+OTP echo and a fixed code are local-only opt-ins: export `OTP_ECHO=true`
+(and, if you really need it, `OTP_FIXED_CODE`) in your own shell. They are
+never committed, and the `prod` profile refuses to start with either set.
 
 Flyway migrates on start. The `seed` profile then writes the demo data — the
 same figures the UI fixtures use, so the apps look identical whether they are
@@ -102,10 +103,11 @@ npm install
 npm run dev                  # against the API on localhost:8080
 VITE_API_URL= npm run dev    # fixtures, no backend needed
 
-# The console additionally needs Keycloak, or its sign-in button has nothing
-# to go to:
+# The console additionally needs the authorization server, or its sign-in
+# button has nothing to go to. The embedded server runs inside the API, so the
+# issuer is the API itself:
 VITE_API_URL=http://localhost:8080 \
-VITE_OIDC_ISSUER=http://localhost:8081/realms/csp \
+VITE_OIDC_ISSUER=http://localhost:8080 \
 npm run dev
 ```
 
@@ -133,13 +135,13 @@ Data access is **TanStack Query** (`src/api/`):
 | `queries.ts` | one hook per resource, with the query keys in one place |
 | `fixtures.ts` | the existing fixtures re-expressed in the API's shape |
 | `auth.tsx` | sign-in state, and `can('EXCEPTION_RESOLVE')` for what a role may do |
-| `oidc.ts` | the console's Keycloak flow — authorization code with PKCE |
+| `oidc.ts` | the console's OIDC flow — authorization code with PKCE |
 
 Sign-in differs by surface, on purpose:
 
 | | Member app (`/m`, `/`) | Console (`/console`) |
 |---|---|---|
-| Door | phone number + SMS code | Keycloak, with TOTP |
+| Door | phone number + SMS code | Authorization server (Spring Authorization Server) |
 | Access token | in memory | in memory |
 | Refresh token | `sessionStorage`, device-bound | none — not kept |
 | Survives a reload | yes, via `/v1/auth/refresh` | no, by design |
@@ -182,33 +184,61 @@ curl -s -XPOST localhost:8080/v1/auth/verify \
 | Employer | `+2348030000216` | Musa Ibrahim |
 | Self-pay | `+2348030000217` | Chidi Eze |
 
-**As a console user** — Keycloak, not SMS. The SMS path refuses console roles on
-purpose; a finance officer has an MDA account with TOTP, a civil servant has a
-phone number. Asking for a code on a console user's number still returns a
+**As a console user** — the authorization server, not SMS. The SMS path refuses
+console roles on purpose; a finance officer has an MDA account, a civil servant
+has a phone number. Asking for a code on a console user's number still returns a
 challenge — the endpoint will not tell a stranger who is enrolled — but the
-verify step refuses it. All six have password `password`:
+verify step refuses it. Console accounts are configured by the operator through
+the environment (see “Console accounts” below); there are no built-in demo
+accounts, and the seeded officers are:
 
-| Username | Role | Can |
+| Seeded officer | Role | Can |
 |---|---|---|
-| `amina` | Preparer | upload a schedule, propose how an exception is resolved |
-| `musa` | Approver | commit what a preparer proposed, close a cycle |
-| `ngozi` | Viewer | read the month, change nothing |
-| `ibrahim` | Admin | manage the roster and roles — **not** approve money |
-| `assessor` | Claims assessor | read and assess any claim, across every rail |
-| `ops` | CSP operations | administer the scheme itself; not scoped to one MDA |
+| Amina Bello | Preparer (`sponsor_preparer`) | upload a schedule, propose how an exception is resolved |
+| Musa Danjuma | Approver (`sponsor_approver`) | commit what a preparer proposed, close a cycle |
+| Ngozi Eze | Viewer (`sponsor_viewer`) | read the month, change nothing |
+| Ibrahim Sule | Admin (`sponsor_admin`) | manage the roster and roles — **not** approve money |
+| A. Bello | Assessor (`assessor`) | read and assess any benefit request, across every rail |
+| CSP Operations | CSP operations (`csp_admin`) | administer the scheme itself; not scoped to one MDA |
 
-The realm pins each account's user id, and the API seed stores the same value as
-`users.oidc_subject`. That join is what makes a Keycloak sign-in land on the
-seeded officer — and their sponsor scope — instead of quietly creating a second
-account with the same name on first use. Change one side and you must change the
-other; both are commented where they sit.
+Each console account carries a subject, and the API seed stores the same value
+as `users.oidc_subject`. That join is what makes an authorization-server
+sign-in land on the seeded officer — and their sponsor scope — instead of
+quietly creating a second account with the same name on first use. Configure
+the subject in the environment to match the value pinned in DemoSeed; change
+one side and you must change the other.
 
-To get a console token without the browser:
+### Console accounts
+
+The embedded authorization server has no built-in accounts. Configure each
+account in the environment before starting the API:
 
 ```bash
-curl -s -XPOST 'http://localhost:8081/realms/csp/protocol/openid-connect/token' \
-  -d 'client_id=csp-console' -d 'grant_type=password' \
-  -d 'username=musa' -d 'password=password' | jq -r .access_token
+CSP_AUTH_SERVER_CONSOLE_USERS_0_USERNAME=amina \
+CSP_AUTH_SERVER_CONSOLE_USERS_0_PASSWORD='<from the secret store>' \
+CSP_AUTH_SERVER_CONSOLE_USERS_0_SUBJECT=11111111-0000-4000-8000-000000000001 \
+CSP_AUTH_SERVER_CONSOLE_USERS_0_FULL_NAME='Amina Bello' \
+CSP_AUTH_SERVER_CONSOLE_USERS_0_EMAIL=amina@education.gov.ng \
+CSP_AUTH_SERVER_CONSOLE_USERS_0_ROLE=sponsor_preparer \
+CSP_AUTH_SERVER_CONSOLE_USERS_0_SPONSOR_REF=CSP-114 \
+mvn spring-boot:run -Dspring-boot.run.profiles=seed
+```
+
+The subject must match the seeded `users.oidc_subject` for that officer (the
+values pinned in DemoSeed) or the sign-in lands on nobody. Add further
+accounts at index 1, 2, … Passwords live in the secret store, never in this
+file or any committed file.
+
+To get a console token for curl:
+
+The authorization server offers Authorization Code + PKCE only — there is no
+password grant to call from a script. Sign in through the console in a
+browser, then copy the access token from any console API request in the
+browser's Network tab and use it as a Bearer token:
+
+```bash
+curl -s localhost:8080/v1/auth/session \
+  -H "Authorization: Bearer $CONSOLE_TOKEN" | jq
 ```
 
 ### The replay log
@@ -661,7 +691,8 @@ request that needs it.
 | `INTEGRATIONS_MODE` | `stub` | `stub` or `http`. Also refused under `prod`. |
 | `JWT_SECRET` | **none** | ≥32 chars. No default on purpose — a fallback secret is a production incident waiting for the one deploy that forgets it |
 | `CSP_TOKEN_ISSUER` | `https://member-auth.csp.local` | Must be a URL; Spring converts the `iss` claim to one while decoding |
-| `CSP_KEYCLOAK_ISSUER_URI` | *(empty)* | Empty means console sign-in is off and only member tokens are accepted |
+| `CSP_OIDC_ISSUER_URI` | *(empty)* | Empty means console sign-in is off and only member tokens are accepted |
+| `CSP_AUTH_SERVER_CONSOLE_USERS_<n>_*` | *(none)* | Console accounts for the embedded authorization server; see “Console accounts”. No accounts means no console sign-in. |
 | `ACCESS_TOKEN_TTL` / `REFRESH_TOKEN_TTL` | `20m` / `8h` | |
 | `CORS_ORIGINS` | `http://localhost:[*],http://127.0.0.1:[*]` | Comma-separated origin *patterns*. The default is loopback on any port, so `npm run dev` (5173), `npm run preview` (4173) and the browser tests all work. Deployment sets the real hostnames. |
 | `OTP_ECHO` | `false` | Returns the code in the response |
@@ -692,7 +723,7 @@ deploy/
   helm/csp/             the chart; workloads only, never a database
   argocd/               app-of-apps, one Application per environment
   environments/         per-environment values; CI writes image digests here
-  local/                the Keycloak realm and the test-database init
+  local/                the test-database init
 infra/terraform/        cluster-adjacent: Postgres HA, object storage, Vault
 docs/
   build-spec.md         cloud, sovereignty, data classification, stack

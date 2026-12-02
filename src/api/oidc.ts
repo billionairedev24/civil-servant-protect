@@ -144,7 +144,7 @@ export async function completeSignIn(config: OidcConfig): Promise<OidcResult | n
   })
 
   if (!response.ok) {
-    // Named the product a moment ago — "Keycloak refused that sign-in" means
+    // Named the product a moment ago — "the authorization server refused that sign-in" means
     // nothing to somebody whose IT department chose it.
     // eslint-disable-next-line no-console
     console.error('[csp] token exchange failed', response.status, await response.text())
@@ -160,8 +160,8 @@ export async function completeSignIn(config: OidcConfig): Promise<OidcResult | n
   }
 
   // Drop the code from the address bar so a refresh does not try to reuse it —
-  // Keycloak only honours a code once, and the second attempt is a confusing
-  // failure.
+  // the authorization server only honours a code once, and the second attempt is
+  // a confusing failure.
   window.history.replaceState({}, '', config.redirectUri.replace(window.location.origin, ''))
 
   return {
