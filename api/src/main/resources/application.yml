@@ -61,6 +61,8 @@ management:
       enabled: true
     readinessstate:
       enabled: true
+    redis:
+      enabled: ${CSP_REDIS_HEALTH_ENABLED:false}
 
 csp:
   jwt-secret: ${JWT_SECRET:}
@@ -120,6 +122,18 @@ csp:
   otp:
     echo: ${OTP_ECHO:false}
     fixed-code: ${OTP_FIXED_CODE:#{null}}
+    store: ${CSP_OTP_STORE:memory}
+  oidc:
+    # Optional external issuer when the authorization server runs outside this process.
+    issuer-uri: ${CSP_OIDC_ISSUER_URI:}
+  auth-server:
+    # Embedded Spring Authorization Server for local/demo monoliths. Detach later by
+    # setting CSP_AUTH_SERVER_ENABLED=false and CSP_OIDC_ISSUER_URI to the new host.
+    enabled: ${CSP_AUTH_SERVER_ENABLED:true}
+    issuer-uri: ${CSP_AUTH_SERVER_ISSUER_URI:http://localhost:8080}
+    client-id: ${CSP_AUTH_SERVER_CLIENT_ID:csp-console}
+    redirect-uris: ${CSP_AUTH_SERVER_REDIRECT_URIS:http://localhost:5173/console/signed-in,http://localhost:5174/console/signed-in,http://127.0.0.1:5173/console/signed-in}
+    post-logout-redirect-uris: ${CSP_AUTH_SERVER_POST_LOGOUT_URIS:http://localhost:5173/console,http://localhost:5174/console}
 
 logging:
   level:

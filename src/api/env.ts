@@ -7,9 +7,13 @@
  * at build time rather than at runtime — so Metro resolves `env.native.ts`
  * beside it instead, and the phone passes its address in explicitly.
  *
- * Splitting it this way is what lets `provider.tsx`, the API client, the query
- * hooks and the i18n table be genuinely shared rather than copied.
+ * `VITE_API_URL=same-origin` resolves to `window.location.origin` so a single
+ * Spring Boot server can serve both the built SPA and the API on any host.
  */
 export function configuredApiUrl(): string {
-  return (import.meta.env?.VITE_API_URL as string | undefined)?.trim() ?? ''
+  const raw = (import.meta.env?.VITE_API_URL as string | undefined)?.trim() ?? ''
+  if (raw === 'same-origin') {
+    return typeof window !== 'undefined' && window.location?.origin ? window.location.origin : ''
+  }
+  return raw
 }

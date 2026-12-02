@@ -1,23 +1,27 @@
 package ng.csp.api.config;
 
+import com.nimbusds.jose.jwk.source.JWKSource;
+import com.nimbusds.jose.proc.SecurityContext;
 import com.nimbusds.jwt.JWTParser;
 import java.util.List;
-import javax.crypto.spec.SecretKeySpec;
 import ng.csp.api.auth.TokenRoles;
+import ng.csp.api.authserver.AuthServerProperties;
 import ng.csp.api.crypto.KeyVault;
 import ng.csp.api.auth.TokenService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.OAuth2AuthorizationServerConfiguration;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
@@ -30,13 +34,14 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 /**
  * Two ways in, on purpose.
  *
- * <p>Console roles authenticate against Keycloak — OIDC with TOTP, eight realm roles, SSO-ready for
- * OAGF later. Members and next of kin get NIN+DOB and an SMS OTP, and a token this service mints
- * itself. A finance officer has an MDA account; a civil servant on a Tecno has a phone number and
- * nothing else, and forcing either through the other's mechanism makes it worse for them.
+ * <p>Console roles authenticate via OIDC (embedded Spring Authorization Server in demo monolith
+ * mode, or an external issuer once detached). Members and next of kin get NIN+DOB and an SMS OTP,
+ * and a token this service mints itself. A finance officer has an MDA account; a civil servant on a
+ * phone has a phone number and nothing else, and forcing either through the other's mechanism makes
+ * it worse for them.
  *
- * <p>Both arrive as bearer JWTs, so one decoder dispatches on the issuer: ours are HS256 signed with
- * the shared secret, Keycloak's are RS256 verified against the realm's JWKS.
+ * <p>Both arrive as bearer JWTs, so one decoder dispatches on the issuer: ours are HS256/ES256
+ * signed by the API, console tokens are RS256 signed by the authorization server.
  */
 @Configuration
 @EnableMethodSecurity
@@ -46,18 +51,25 @@ public class SecurityConfig {
 
   private final CspProperties props;
   private final KeyVault keys;
-  private final String keycloakIssuer;
+  private final String externalIssuer;
+  private final ObjectProvider<JWKSource<SecurityContext>> authServerJwkSource;
+  private final ObjectProvider<AuthServerProperties> authServerProps;
 
   public SecurityConfig(
       CspProperties props,
       KeyVault keys,
-      @Value("${csp.keycloak.issuer-uri:}") String keycloakIssuer) {
+      @Value("${csp.oidc.issuer-uri:${csp.keycloak.issuer-uri:}}") String externalIssuer,
+      ObjectProvider<JWKSource<SecurityContext>> authServerJwkSource,
+      ObjectProvider<AuthServerProperties> authServerProps) {
     this.props = props;
     this.keys = keys;
-    this.keycloakIssuer = keycloakIssuer;
+    this.externalIssuer = externalIssuer;
+    this.authServerJwkSource = authServerJwkSource;
+    this.authServerProps = authServerProps;
   }
 
   @Bean
+  @Order(3)
   SecurityFilterChain api(HttpSecurity http) throws Exception {
     return http
         // No cookies, no sessions, no browser form posts — so CSRF has nothing
@@ -128,6 +140,24 @@ public class SecurityConfig {
                      */
                     .requestMatchers(HttpMethod.PUT, "/v1/evidence/**")
                     .permitAll()
+                    /*
+                     * When the Vite bundle is packaged into classpath:/static/, GET requests for
+                     * HTML SPA routes and hashed assets must load before the member/console JS
+                     * acquires any token. API endpoints under /v1/** remain fail-closed below.
+                     */
+                    .requestMatchers(
+                        req -> {
+                          if (!HttpMethod.GET.matches(req.getMethod())) {
+                            return false;
+                          }
+                          var path = req.getServletPath();
+                          return !path.startsWith("/v1/")
+                              && !path.equals("/v1")
+                              && !path.startsWith("/actuator/")
+                              && !path.startsWith("/oauth2/")
+                              && !path.startsWith("/.well-known/");
+                        })
+                    .permitAll()
                     .anyRequest()
                     .authenticated())
         .oauth2ResourceServer(
@@ -145,12 +175,24 @@ public class SecurityConfig {
   @Bean
   JwtDecoder dispatchingDecoder() {
     var ours = memberTokenDecoder();
-    JwtDecoder keycloak = keycloakIssuer.isBlank() ? null : NimbusJwtDecoder.withIssuerLocation(keycloakIssuer).build();
+    var embeddedJwk = authServerJwkSource.getIfAvailable();
+    var embeddedProps = authServerProps.getIfAvailable();
+    JwtDecoder embedded =
+        embeddedJwk == null ? null : OAuth2AuthorizationServerConfiguration.jwtDecoder(embeddedJwk);
 
-    if (keycloak == null) {
+    String trimmedExternal = externalIssuer == null ? "" : externalIssuer.trim();
+    boolean pointsToEmbedded =
+        embeddedProps != null && trimmedExternal.equals(embeddedProps.issuerUri());
+    JwtDecoder external =
+        trimmedExternal.isEmpty() || pointsToEmbedded
+            ? null
+            : NimbusJwtDecoder.withIssuerLocation(trimmedExternal).build();
+
+    JwtDecoder consoleDecoder = external != null ? external : embedded;
+    if (consoleDecoder == null) {
       log.warn(
-          "csp.keycloak.issuer-uri is not set — console sign-in is unavailable and only member "
-              + "tokens will be accepted. Fine for local work on the member apps; not for a console.");
+          "No OIDC issuer or embedded authorization server configured — console sign-in is "
+              + "unavailable and only member tokens will be accepted.");
       return ours;
     }
 
@@ -162,7 +204,13 @@ public class SecurityConfig {
       } catch (Exception e) {
         throw new JwtException("Malformed token", e);
       }
-      return props.tokenIssuer().equals(issuer) ? ours.decode(token) : keycloak.decode(token);
+      if (props.tokenIssuer().equals(issuer)) {
+        return ours.decode(token);
+      }
+      if (embedded != null && embeddedProps != null && embeddedProps.issuerUri().equals(issuer)) {
+        return embedded.decode(token);
+      }
+      return consoleDecoder.decode(token);
     };
   }
 

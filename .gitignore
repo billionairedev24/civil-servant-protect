@@ -10,3 +10,9 @@ target/
 # which SETUP.md does not tell you to do — but it lands in the repository root
 # when you do, and it is a binary snapshot of live OTP challenges.
 dump.rdb
+
+# Cloudflare Wrangler local state
+.wrangler/
+
+# Bundled SPA assets copied into the Spring Boot JAR by `make bundle`
+api/src/main/resources/static/

@@ -34,7 +34,7 @@ services:
       - -c
       - max_connections=100
     ports:
-      - "5432:5432"
+      - "${CSP_DB_PORT:-5432}:5432"
     volumes:
       - db-data:/var/lib/postgresql/data
       - ./deploy/local/init-db.sql:/docker-entrypoint-initdb.d/10-init-db.sql:ro
@@ -46,11 +46,12 @@ services:
 
   redis:
     image: redis:7-alpine
+    profiles: ["redis"]
     # OTP challenges and rate limits. Nothing here needs to survive a restart,
     # so persistence is off — which also makes "it works after a restart" honest.
     command: ["redis-server", "--save", "", "--appendonly", "no"]
     ports:
-      - "6379:6379"
+      - "${CSP_REDIS_PORT:-6379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 3s
@@ -59,13 +60,14 @@ services:
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.0
+    profiles: ["keycloak"]
     command: ["start-dev", "--import-realm"]
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
       KC_HEALTH_ENABLED: "true"
     ports:
-      - "8081:8080"
+      - "${CSP_KEYCLOAK_PORT:-8081}:8080"
     volumes:
       # The realm, its eight roles, and four console users with known passwords.
       - ./deploy/local/keycloak-realm.json:/opt/keycloak/data/import/csp-realm.json:ro

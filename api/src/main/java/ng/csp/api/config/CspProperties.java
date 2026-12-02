@@ -50,7 +50,7 @@ public record CspProperties(
         evidence == null
             ? new Evidence("local", null, null, null, null, null, null, null)
             : evidence;
-    otp = otp == null ? new Otp(false, null) : otp;
+    otp = otp == null ? new Otp(false, null, "memory") : otp;
   }
 
   /**
@@ -98,7 +98,10 @@ public record CspProperties(
     public Evidence {
       mode = mode == null || mode.isBlank() ? "local" : mode;
       root = root == null || root.isBlank() ? "./var/evidence" : root;
-      baseUrl = baseUrl == null || baseUrl.isBlank() ? "http://localhost:8080" : baseUrl;
+      baseUrl =
+          "same-origin".equalsIgnoreCase(baseUrl == null ? "" : baseUrl.trim())
+              ? ""
+              : (baseUrl == null || baseUrl.isBlank() ? "http://localhost:8080" : baseUrl);
       region = region == null || region.isBlank() ? "us-east-1" : region;
     }
 
@@ -114,7 +117,11 @@ public record CspProperties(
    * when the {@code prod} profile is active — see {@link ProductionSafetyCheck}, which stops the
    * context rather than trusting a deploy to have unset them.
    */
-  public record Otp(boolean echo, @Pattern(regexp = "^\\d{6}$") String fixedCode) {
+  public record Otp(
+      boolean echo,
+      @Pattern(regexp = "^\\d{6}$") String fixedCode,
+      @Pattern(regexp = "memory|redis", message = "csp.otp.store is 'memory' or 'redis'")
+          String store) {
 
     /*
      * An empty value means unset.
@@ -128,10 +135,15 @@ public record CspProperties(
      */
     public Otp {
       fixedCode = fixedCode == null || fixedCode.isBlank() ? null : fixedCode;
+      store = store == null || store.isBlank() ? "memory" : store;
     }
 
     public boolean isRelaxed() {
       return echo || fixedCode != null;
+    }
+
+    public boolean usesMemory() {
+      return !"redis".equals(store);
     }
   }
 }

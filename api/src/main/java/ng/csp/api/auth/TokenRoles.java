@@ -30,8 +30,16 @@ public final class TokenRoles {
       return Role.fromWire(jwt.getClaimAsString(TokenService.CLAIM_ROLE));
     }
 
-    var realmAccess = jwt.getClaimAsMap("realm_access");
-    if (realmAccess == null || !(realmAccess.get("roles") instanceof List<?> roles)) {
+    List<?> roles = null;
+    if (jwt.getClaim("roles") instanceof List<?> directRoles) {
+      roles = directRoles;
+    } else {
+      var realmAccess = jwt.getClaimAsMap("realm_access");
+      if (realmAccess != null && realmAccess.get("roles") instanceof List<?> realmRoles) {
+        roles = realmRoles;
+      }
+    }
+    if (roles == null) {
       return null;
     }
     Role best = null;

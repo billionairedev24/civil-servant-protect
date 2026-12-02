@@ -107,7 +107,7 @@ export function ConsoleSignIn() {
           Sponsor console
         </h1>
         <p style={{ fontSize: 14, lineHeight: 1.55, color: C.mut, margin: 0 }}>
-          Sign in with your ministry account. You will be asked for your authenticator code.
+          Sign in with your ministry or scheme operations account.
         </p>
 
         {error && (

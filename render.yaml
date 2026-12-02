@@ -1,0 +1,38 @@
+# Render Blueprint for a free demo deployment:
+#   - 1 Free Docker Web Service (React SPA + Spring Boot API + Spring Auth Server)
+#   - 1 Free PostgreSQL database (no Redis required; CSP_OTP_STORE=memory)
+
+databases:
+  - name: csp-db
+    plan: free
+    databaseName: csp
+    user: csp
+
+services:
+  - type: web
+    name: civil-servant-protect
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: csp-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: SPRING_PROFILES_ACTIVE
+        value: seed
+      - key: CSP_OTP_STORE
+        value: memory
+      - key: OTP_ECHO
+        value: "true"
+      - key: OTP_FIXED_CODE
+        value: "000000"
+      - key: EVIDENCE_BASE_URL
+        value: same-origin
+      - key: CSP_AUTH_SERVER_ENABLED
+        value: "true"
+      - key: CSP_AUTH_SERVER_ISSUER_URI
+        value: auto

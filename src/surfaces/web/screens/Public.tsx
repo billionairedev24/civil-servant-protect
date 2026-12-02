@@ -37,6 +37,7 @@ export function WebSignIn() {
   const { requestCode, submitCode, error, clearError } = useAuth()
   const [msisdn, setMsisdn] = useState<string>(MEMBER.phoneEntry)
   const [busy, setBusy] = useState(false)
+  const [otpFocused, setOtpFocused] = useState(false)
 
   /* On a browser the code is sent every time — there is no device to bind to,
      which is why this differs from the phone app rather than reusing its flow. */
@@ -81,27 +82,60 @@ export function WebSignIn() {
         <>
           <div style={{ marginTop: 26, display: 'flex', flexDirection: 'column', gap: 9 }}>
             <Kicker>{t.otp_title}</Kicker>
-            <div style={{ display: 'flex', gap: 8 }}>
-              {Array.from({ length: 6 }, (_, i) => (
-                <div
-                  key={i}
-                  style={{
-                    width: 52, height: 60,
-                    border: `1.5px solid ${otp.length === i ? C.g : C.line4}`,
-                    borderRadius: 10, background: C.white,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontFamily: MONO, fontSize: 22, fontWeight: 500,
-                  }}
-                >
-                  {otp[i] ?? ''}
-                </div>
-              ))}
+            <div style={{ position: 'relative', display: 'inline-flex', gap: 8, width: 'fit-content' }}>
+              {Array.from({ length: 6 }, (_, i) => {
+                const active = otpFocused && (otp.length === i || (otp.length === 6 && i === 5))
+                return (
+                  <div
+                    key={i}
+                    aria-hidden="true"
+                    style={{
+                      width: 52, height: 60,
+                      border: `1.5px solid ${active || otp.length === i ? C.g : C.line4}`,
+                      boxShadow: active ? `0 0 0 2px ${C.gTint3}` : undefined,
+                      borderRadius: 10, background: C.white,
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      fontFamily: MONO, fontSize: 22, fontWeight: 500,
+                    }}
+                  >
+                    {otp[i] ?? ''}
+                  </div>
+                )
+              })}
+              <input
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                autoFocus
+                aria-label={t.otp_title}
+                value={otp}
+                onFocus={() => setOtpFocused(true)}
+                onBlur={() => setOtpFocused(false)}
+                onChange={(e) => {
+                  clearError()
+                  set({ otp: e.target.value.replace(/\D/g, '').slice(0, 6) })
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !busy && (!live || otp.length === 6)) {
+                    void verify()
+                  }
+                }}
+                style={{
+                  position: 'absolute', inset: 0, width: '100%', height: '100%',
+                  opacity: 0, cursor: 'text', border: 0, padding: 0, margin: 0,
+                  fontSize: 22,
+                }}
+              />
             </div>
             <div style={{ fontSize: 13.5, lineHeight: 1.5, color: C.mut }}>
               {t.otp_sub} <span style={{ color: C.ink, fontWeight: 600 }}>{MEMBER.phoneMasked}</span> ·{' '}
               <button
                 type="button"
-                onClick={() => set({ otpStage: false, otp: '' })}
+                onClick={() => {
+                  clearError()
+                  set({ otpStage: false, otp: '' })
+                }}
                 className="btn-inline"
                   style={{ fontSize: 13.5 }}
               >

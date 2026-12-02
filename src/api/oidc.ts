@@ -1,9 +1,8 @@
 /**
- * Keycloak sign-in for the console, as an authorization-code flow with PKCE.
+ * OIDC sign-in for the console, as an authorization-code flow with PKCE.
  *
- * Written out rather than pulled from a library because it is about eighty lines
- * and the alternative is a dependency in the auth path of a system holding L3
- * data. There is nothing clever here — the cleverness would be the problem.
+ * Uses standard OIDC discovery (`/.well-known/openid-configuration`) so it works identically with
+ * the embedded Spring Authorization Server or any detached OIDC provider later.
  *
  * Public client, so no secret: PKCE is what stops an intercepted code being
  * exchanged by someone else. `state` is checked on return, which is what stops a
@@ -20,8 +19,38 @@ export interface OidcConfig {
   redirectUri: string
 }
 
+interface OidcEndpoints {
+  authorizationEndpoint: string
+  tokenEndpoint: string
+}
+
+async function discoverEndpoints(issuerUri: string): Promise<OidcEndpoints> {
+  const response = await fetch(`${issuerUri}/.well-known/openid-configuration`)
+  if (!response.ok) {
+    throw new UserFacingError('Sign-in service could not be reached. Please try again.')
+  }
+  const metadata = (await response.json()) as {
+    authorization_endpoint?: string
+    token_endpoint?: string
+  }
+  if (!metadata.authorization_endpoint || !metadata.token_endpoint) {
+    throw new UserFacingError('Sign-in service configuration is incomplete.')
+  }
+  return {
+    authorizationEndpoint: metadata.authorization_endpoint,
+    tokenEndpoint: metadata.token_endpoint,
+  }
+}
+
 export function configFromEnv(): OidcConfig | null {
-  const issuerUri = (import.meta.env?.VITE_OIDC_ISSUER as string | undefined)?.trim()
+  const rawIssuer = (import.meta.env?.VITE_OIDC_ISSUER as string | undefined)?.trim() ?? ''
+  const rawApi = (import.meta.env?.VITE_API_URL as string | undefined)?.trim() ?? ''
+  const issuerUri =
+    rawIssuer === 'same-origin' || (!rawIssuer && rawApi === 'same-origin')
+      ? typeof window !== 'undefined' && window.location?.origin
+        ? window.location.origin
+        : ''
+      : rawIssuer
   if (!issuerUri) return null
   return {
     issuerUri: issuerUri.replace(/\/$/, ''),
@@ -30,14 +59,18 @@ export function configFromEnv(): OidcConfig | null {
   }
 }
 
-/** Send the browser to Keycloak. Does not return. */
+/** Discover endpoints and send the browser to the OIDC provider. Does not return. */
 export async function beginSignIn(config: OidcConfig): Promise<void> {
+  const endpoints = await discoverEndpoints(config.issuerUri)
   const verifier = randomString(64)
   const state = randomString(24)
 
   // sessionStorage, not localStorage: this is in flight for seconds and must not
   // outlive the tab. The verifier is the secret half of PKCE.
-  sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ verifier, state }))
+  sessionStorage.setItem(
+    STORAGE_KEY,
+    JSON.stringify({ verifier, state, tokenEndpoint: endpoints.tokenEndpoint }),
+  )
 
   const params = new URLSearchParams({
     client_id: config.clientId,
@@ -49,7 +82,7 @@ export async function beginSignIn(config: OidcConfig): Promise<void> {
     code_challenge_method: 'S256',
   })
 
-  window.location.assign(`${config.issuerUri}/protocol/openid-connect/auth?${params}`)
+  window.location.assign(`${endpoints.authorizationEndpoint}?${params}`)
 }
 
 export interface OidcResult {
@@ -86,14 +119,19 @@ export async function completeSignIn(config: OidcConfig): Promise<OidcResult | n
   sessionStorage.removeItem(STORAGE_KEY)
   if (!pending) throw new UserFacingError('That sign-in did not start here. Try again.')
 
-  const { verifier, state } = JSON.parse(pending) as { verifier: string; state: string }
+  const { verifier, state, tokenEndpoint } = JSON.parse(pending) as {
+    verifier: string
+    state: string
+    tokenEndpoint?: string
+  }
   // Without this check, a code planted by a third party would be exchanged as if
   // the officer had asked for it.
   if (query.get('state') !== state) {
     throw new UserFacingError('That sign-in could not be verified. Try again.')
   }
 
-  const response = await fetch(`${config.issuerUri}/protocol/openid-connect/token`, {
+  const endpoint = tokenEndpoint || (await discoverEndpoints(config.issuerUri)).tokenEndpoint
+  const response = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({

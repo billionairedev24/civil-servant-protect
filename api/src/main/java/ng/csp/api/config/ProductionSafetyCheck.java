@@ -20,25 +20,45 @@ public class ProductionSafetyCheck implements InitializingBean {
   private final CspProperties props;
   private final KeyVault keys;
   private final String rollFileKey;
+  private final boolean embeddedAuthServer;
 
   public ProductionSafetyCheck(
       CspProperties props,
       KeyVault keys,
       @org.springframework.beans.factory.annotation.Value("${csp.roll-file.signing-key:}")
-          String rollFileKey) {
+          String rollFileKey,
+      @org.springframework.beans.factory.annotation.Value("${csp.auth-server.enabled:true}")
+          boolean embeddedAuthServer) {
     this.props = props;
     this.keys = keys;
     this.rollFileKey = rollFileKey;
+    this.embeddedAuthServer = embeddedAuthServer;
   }
 
   @Override
   public void afterPropertiesSet() {
+    if (embeddedAuthServer) {
+      throw new IllegalStateException(
+          """
+          Refusing to start: csp.auth-server.enabled is true under the prod profile.
+          The embedded demo authorization server holds hardcoded test passwords. Detach it into \
+          a backed OIDC service, set CSP_AUTH_SERVER_ENABLED=false on this API, and point \
+          CSP_OIDC_ISSUER_URI at the external issuer.""");
+    }
     if (props.otp().isRelaxed()) {
       throw new IllegalStateException(
           """
           Refusing to start: csp.otp.echo / csp.otp.fixed-code are set under the prod profile.
           They return or pin the sign-in code, which hands every account to anyone who knows a \
           phone number. Unset both, or do not run with --spring.profiles.active=prod.""");
+    }
+
+    if (props.otp().usesMemory()) {
+      throw new IllegalStateException(
+          """
+          Refusing to start: csp.otp.store is 'memory' under the prod profile.
+          In-memory OTP challenges do not share across replicas and are lost on restart. \
+          Set CSP_OTP_STORE=redis with Redis configured.""");
     }
 
     if (props.integrations().isStubbed()) {

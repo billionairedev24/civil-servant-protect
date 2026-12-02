@@ -35,6 +35,7 @@ csp:
   otp:
     echo: true
     fixed-code: "000000"
+    store: redis
 
 logging:
   level:
