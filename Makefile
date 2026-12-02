@@ -5,7 +5,6 @@ SHELL := /bin/bash
 VITE_PORT ?= 5173
 PREVIEW_PORT ?= 4173
 API_PORT ?= 8080
-KEYCLOAK_PORT ?= 8081
 # Avoid collisions if a host Postgres/Redis/Valkey already occupies 5432/6379
 DB_PORT ?= $(shell if lsof -nP -iTCP:5432 -sTCP:LISTEN 2>/dev/null | grep -vqE '^(COMMAND|com\.docke)'; then echo 5433; else echo 5432; fi)
 REDIS_PORT ?= $(shell if lsof -nP -iTCP:6379 -sTCP:LISTEN 2>/dev/null | grep -vqE '^(COMMAND|com\.docke)'; then echo 6380; else echo 6379; fi)
@@ -16,8 +15,9 @@ OIDC_ISSUER ?= $(API_URL)
 OIDC_CLIENT_ID ?= csp-console
 AUTH_SERVER_ENABLED ?= true
 JWT_SECRET ?= local-development-secret-at-least-32-chars
-OTP_ECHO ?= true
-OTP_FIXED_CODE ?= 000000
+# OTP echo / fixed code are opt-in per developer (export OTP_ECHO=true in
+# your own shell when you need them). They are never defaulted here: a
+# fixed code in the repo hands every member account to anyone who reads it.
 
 # Cloudflare settings
 CF_PROJECT ?= civil-servant-protect
@@ -103,10 +103,10 @@ services-s3-up: ## Start backing services plus MinIO (S3-compatible evidence sto
 		$(COMPOSE) --profile s3 up -d
 
 services-down: ## Stop backing services
-	$(COMPOSE) --profile redis --profile keycloak --profile s3 down
+	$(COMPOSE) --profile redis --profile s3 down
 
 services-reset: ## Stop backing services and wipe volumes (re-runs init-db.sql)
-	$(COMPOSE) --profile redis --profile keycloak --profile s3 down -v
+	$(COMPOSE) --profile redis --profile s3 down -v
 	CSP_DB_PORT=$(DB_PORT) $(COMPOSE) up -d db
 
 services-ps: ## Show Docker Compose service status
@@ -147,8 +147,6 @@ API_ENV = \
 	PORT="$(API_PORT)" \
 	JWT_SECRET="$(JWT_SECRET)" \
 	CSP_OTP_STORE="$${CSP_OTP_STORE:-memory}" \
-	OTP_ECHO="$(OTP_ECHO)" \
-	OTP_FIXED_CODE="$(OTP_FIXED_CODE)" \
 	CSP_AUTH_SERVER_ENABLED="$(AUTH_SERVER_ENABLED)" \
 	CSP_AUTH_SERVER_ISSUER_URI="$(API_URL)" \
 	CSP_OIDC_ISSUER_URI="$(OIDC_ISSUER)"

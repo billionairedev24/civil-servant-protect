@@ -51,8 +51,9 @@ EXPOSE 8080
 ENV PORT=8080 \
     SPRING_PROFILES_ACTIVE=seed \
     CSP_OTP_STORE=memory \
-    OTP_ECHO=true \
-    OTP_FIXED_CODE=000000 \
+    # OTP_ECHO / OTP_FIXED_CODE are never set here: a fixed sign-in code
+    # baked into a public image hands every member account to anyone
+    # who pulls it. They are local-only opt-ins.
     EVIDENCE_BASE_URL=same-origin \
     CSP_AUTH_SERVER_ENABLED=true \
     CSP_AUTH_SERVER_ISSUER_URI=auto \

@@ -26,10 +26,9 @@ services:
         value: seed
       - key: CSP_OTP_STORE
         value: memory
-      - key: OTP_ECHO
-        value: "true"
-      - key: OTP_FIXED_CODE
-        value: "000000"
+      # OTP_ECHO and OTP_FIXED_CODE are deliberately absent: a fixed
+      # sign-in code in a public blueprint hands every member account
+      # to anyone who reads it. They are local-only opt-ins.
       - key: EVIDENCE_BASE_URL
         value: same-origin
       - key: CSP_AUTH_SERVER_ENABLED
