@@ -47,7 +47,7 @@ export function FamilyScreen() {
               <Text style={s.meta}>
                 {titleCase(person.relation)} · born {dayFirst(person.dob)}
               </Text>
-              <Text style={s.cover}>{naira(person.sumAssuredMinor)} of cover</Text>
+              <Text style={s.cover}>{naira(person.sumAssuredMinor)} of family benefit</Text>
             </View>
             <View style={{ alignItems: 'flex-end', gap: 8 }}>
               <Text style={s.premium}>{naira(person.premiumMinor)}/mo</Text>

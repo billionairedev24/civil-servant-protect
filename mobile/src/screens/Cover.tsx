@@ -21,13 +21,13 @@ export function CoverScreen() {
   const { data: summary } = useLive(useSummary(MEMBER_SUMMARY), MEMBER_SUMMARY)
   const { data: schedule } = useLive(useSchedule(BENEFIT_SCHEDULE), BENEFIT_SCHEDULE)
 
-  const plan = schedule.tiers.find((tier) => tier.code === summary.cover.tier) ?? schedule.tiers[0]
+  const plan = schedule.tiers.find((tier) => tier.code === summary.benefit.tier) ?? schedule.tiers[0]
 
   return (
     <Screen>
-      <Title>{titleCase(summary.cover.tier)}</Title>
+      <Title>{titleCase(summary.benefit.tier)}</Title>
       <Sub>
-        {naira(summary.cover.premiumMinor)} a month, taken with your salary by {summary.sponsor.shortName}.
+        {naira(summary.benefit.contributionMinor)} a month, taken with your salary by {summary.sponsor.shortName}.
       </Sub>
 
       <Kicker>WHAT IT PAYS</Kicker>

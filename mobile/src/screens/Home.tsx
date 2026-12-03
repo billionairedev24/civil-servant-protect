@@ -66,7 +66,7 @@ export function HomeScreen({
           rather than from anything written here. */}
       <View style={s.cover}>
         <Text style={s.coverKicker}>{t.if_you_die}</Text>
-        <Text style={s.coverAmount}>{naira(summary.cover.sumAssuredMinor)}</Text>
+        <Text style={s.coverAmount}>{naira(summary.benefit.benefitAmountMinor)}</Text>
         <Text style={s.coverPaidTo}>
           {t.paid_to} <Text style={{ fontWeight: '700' }}>{payeeNames(t.and)}</Text>
         </Text>

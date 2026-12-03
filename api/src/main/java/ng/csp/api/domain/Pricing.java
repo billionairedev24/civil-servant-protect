@@ -7,7 +7,7 @@ import java.util.List;
 /**
  * Prices and the benefit schedule.
  *
- * <p>Every figure here is illustrative and carries no actuarial, legal or underwriting sign-off —
+ * <p>Every figure here is illustrative and carries no scheme-rule or legal sign-off —
  * see README, "Known gaps". It lives in one class so that replacing it with a rated product is one
  * file and a migration rather than a hunt through handlers.
  */
@@ -87,7 +87,7 @@ public final class Pricing {
    * works out is a price an out-of-date app gets wrong, and the family-cover screen adds this to the
    * top-up to show one figure a member is deciding about.
    */
-  public static long priceFor(String tierCode) {
+  public static long contributionFor(String tierCode) {
     return SCHEDULE.tiers().stream()
         .filter(t -> t.code().equals(tierCode))
         .findFirst()
@@ -95,7 +95,7 @@ public final class Pricing {
         .orElse(0L);
   }
 
-  public static long sumAssuredFor(String tierCode) {
+  public static long benefitAmountFor(String tierCode) {
     return SCHEDULE.tiers().stream()
         .filter(t -> t.code().equals(tierCode))
         .findFirst()

@@ -62,8 +62,8 @@ export interface MemberSummary {
     rail: string
     ref: string
   }
-  /** `premiumMinor` is the member's own monthly price, quoted by the server. */
-  cover: { tier: string; sumAssuredMinor: number; premiumMinor: number; inForceSince: string }
+  /** `contributionMinor` is the member's own monthly contribution, quoted by the server. */
+  benefit: { tier: string; benefitAmountMinor: number; contributionMinor: number; memberSince: string }
   collection: {
     state: CollectionState
     lastPeriod: string | null

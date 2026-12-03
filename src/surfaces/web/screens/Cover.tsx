@@ -71,7 +71,7 @@ export function WebDashboard() {
             {t.greeting}, {summary.member.name.split(' ')[0]}
           </PageTitle>
           <PageSub>
-            {titleCase(summary.cover.tier)} plan · in force since {dayFirst(summary.cover.inForceSince)} ·{' '}
+            {titleCase(summary.benefit.tier)} plan · member since {dayFirst(summary.benefit.memberSince)} ·{' '}
             {sponsor.short}
           </PageSub>
           {failed && <NotLive what="Your account" />}
@@ -551,13 +551,13 @@ export function WebFamily() {
           <div style={{ fontSize: 13, lineHeight: 1.5, color: C.mut, marginTop: 3 }}>
             {payroll
               ? t.new_total_sub
-              : `${naira(summary.cover.premiumMinor)} own cover + ${naira(topUpMinor)} family top-up, on the same mandate.`}
+              : `${naira(summary.benefit.contributionMinor)} own contribution + ${naira(topUpMinor)} family top-up, on the same mandate.`}
           </div>
         </div>
-        {/* One figure, and the server's arithmetic: the member's own premium
+        {/* One figure, and the server's arithmetic: the member's own contribution
             plus what the top-up costs. A screen that adds prices up itself is a
             screen that can be confidently wrong about money. */}
-        <Mono size={26} weight={500}>{naira(summary.cover.premiumMinor + topUpMinor)}</Mono>
+        <Mono size={26} weight={500}>{naira(summary.benefit.contributionMinor + topUpMinor)}</Mono>
       </div>
 
       {remove.data && (

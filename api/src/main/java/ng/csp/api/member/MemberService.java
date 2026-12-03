@@ -40,13 +40,13 @@ public class MemberService {
       UUID id, String type, String name, String shortName, String method, String rail, String ref) {}
 
   /**
-   * The cover a member holds, and what it costs them.
+   * The family benefit a member holds, and what it costs them.
    *
-   * <p>The price is here rather than worked out by a screen: the family-cover page adds it to the
-   * dependants' premiums to show one figure somebody is deciding about, and a client that
-   * multiplies is a client that can be out of date about money.
+   * <p>The contribution is here rather than worked out by a screen: the family-benefit page adds
+   * it to the dependants' contributions to show one figure somebody is deciding about, and a
+   * client that multiplies is a client that can be out of date about money.
    */
-  public record CoverInfo(String tier, long sumAssuredMinor, long premiumMinor, LocalDate inForceSince) {}
+  public record BenefitInfo(String tier, long benefitAmountMinor, long contributionMinor, LocalDate memberSince) {}
 
   public record CollectionInfo(
       String state,
@@ -62,7 +62,7 @@ public class MemberService {
   public record Summary(
       MemberInfo member,
       SponsorInfo sponsor,
-      CoverInfo cover,
+      BenefitInfo benefit,
       CollectionInfo collection,
       List<Attention> attention) {}
 
@@ -177,8 +177,8 @@ public class MemberService {
         new SponsorInfo(
             m.sponsorId(), m.sponsorType(), m.sponsorName(), m.sponsorShort(),
             m.method(), m.railLabel(), m.railCode()),
-        new CoverInfo(
-            m.tier(), Pricing.sumAssuredFor(m.tier()), Pricing.priceFor(m.tier()), m.inForceSince()),
+        new BenefitInfo(
+            m.tier(), Pricing.benefitAmountFor(m.tier()), Pricing.contributionFor(m.tier()), m.inForceSince()),
         new CollectionInfo(
             state.wire(),
             latest.map(Map.Entry::getKey).orElse(null),
@@ -290,7 +290,7 @@ public class MemberService {
    *
    * <p>No NIN. It is L3 and stored only as an HMAC plus ciphertext, so there is nothing to show
    * that is not either useless or a leak. {@code ninOnFile} is what a member actually needs to
-   * know — whether a claim will move in days or in weeks.
+   * know — whether a benefit request will move in days or in weeks.
    */
   public record Person(
       UUID id, String name, String relation, String msisdn, boolean ninOnFile, int sharePct) {}
@@ -467,7 +467,7 @@ public class MemberService {
             .param("m", memberId)
             .query(String.class)
             .optional()
-            .orElseThrow(() -> ApiException.notFound("No such dependant on your cover."));
+            .orElseThrow(() -> ApiException.notFound("No such dependant on your membership."));
 
     db.sql("UPDATE dependants SET active = false WHERE id = :d AND member_id = :m")
         .param("d", dependantId)

@@ -25,10 +25,10 @@ export function HomeScreen() {
   const { data: summary } = useLive(useSummary(MEMBER_SUMMARY), MEMBER_SUMMARY)
   const { data: schedule } = useLive(useSchedule(BENEFIT_SCHEDULE), BENEFIT_SCHEDULE)
 
-  /* What an accident adds to the death benefit, for this member's tier. */
+  /* What an accident adds to the family benefit, for this member's tier. */
   const accidentExtraMinor =
     schedule.tiers
-      .find((plan) => plan.code === summary.cover.tier)
+      .find((plan) => plan.code === summary.benefit.tier)
       ?.benefits.find((b) => b.key === 'accident_extra')?.valueMinor ?? 0
   const memberName = summary?.member.name ?? SOURCE_PROFILE.name
 
@@ -102,12 +102,12 @@ export function HomeScreen() {
           is credibility, and this card carries most of it. */}
       <div style={{ marginTop: 18, padding: 20, borderRadius: 16, background: C.g, color: '#F2F7F4' }}>
         <Kicker size={9.5} color="inherit" style={{ opacity: 0.85 }}>{t.if_you_die}</Kicker>
-        {/* The member's own cover, from their record — not a number written
+        {/* The member's own family benefit, from their record — not a number written
             here. This card said ₦5,500,000 while the schedule two taps away
             said ₦5,000,000, which is the kind of disagreement a family finds
             out about at the worst possible moment. */}
         <div style={{ fontSize: 40, fontWeight: 700, letterSpacing: '-.035em', marginTop: 5 }}>
-          {naira(summary.cover.sumAssuredMinor)}
+          {naira(summary.benefit.benefitAmountMinor)}
         </div>
         <div style={{ fontSize: 14, lineHeight: 1.5, marginTop: 5, opacity: 0.9 }}>
           {t.paid_to} <span style={{ fontWeight: 600 }}>{payeeNames(t.and)}</span>
@@ -119,7 +119,7 @@ export function HomeScreen() {
             {/* Death plus the accident benefit, added here because that is what
                 the sentence promises: what an accident pays *on top*. */}
             <div style={{ fontSize: 22, fontWeight: 700, marginTop: 1 }}>
-              {naira(summary.cover.sumAssuredMinor + accidentExtraMinor)}
+              {naira(summary.benefit.benefitAmountMinor + accidentExtraMinor)}
             </div>
           </div>
           <button type="button" className="btn btn-xs btn-on-green" onClick={() => go('benefits')}>

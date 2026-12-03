@@ -495,7 +495,7 @@ export function FamilyScreen() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
           <span style={{ fontSize: 14, color: C.mut }}>{t.new_total}</span>
           <span style={{ fontSize: 23, fontWeight: 700 }}>
-            {naira(summary.cover.premiumMinor + topUpMinor)}
+            {naira(summary.benefit.contributionMinor + topUpMinor)}
           </span>
         </div>
         <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint, marginTop: 5 }}>{t.new_total_sub}</div>

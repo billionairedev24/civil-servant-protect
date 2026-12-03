@@ -32,11 +32,11 @@ export const MEMBER_SUMMARY: MemberSummary = {
     rail: 'IPPIS deduction code CSP-114 · OAGF approved',
     ref: 'CSP-114',
   },
-  cover: {
+  benefit: {
     tier: 'standard',
-    sumAssuredMinor: 5_000_000 * NAIRA,
-    premiumMinor: 2_500 * NAIRA,
-    inForceSince: '2025-07-16',
+    benefitAmountMinor: 5_000_000 * NAIRA,
+    contributionMinor: 2_500 * NAIRA,
+    memberSince: '2025-07-16',
   },
   collection: {
     state: 'awaiting_file',
@@ -164,7 +164,7 @@ export const BENEFIT_SCHEDULE: BenefitSchedule = {
 export const PROTECTION_CARD: ProtectionCard = {
   cspId: MEMBER_STATE.cspId,
   tier: 'standard',
-  inForceSince: MEMBER_SUMMARY.cover.inForceSince,
+  inForceSince: MEMBER_SUMMARY.benefit.memberSince,
   collectedBy: SOURCE_PROFILE.ministry,
   // Stands in for the signed offline token. A hospital gate verifies this
   // without a network, which is the whole point of the card.
