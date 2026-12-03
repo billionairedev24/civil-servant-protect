@@ -129,7 +129,7 @@ csp:
     passphrase: ${ROLL_FILE_PASSPHRASE:}
   otp:
     echo: ${OTP_ECHO:false}
-    fixed-code: ${OTP_FIXED_CODE:#{null}}
+    fixed-code: ${OTP_FIXED_CODE:}
     store: ${CSP_OTP_STORE:memory}
   oidc:
     # Optional external issuer when the authorization server runs outside this process.

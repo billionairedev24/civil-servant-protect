@@ -1,5 +1,6 @@
 package ng.csp.api.config;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -34,7 +35,7 @@ public record CspProperties(
     String tokenIssuer,
     Integrations integrations,
     Evidence evidence,
-    Otp otp) {
+    @Valid Otp otp) {
 
   public CspProperties {
     // A member verification session (Appendix B.1): minutes, bound to one
@@ -144,9 +145,19 @@ public record CspProperties(
      * six-digit pattern — so the context would not start at all — and if it got
      * past that, `fixedCode != null` would read an unset variable as a pinned
      * code and refuse a perfectly good production deploy.
+     *
+     * <p>The literal string {@code "#{null}"} means unset too: it is what a
+     * {@code ${OTP_FIXED_CODE:#{null}}} placeholder default resolves to, and
+     * it once reached here and was minted as a code no member could ever type
+     * — the outbox read "Your Civil Servant Protect code is #{null}". Treat
+     * it as unset here so a stale default can never do that again, even
+     * though application.yml now defaults to empty.
      */
     public Otp {
-      fixedCode = fixedCode == null || fixedCode.isBlank() ? null : fixedCode;
+      fixedCode =
+          fixedCode == null || fixedCode.isBlank() || "#{null}".equals(fixedCode.trim())
+              ? null
+              : fixedCode;
       store = store == null || store.isBlank() ? "memory" : store;
     }
 
