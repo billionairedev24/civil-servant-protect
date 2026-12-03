@@ -1,5 +1,5 @@
 import { friendly } from '../../../api/problems'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Icon } from '../../../components/Icon'
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
@@ -11,14 +11,13 @@ import {
   LEAVERS_FIXTURE, ROSTER_FIXTURE, SPONSOR_CLAIMS, SPONSOR_DASHBOARD,
 } from '../../../api/fixtures'
 import {
-  useEnrol, useEnrolAll, useLeave, useLeavers, useRoster, useSponsorClaims, useSponsorDashboard,
+  useAssistedJoining, useLeave, useLeavers, useRoster, useSponsorClaims, useSponsorDashboard,
 } from '../../../api/queries'
-import { NotLive, dayFirst, titleCase, useLive } from '../../../api/live'
+import { NotLive, dayFirst, naira, titleCase, useLive } from '../../../api/live'
 import { useApi } from '../../../api/provider'
 import { useAuth } from '../../../api/auth'
-import { msisdnOf, parseStaffList, type StaffListResult } from '../../../api/csv'
 import { initialsOf } from '../../../data/member'
-import type { BulkEnrolment, Enrolled, Leaver, RosterMember, SponsorClaim } from '../../../api/types'
+import type { Enrolled, Leaver, RosterMember, SponsorClaim } from '../../../api/types'
 
 /**
  * What a member's month looks like, as a row.
@@ -250,7 +249,7 @@ export function ConsoleRoster() {
 }
 
 /** Empty, and what the form goes back to once somebody is enrolled. */
-const BLANK = { fullName: '', nin: '', dateOfBirth: '', msisdn: '', serviceNo: '', grade: '' }
+const BLANK = { nin: '', serviceNo: '' }
 
 /**
  * Why somebody came off the payroll.
@@ -276,30 +275,29 @@ function reasonTone(reason: Leaver['reason']) {
  * Add and remove. The important half is removal: taking someone off the
  * schedule stops the deduction, it does not cancel their cover.
  *
- * <p>Enrolment lives here and nowhere else. The sponsor holds these people's
- * records already — this screen is an officer transcribing a personnel file, not
- * a member applying — and there is deliberately no self-service version: the
- * member hears about it by SMS and signs in with the number typed here.
+ * <p>Adding here is HR-assisted joining (§4.3), and only that: the officer
+ * verifies one worker in person, with documents, and their agreement is
+ * recorded as assisted consent with the officer's name on it. The worker must
+ * already be on the invited roster — the officer gives the NIN or the service
+ * number, not the name and date of birth, because those already exist on the
+ * record. Most workers join themselves, on their own phone, with a code to the
+ * number on that record; this screen is for the ones who cannot.
  */
 export function ConsoleMembers() {
-  const { payroll, addMode, tier, set, go } = useConsole()
+  const { payroll, tier, set, go } = useConsole()
   const { can } = useAuth()
   const { live } = useApi()
   const { data: dash, provisional } = useLive(useSponsorDashboard(SPONSOR_DASHBOARD), SPONSOR_DASHBOARD)
 
   const [form, setForm] = useState(BLANK)
-  const [staff, setStaff] = useState<StaffListResult | null>(null)
-  const [filename, setFilename] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
-  const file = useRef<HTMLInputElement>(null)
 
   const [search, setSearch] = useState('')
   const [reason, setReason] = useState<Leaver['reason']>('retired')
   const [lastDay, setLastDay] = useState('')
   const [leaveProblem, setLeaveProblem] = useState<string | null>(null)
 
-  const enrol = useEnrol(dash.sponsor.id)
-  const enrolAll = useEnrolAll(dash.sponsor.id)
+  const enrol = useAssistedJoining(dash.sponsor.id)
   const leave = useLeave(dash.sponsor.id)
 
   /*
@@ -333,33 +331,22 @@ export function ConsoleMembers() {
   const field = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({ ...f, [key]: e.target.value }))
 
-  /* Parsed here rather than posted as a file, so the officer sees what we read
-     before anybody is created and texted — which columns were used, how many
-     rows, and which lines we will not send. */
-  const choose = async (chosen: File) => {
-    setProblem(null)
-    setStaff(null)
-    enrolAll.reset()
-    setFilename(chosen.name)
-    try {
-      setStaff(parseStaffList(await chosen.text(), TIER_CODES[tier]))
-    } catch (e) {
-      setProblem(friendly(e, 'That file could not be read.'))
-    }
-  }
-
-  const addOne = () => {
-    const msisdn = msisdnOf(form.msisdn)
-    if (!mayEnrol || enrol.isPending || msisdn === null) return
+  /*
+   * One worker, verified in person. The NIN or the service number is enough —
+   * the record already exists on the invited roster, and the server matches on
+   * it. The NIN goes up as typed: eleven digits, or a sixteen-character vNIN
+   * token. Nothing else is collected here, because nothing else is needed.
+   */
+  const assistOne = () => {
+    if (!mayEnrol || enrol.isPending) return
+    const nin = form.nin.trim()
+    const serviceNo = form.serviceNo.trim()
+    if (nin === '' && serviceNo === '') return
     setProblem(null)
     enrol.mutate(
       {
-        nin: form.nin.replace(/\D/g, ''),
-        fullName: form.fullName.trim(),
-        dateOfBirth: form.dateOfBirth,
-        msisdn,
-        serviceNo: form.serviceNo.trim() || undefined,
-        grade: form.grade.trim() || undefined,
+        ...(nin !== '' ? { nin } : {}),
+        ...(serviceNo !== '' ? { serviceNo } : {}),
         tier: TIER_CODES[tier],
       },
       {
@@ -369,14 +356,6 @@ export function ConsoleMembers() {
         onError: (e) => setProblem(friendly(e, 'That did not work.')),
       },
     )
-  }
-
-  const addAll = () => {
-    if (!staff || !mayEnrol || staff.rows.length === 0 || enrolAll.isPending) return
-    setProblem(null)
-    enrolAll.mutate(staff.rows, {
-      onError: (e) => setProblem(friendly(e, 'That file could not be sent.')),
-    })
   }
 
   const removeOne = () => {
@@ -396,11 +375,7 @@ export function ConsoleMembers() {
     )
   }
 
-  const complete =
-    form.fullName.trim().length > 2 &&
-    form.nin.replace(/\D/g, '').length === 11 &&
-    form.dateOfBirth !== '' &&
-    msisdnOf(form.msisdn) !== null
+  const complete = form.nin.trim() !== '' || form.serviceNo.trim() !== ''
 
   return (
     <>
@@ -424,181 +399,84 @@ export function ConsoleMembers() {
         <div style={{ padding: 18, border: `1px solid ${C.gBorder}`, borderRadius: 12, background: C.white }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Icon name="ph ph-user-plus" size={18} color={C.g} />
-            <div style={{ fontSize: 16, fontWeight: 700 }}>Add new starters</div>
+            <div style={{ fontSize: 16, fontWeight: 700 }}>Enrol with HR assistance</div>
+          </div>
+          <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 7 }}>
+            For a worker who cannot join on their own phone — no number on the record, or they need
+            help in person. You verify them with documents; their agreement is recorded as
+            assisted consent, with your name on it. They must already be on the invited roster.
           </div>
 
-          <div style={{ display: 'flex', gap: 6, marginTop: 14 }}>
-            {(['One person', 'Upload a list'] as const).map((name, i) => {
-              const on = addMode === i
-              return (
-                <button
-                  key={name}
-                  type="button"
-                  onClick={() => set({ addMode: i as 0 | 1 })}
-                  style={{
-                    flex: 1, padding: '9px 12px', borderRadius: 999, cursor: 'pointer',
-                    border: `1.5px solid ${on ? C.g : C.line3}`,
-                    background: on ? C.gTint : C.white,
-                    color: on ? C.gd : C.ink,
-                    fontSize: 12.5, fontWeight: on ? 600 : 500,
-                  }}
-                >
-                  {name}
-                </button>
-              )
-            })}
-          </div>
-
-          {addMode === 0 ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 11, marginTop: 16 }}>
-              {/* A <label> rather than a <div>: the mono caption above each box
-                  is the field's only name, and a placeholder is not one. */}
-              <Field
-                label="FULL NAME AS ON PAYROLL"
-                placeholder="Adaeze Nkiru Okafor"
-                value={form.fullName}
-                onChange={field('fullName')}
-              />
-              <Field
-                label="NIN"
-                placeholder="11 digits"
-                value={form.nin}
-                onChange={field('nin')}
-                inputMode="numeric"
-                /* Never filled from the browser's saved data and never offered
-                   to it. A NIN is the one field on this screen the server will
-                   not store in the clear, and autofill is a copy of it kept
-                   somewhere nobody decided to keep it. */
-                autoComplete="off"
-                note="Checked against NIMC before anyone is created. We keep a hash and an encrypted copy — never the number."
-              />
-              <Field
-                label="DATE OF BIRTH"
-                type="date"
-                value={form.dateOfBirth}
-                onChange={field('dateOfBirth')}
-                note="As NIMC holds it. A mismatched date is the commonest reason a verification fails."
-              />
-              <Field
-                label="PHONE NUMBER"
-                placeholder="0803 000 0000"
-                value={form.msisdn}
-                onChange={field('msisdn')}
-                inputMode="tel"
-                note="Where we text them, and the only thing they sign in with. Check it against the personnel file."
-              />
-              <Field
-                label={payroll ? 'SERVICE / IPPIS NUMBER' : 'SERVICE NUMBER (OPTIONAL)'}
-                placeholder="4471208"
-                value={form.serviceNo}
-                onChange={field('serviceNo')}
-              />
-              <Field
-                label="GRADE LEVEL"
-                placeholder="GL 12"
-                value={form.grade}
-                onChange={field('grade')}
-              />
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                <Mono size={10} color={C.faint} style={{ letterSpacing: '.1em' }}>STARTING PLAN</Mono>
-                <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                  {TIER_NAMES.map((name, i) => {
-                    const on = tier === i
-                    return (
-                      <button
-                        key={name}
-                        type="button"
-                        onClick={() => set({ tier: i })}
-                        style={{
-                          flex: 1, minWidth: 66, padding: '9px 8px', borderRadius: 9, cursor: 'pointer',
-                          border: `1.5px solid ${on ? C.g : C.line3}`,
-                          background: on ? C.gTint : C.white,
-                          color: on ? C.gd : C.ink,
-                          fontSize: 12, fontWeight: on ? 600 : 500,
-                        }}
-                      >
-                        {name}
-                        <Mono size={10.5} color={C.faint} style={{ display: 'block', marginTop: 2 }}>
-                          {TIER_PRICES[i]}
-                        </Mono>
-                      </button>
-                    )
-                  })}
-                </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 11, marginTop: 16 }}>
+            {/* A <label> rather than a <div>: the mono caption above each box
+                is the field's only name, and a placeholder is not one. */}
+            <Field
+              label="NIN"
+              placeholder="11 digits"
+              value={form.nin}
+              onChange={field('nin')}
+              /* Never filled from the browser's saved data and never offered
+                 to it. A NIN is the one field on this screen the server will
+                 not store in the clear, and autofill is a copy of it kept
+                 somewhere nobody decided to keep it. */
+              autoComplete="off"
+              note="11 digits, or a 16-character vNIN token. Checked against the roster before anyone is enrolled."
+            />
+            <Field
+              label={payroll ? 'SERVICE / IPPIS NUMBER' : 'SERVICE NUMBER'}
+              placeholder="4471208"
+              value={form.serviceNo}
+              onChange={field('serviceNo')}
+              note="Either the NIN or the service number is enough."
+            />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              <Mono size={10} color={C.faint} style={{ letterSpacing: '.1em' }}>STARTING PLAN</Mono>
+              <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                {TIER_NAMES.map((name, i) => {
+                  const on = tier === i
+                  return (
+                    <button
+                      key={name}
+                      type="button"
+                      onClick={() => set({ tier: i })}
+                      style={{
+                        flex: 1, minWidth: 66, padding: '9px 8px', borderRadius: 9, cursor: 'pointer',
+                        border: `1.5px solid ${on ? C.g : C.line3}`,
+                        background: on ? C.gTint : C.white,
+                        color: on ? C.gd : C.ink,
+                        fontSize: 12, fontWeight: on ? 600 : 500,
+                      }}
+                    >
+                      {name}
+                      <Mono size={10.5} color={C.faint} style={{ display: 'block', marginTop: 2 }}>
+                        {TIER_PRICES[i]}
+                      </Mono>
+                    </button>
+                  )
+                })}
               </div>
             </div>
-          ) : (
-            <>
-              <div
-                style={{
-                  marginTop: 16, padding: '22px 18px', border: `1.5px solid ${C.gBorder3}`,
-                  borderRadius: 11, background: C.gTint, textAlign: 'center',
-                }}
-              >
-                <Icon name="ph ph-file-arrow-up" size={30} color={C.g} />
-                <div style={{ fontSize: 14.5, fontWeight: 600, marginTop: 8 }}>Choose a staff list</div>
-                <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.mut, marginTop: 4 }}>
-                  A CSV with NIN, name, date of birth and phone number. Service number, grade and plan
-                  if you have them — anything missing takes the plan chosen on the other tab. Every NIN
-                  is checked against NIMC before that person is created.
-                </div>
-                <input
-                  ref={file}
-                  type="file"
-                  accept=".csv,text/csv"
-                  aria-label="Staff list"
-                  style={{ display: 'none' }}
-                  onChange={(e) => {
-                    const chosen = e.target.files?.[0]
-                    if (chosen) void choose(chosen)
-                    // Cleared so choosing the same file twice fires again —
-                    // an officer who fixed three lines and re-saved it.
-                    e.target.value = ''
-                  }}
-                />
-                <button
-                  type="button"
-                  className="btn btn-outline"
-                  style={{ marginTop: 12, height: 42, padding: '0 18px', fontSize: 13.5 }}
-                  onClick={() => file.current?.click()}
-                >
-                  {filename || 'Choose a file'}
-                </button>
-              </div>
-              {staff && <StaffSummary staff={staff} />}
-            </>
-          )}
+          </div>
 
           {problem && <Problem message={problem} />}
           {enrol.data && <EnrolledNote enrolled={enrol.data} />}
-          {enrolAll.data && <BulkNote result={enrolAll.data} />}
 
           <button
             type="button"
             className="btn btn-md btn-primary"
             style={{ width: '100%', marginTop: 16, height: 50, gap: 8 }}
-            disabled={
-              !mayEnrol ||
-              (addMode === 0 ? !complete || enrol.isPending : !staff?.rows.length || enrolAll.isPending)
-            }
+            disabled={!mayEnrol || !complete || enrol.isPending}
             title={can('MEMBERS_MANAGE') ? undefined : 'Your role cannot enrol members.'}
-            onClick={addMode === 0 ? addOne : addAll}
+            onClick={assistOne}
           >
-            {addMode === 0
-              ? enrol.isPending
-                ? 'Verifying with NIMC…'
-                : 'Verify and enrol'
-              : enrolAll.isPending
-                ? `Enrolling ${staff?.rows.length ?? 0}…`
-                : staff
-                  ? `Verify and enrol ${staff.rows.length.toLocaleString('en-NG')} people`
-                  : 'Choose a file first'}
+            {enrol.isPending ? 'Enrolling…' : 'Verify and enrol'}
           </button>
 
           {!live && (
             <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 10 }}>
-              Demonstration data. With an API configured, this creates the member, starts their cover
-              on the first of next month and texts them to open the app.
+              Demonstration data. With an API configured, this enrols the worker on the invited
+              roster, starts their plan on the first of next month, and records your name on
+              their consent.
             </div>
           )}
         </div>
@@ -762,43 +640,11 @@ function Problem({ message }: { message: string }) {
   )
 }
 
-/** What we read out of the file, before anybody is created by it. */
-function StaffSummary({ staff }: { staff: StaffListResult }) {
-  return (
-    <div
-      style={{
-        marginTop: 12, padding: '12px 13px', border: `1px solid ${C.line}`,
-        borderRadius: 10, background: C.white,
-      }}
-    >
-      <div style={{ fontSize: 13.5, fontWeight: 600 }}>
-        {staff.rows.length.toLocaleString('en-NG')} people ready
-      </div>
-      <Mono size={11} color={C.faint} style={{ display: 'block', marginTop: 4, lineHeight: 1.6 }}>
-        {Object.entries(staff.usedColumns).map(([field, header]) => (
-          <span key={field} style={{ display: 'block' }}>
-            {field} ← {header}
-          </span>
-        ))}
-      </Mono>
-      {staff.problems.length > 0 && (
-        <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.ochre, marginTop: 8 }}>
-          {/* By line number, never by what was in it. The cell we could not read
-              is as likely as not the NIN. */}
-          {staff.problems.length} line(s) will not be sent — line {staff.problems[0].line}:{' '}
-          {staff.problems[0].reason}
-          {staff.problems.length > 1 ? `, and ${staff.problems.length - 1} more.` : '.'}
-        </div>
-      )}
-    </div>
-  )
-}
-
 /**
  * One person, enrolled.
  *
  * The CSP-ID is the thing to write on the personnel file, and the date is the
- * one an officer will be asked about: cover starts on the first of next month
+ * one an officer will be asked about: the plan starts on the first of next month
  * because that is when the first deduction is made.
  */
 function EnrolledNote({ enrolled }: { enrolled: Enrolled }) {
@@ -816,10 +662,9 @@ function EnrolledNote({ enrolled }: { enrolled: Enrolled }) {
         <Mono size={12.5} color={C.gd}>{enrolled.cspId}</Mono>
       </div>
       <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.mut, marginTop: 6 }}>
-        {titleCase(enrolled.tier)} cover from {dayFirst(enrolled.inForceSince)}, collected by{' '}
-        {enrolled.collectionRail === 'payroll' ? 'payroll deduction' : 'direct debit'}. We have texted
-        them to open the app
-        {enrolled.beneficiariesNamed ? '.' : ' and name who should be paid.'}
+        {titleCase(enrolled.tier)} plan, {naira(enrolled.contributionMinor)} a month from{' '}
+        {dayFirst(enrolled.inForceSince)}, collected by payroll deduction.
+        {enrolled.beneficiariesNamed ? '' : ' They still need to name who should be paid.'}
       </div>
     </div>
   )
@@ -851,37 +696,6 @@ function LeftNote({ leaver }: { leaver: Leaver }) {
       <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.mut, marginTop: 6 }}>
         Last day {dayFirst(leaver.leftOn)}. {leaver.outcome} They have been texted.
       </div>
-    </div>
-  )
-}
-
-/** A file's worth, and what it could not do. */
-function BulkNote({ result }: { result: BulkEnrolment }) {
-  return (
-    <div
-      role="status"
-      style={{
-        marginTop: 12, padding: '12px 13px', borderRadius: 10,
-        border: `1px solid ${result.rejected.length > 0 ? C.ochreBorder : C.gBorder}`,
-        background: result.rejected.length > 0 ? C.ochreBg : C.gTint,
-      }}
-    >
-      <div style={{ fontSize: 13.5, fontWeight: 700 }}>
-        {result.enrolled.toLocaleString('en-NG')} of {result.submitted.toLocaleString('en-NG')}{' '}
-        enrolled
-      </div>
-      {result.rejected.length > 0 && (
-        <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 5 }}>
-          {/* Every one of them, with the line number. A count alone sends an
-              officer back to the spreadsheet to find them by hand, which is how
-              a file with three bad rows becomes a week. */}
-          {result.rejected.map((r) => (
-            <div key={`${r.row}-${r.name}`} style={{ fontSize: 12.5, lineHeight: 1.5, color: C.ochre }}>
-              <Mono size={11.5} color={C.ochre}>Line {r.row}</Mono> · {r.name} — {r.reason}
-            </div>
-          ))}
-        </div>
-      )}
     </div>
   )
 }

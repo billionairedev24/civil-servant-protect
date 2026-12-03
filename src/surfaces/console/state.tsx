@@ -7,7 +7,6 @@ interface ConsoleStateShape {
   /** Harness: the payroll return file has not arrived (or debits failed). */
   late: boolean
   format: number
-  addMode: 0 | 1
   tier: number
   /** Reconciliation filter chip. */
   filter: number
@@ -19,7 +18,6 @@ interface ConsoleStateShape {
 const INITIAL: ConsoleStateShape = {
   late: false,
   format: 0,
-  addMode: 0,
   tier: 1,
   filter: 0,
   rfilter: 0,
