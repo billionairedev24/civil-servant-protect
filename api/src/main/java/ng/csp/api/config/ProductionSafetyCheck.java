@@ -73,8 +73,8 @@ public class ProductionSafetyCheck implements InitializingBean {
     if (props.integrations().isStubbed()) {
       throw new IllegalStateException(
           """
-          Refusing to start: csp.integrations.mode is 'stub' under the prod profile.
-          Stubbed adapters answer locally — no SMS is sent, no NIN is checked against NIMC and no \
+          Refusing to start: csp.integrations.mode is 'stub' or 'mock' under the prod profile.
+          Stubbed and mocked adapters answer locally — no SMS is sent, no NIN is checked against NIMC and no \
           payout reaches NIBSS — while every screen reports success. A scheme that silently stops \
           telling its members anything is worse than one that is plainly down. Set \
           INTEGRATIONS_MODE=http and configure the endpoints.""");
