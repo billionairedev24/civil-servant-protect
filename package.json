@@ -11,8 +11,8 @@
     "typecheck": "tsc -b --noEmit",
     "smoke": "node tests/smoke.mjs",
     "a11y": "node tests/a11y.mjs",
-    "test:rails": "node tests/rails.mjs",
-    "test": "npm run test:csv && npm run smoke && npm run test:rails && npm run test:layout && npm run a11y",
+    "test:phase4": "node tests/phase4.mjs",
+    "test": "npm run test:csv && npm run test:phase4 && npm run smoke && npm run test:layout && npm run a11y",
     "test:csv": "node --experimental-strip-types --no-warnings tests/csv.mjs",
     "test:layout": "node tests/layout.mjs"
   },

@@ -13,7 +13,7 @@ import { SchemeAdminApp } from './surfaces/admin/SchemeAdminApp'
 const LANGS: Lang[] = ['en', 'ha', 'yo', 'ig', 'pcm']
 /**
  * The sponsor is fixed: federal, from the member's source record (§1 —
- * federal first). There is no rail switcher and no `?rail=` parameter; the
+ * federal first). There is no rail switcher and no rail query parameter; the
  * demo used to switch sponsors that way, which let any screen pretend to be
  * a different MDA.
  */
