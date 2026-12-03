@@ -13,7 +13,7 @@ export interface WebNavItem {
 }
 
 export const WNAV: readonly WebNavItem[] = [
-  { id: 'signin', label: 'Sign in', group: 'ACCESS', icon: 'ph ph-sign-in' },
+  { id: 'signin', label: 'Join or verify', group: 'ACCESS', icon: 'ph ph-sign-in' },
   { id: 'kin', label: 'Claim for someone who died', group: 'ACCESS', icon: 'ph ph-hand-heart' },
   { id: 'home', label: 'Dashboard', group: 'COVER', icon: 'ph ph-squares-four' },
   { id: 'benefits', label: 'Cover detail', group: 'COVER', icon: 'ph ph-shield-check' },
@@ -50,13 +50,12 @@ export const URLS: Record<WebScreen, string> = {
 }
 
 /**
- * Pages reachable without a session — which is signing in, and nothing else.
+ * Pages reachable without a session — which is joining, and nothing else.
  *
- * There is no enrolment here. A member is enrolled by whoever employs them,
- * from the console, against a staff record that already exists; the app then
- * invites them to sign in. A self-service "choose your cover" page would be
- * asking somebody to create an insurance policy for themselves against a
- * payroll they cannot prove they are on.
+ * A member joins here: identify by NIN or service number, confirm the record,
+ * verify the code, consent, enrol — and the same identify → resolve → verify
+ * opens a fresh short-lived session for a member who is already enrolled.
+ * There is no sign-in, because a member never has an account.
  *
  * The next-of-kin door is public for a different reason: the person using it
  * never had an account and the member who could have given them one has died.

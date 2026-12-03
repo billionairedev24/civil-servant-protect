@@ -1,7 +1,7 @@
 import { Icon } from '../../../components/Icon'
 import { Kicker, Mono } from '../../../components/primitives'
 import { LANGS, type Lang } from '../../../i18n'
-import { MEMBER, initialsOf } from '../../../data/member'
+import { MEMBER_STATE, SOURCE_PROFILE, initialsOf } from '../../../data/member'
 import { C } from '../../../theme/tokens'
 import { Screen } from '../Screen'
 import { usePhone } from '../state'
@@ -32,7 +32,7 @@ export function ProfileScreen() {
     go(MORE_TARGETS[i])
   }
 
-  const name = session?.name ?? MEMBER.name
+  const name = session?.name ?? SOURCE_PROFILE.name
 
   return (
     <Screen scroll>
@@ -49,7 +49,7 @@ export function ProfileScreen() {
         <div>
           <div style={{ fontSize: 18, fontWeight: 700 }}>{name}</div>
           <Mono size={12} color={C.mut} style={{ display: 'block', marginTop: 2 }}>
-            CSP-ID {MEMBER.cspId}
+            CSP-ID {MEMBER_STATE.cspId}
           </Mono>
         </div>
       </div>

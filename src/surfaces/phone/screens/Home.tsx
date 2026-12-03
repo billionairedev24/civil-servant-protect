@@ -4,7 +4,7 @@ import { BENEFIT_SCHEDULE, MEMBER_SUMMARY } from '../../../api/fixtures'
 import { initialsOf } from '../../../data/member'
 import { useSchedule, useSummary } from '../../../api/queries'
 import { naira, useLive } from '../../../api/live'
-import { CLAIM, MEMBER, payeeNames } from '../../../data/member'
+import { CLAIM, SOURCE_PROFILE, payeeNames } from '../../../data/member'
 import { C } from '../../../theme/tokens'
 import { Screen } from '../Screen'
 import { usePhone } from '../state'
@@ -30,7 +30,7 @@ export function HomeScreen() {
     schedule.tiers
       .find((plan) => plan.code === summary.cover.tier)
       ?.benefits.find((b) => b.key === 'accident_extra')?.valueMinor ?? 0
-  const memberName = summary?.member.name ?? MEMBER.name
+  const memberName = summary?.member.name ?? SOURCE_PROFILE.name
 
   /* The pay row is the first thing a member checks when a payslip looks wrong,
      so it states the rail's status plainly rather than assuming success. */

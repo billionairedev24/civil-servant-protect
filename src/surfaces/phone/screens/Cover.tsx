@@ -2,7 +2,7 @@ import { friendly } from '../../../api/problems'
 import { Icon } from '../../../components/Icon'
 import { Kicker, Mono, ScreenTitle, Sub } from '../../../components/primitives'
 import { EN_ONLY, fill } from '../../../i18n'
-import { MEMBER, TIER_NAMES } from '../../../data/member'
+import { SOURCE_PROFILE, TIER_NAMES } from '../../../data/member'
 import {
   BENEFICIARY_SET, BENEFIT_SCHEDULE, DEPENDANTS, MEMBER_SUMMARY, PROTECTION_CARD,
 } from '../../../api/fixtures'
@@ -68,9 +68,9 @@ export function ProtectionCardScreen() {
           {summary.member.fullName}
         </div>
         <div style={{ fontSize: 13.5, lineHeight: 1.45, opacity: 0.7, marginTop: 3 }}>
-          {MEMBER.role}
+          {SOURCE_PROFILE.role}
           <br />
-          {MEMBER.ministry}
+          {SOURCE_PROFILE.ministry}
         </div>
 
         <div style={{ display: 'flex', gap: 26, marginTop: 18 }}>
@@ -157,18 +157,6 @@ export function ProtectionCardScreen() {
           <Icon name="ph ph-share-network" size={17} />
           {t.share_hr}
         </button>
-      </div>
-
-      <Kicker style={{ marginTop: 26 }}>{t.device}</Kicker>
-      <div className="card" style={{ marginTop: 9, padding: 15 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span style={{ fontSize: 14.5, fontWeight: 600 }}>{MEMBER.device}</span>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12.5, color: C.g, fontWeight: 600 }}>
-            <Icon name="ph-fill ph-seal-check" size={15} />
-            {t.trusted}
-          </span>
-        </div>
-        <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint, marginTop: 5 }}>{t.device_note}</div>
       </div>
     </Screen>
   )

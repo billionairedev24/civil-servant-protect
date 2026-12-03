@@ -11,13 +11,14 @@
  * What stays here is genuinely web-only: the full benefit matrix the phone
  * truncates, the session list, and the ledger's extra columns.
  */
-import { BENEFICIARIES, FAMILY_COVER, MEMBER } from '../../data/member'
+import { BENEFICIARIES, FAMILY_COVER, MEMBER_STATE, SOURCE_PROFILE } from '../../data/member'
 import type { Sponsor } from '../../data/sponsors'
 
 /** One member record, spread so the web can add the fields only it shows. */
 export const WEB_MEMBER = {
-  ...MEMBER,
-  inForce: MEMBER.inForceSince,
+  ...SOURCE_PROFILE,
+  ...MEMBER_STATE,
+  inForce: MEMBER_STATE.inForceSince,
   kinPhone: '+234 806 •• •• 903',
 } as const
 
