@@ -32,7 +32,7 @@ export function WebBenefitCase() {
   // hold. There is no bank account on the record the API exposes, so no
   // "Paid to" row — that needs a backend endpoint.
   const caseSummary: [string, string][] = [
-    [t.sum_k[0], 'Family benefit — death of the member'],
+    [t.sum_k[0], 'Family benefit — Life cover'],
     [t.sum_k[1], summary ? `${summary.member.fullName} · ${summary.member.cspId}` : '—'],
     [t.sum_k[2], t.cl_o[1][cl[1]] ?? '—'],
     [t.sum_k[3], `${receivedDocs} of ${docs.length} uploaded`],
