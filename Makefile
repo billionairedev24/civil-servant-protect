@@ -41,10 +41,7 @@ help: ## Show available targets
 install: ## Install frontend npm dependencies
 	npm install
 
-demo: dev ## Alias for `make dev` (fixture demo, no backend needed)
-
-dev: ## Run local frontend in fixture demo mode (no backend/Docker required)
-	VITE_API_URL= npx vite --port $(VITE_PORT) --host
+demo: run-bundle ## Demo the API-backed bundle (SPA + API + Auth Server, port 8080)
 
 dev-live: ## Run local frontend wired to local API + Spring Auth Server
 	VITE_API_URL=$(API_URL) \

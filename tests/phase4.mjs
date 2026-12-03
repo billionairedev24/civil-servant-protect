@@ -51,10 +51,16 @@ function hasTest(file, name) {
 
 // ── 1. One federal sponsor, payroll only ────────────────────────────────────
 check('one federal sponsor in the frontend model', () => {
-  const sponsors = read('src/data/sponsors.ts')
-  has(sponsors, "export type SponsorId = 'federal'", 'SponsorId federal-only')
-  for (const id of ["'state'", "'employer'", "'self'"]) lacks(sponsors, `id: ${id}`, `sponsor ${id}`)
-  has(sponsors, 'Fed. Min. of Education', 'single federal MDA')
+  // The sponsor is fixed in App.tsx and derived from the API in
+  // src/api/sponsor.ts — there is no hard-coded sponsor model any more.
+  const app = read('src/App.tsx')
+  has(app, "const SPONSOR_ID: SponsorId = 'federal'", 'fixed federal sponsor')
+  const sponsor = read('src/api/sponsor.ts')
+  has(sponsor, "export type SponsorId = 'federal'", 'SponsorId federal-only')
+  has(sponsor, 'sponsorFromDashboard', 'dashboard-derived sponsor')
+  has(sponsor, 'sponsorFromSummary', 'summary-derived sponsor')
+  for (const id of ["'state'", "'employer'", "'self'"]) lacks(sponsor, `id: ${id}`, `sponsor ${id}`)
+  lacks(sponsor, 'Fed. Min. of Education', 'no hard-coded MDA name — the name comes from the API')
 })
 
 check('one federal sponsor in the API types', () => {

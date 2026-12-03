@@ -121,7 +121,6 @@ outbox.
 ```bash
 npm install
 npm run dev                  # against the API on localhost:8080
-VITE_API_URL= npm run dev    # fixtures, no backend needed
 
 # The console additionally needs the authorization server, or its sign-in
 # button has nothing to go to. The embedded server runs inside the API, so the
@@ -133,17 +132,16 @@ npm run dev
 
 `VITE_API_URL` is the only switch, and **`.env.development` sets
 it**, so `npm run dev` talks to the API by default. With the
-variable unset, not one screen calls the backend. When the apps
-are running on fixtures, every screen carries a "Demo data · no API
-configured" badge in the corner, so the two can never be mistaken.
+variable unset the apps have no API to call: screens show a loading
+or error state rather than data. Every screen reads from the API;
+there is no fixture mode.
 
 ## Demo modes
 
 | Mode | Command | When to use it |
 |---|---|---|
-| **Fixture-only demo** | `make demo` | Reviewing screens and copy; the [DEMO.md](./DEMO.md) script. No backend needed. |
+| **Demo** | `make demo` (= `make run-bundle`) | Running the [DEMO.md](./DEMO.md) script. API + SPA + authorization server in one container on port 8080, mock adapters, no separate Postgres. |
 | **Live dev** | `make dev-live` | Working on the API, the batch engine, or benefit cases. Frontend wired to the local API + Spring Authorization Server. |
-| **Single-container bundle** | `make run-bundle` (local, on port 8080) or `make docker-bundle` (build the image) | Showing the demo on a machine with nothing installed. API + SPA + authorization server in one container, no separate Postgres. |
 
 ## 4. Sign in
 

@@ -22,7 +22,7 @@ export const HOST = '127.0.0.1'
 export const PHONE_ROUTES = [
   'splash', 'auth', 'phone', 'otp', 'biometric',
   'home', 'pay', 'contrib', 'id', 'benefits', 'benes', 'family', 'more',
-  'beneconf', 'whychanged', 'claim', 'track',
+  'beneconf', 'claim', 'track',
 ].map((id) => ({ id, url: `/m/${id}` }))
 
 /** Member app — web. Mirrors URLS in src/surfaces/web/nav.ts. */

@@ -121,10 +121,10 @@ can join at the next enrolment window.
 
 ## 5. Monthly batch (3 min)
 
-> **NEEDS — batch engine (Phase 2).** This step is written as
-> specified in design §12.2 / §6. Do not present it as working until
-> the batch engine has landed on the demo branch. Run it only
-> against the mock files below.
+> **Implemented on demo/final-design, not yet verified end-to-end
+> (CI has not run green).** This step is written as specified in
+> design §12.2 / §6. Do not present it as working until it has been
+> verified end-to-end. Run it only against the mock files below.
 
 Build the batch from the mandate register, then work the six steps
 of the monthly batch cycle (design §6.1):
@@ -161,9 +161,10 @@ remittance file changes nothing.
 
 ## 6. Benefit case (2 min)
 
-> **NEEDS — benefit case handling (Phase 3).** This step is written
-> as specified in design §12.2 / §7. Do not present it as working
-> until benefit case handling has landed on the demo branch.
+> **Implemented on demo/final-design, not yet verified end-to-end
+> (CI has not run green).** This step is written as specified in
+> design §12.2 / §7. Do not present it as working until it has been
+> verified end-to-end.
 
 File a benefit request for a fictional deceased member:
 
