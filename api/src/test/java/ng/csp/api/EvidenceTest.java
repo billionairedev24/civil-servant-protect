@@ -13,7 +13,9 @@ import ng.csp.api.auth.Role;
 import ng.csp.api.auth.SessionUser;
 import ng.csp.api.claim.ClaimService;
 import ng.csp.api.config.RlsScope;
+import ng.csp.api.domain.Nin;
 import ng.csp.api.enrolment.EnrolmentService;
+import ng.csp.api.enrolment.JoiningService;
 import ng.csp.api.evidence.Evidence;
 import ng.csp.api.evidence.LocalEvidence;
 import org.junit.jupiter.api.AfterEach;
@@ -40,6 +42,8 @@ class EvidenceTest {
 
   @Autowired ClaimService claims;
   @Autowired EnrolmentService enrolment;
+  @Autowired JoiningService joining;
+  @Autowired Nin nin;
   @Autowired Evidence evidence;
   @Autowired JdbcClient db;
 
@@ -108,23 +112,14 @@ class EvidenceTest {
     }
   }
 
-  private SessionUser member(UUID sponsorId, String nin, String name, String msisdn, String serviceNo) {
+  private SessionUser member(UUID sponsorId, String ninRaw, String name, String msisdn, String serviceNo) {
     var enrolled =
-        enrolment.enrol(
-            nin, name, LocalDate.of(1970, 1, 1), msisdn, sponsorId, serviceNo, "GL 12",
-            "standard", List.of());
-    var userId =
-        db.sql(
-                """
-                INSERT INTO users (oidc_subject, full_name, role, member_id)
-                VALUES (:sub, :n, 'member', :m) RETURNING id
-                """)
-            .param("sub", "member-" + serviceNo)
-            .param("n", name)
-            .param("m", enrolled.memberId())
-            .query(UUID.class)
-            .single();
-    return new SessionUser(userId, Role.MEMBER, enrolled.memberId(), null, null);
+        JoiningFixture.enrol(
+            db, nin, joining, enrolment, ninRaw, name, LocalDate.of(1970, 1, 1), msisdn,
+            sponsorId, serviceNo, "GL 12", "standard", List.of());
+    // A member holds no account: the session is the member, verified, not a
+    // users row. The user id is the member id, as the verification token has it.
+    return new SessionUser(enrolled.memberId(), Role.MEMBER, enrolled.memberId(), null, null);
   }
 
   @AfterEach

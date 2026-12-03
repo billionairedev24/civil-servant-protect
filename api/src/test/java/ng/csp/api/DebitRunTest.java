@@ -7,7 +7,9 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import ng.csp.api.config.RlsScope;
+import ng.csp.api.domain.Nin;
 import ng.csp.api.enrolment.EnrolmentService;
+import ng.csp.api.enrolment.JoiningService;
 import ng.csp.api.enrolment.LeaverService;
 import ng.csp.api.sponsor.ReportService;
 import ng.csp.api.sponsor.SponsorService;
@@ -35,6 +37,8 @@ class DebitRunTest {
   @Autowired SponsorService sponsors;
   @Autowired ReportService reports;
   @Autowired EnrolmentService enrolment;
+  @Autowired JoiningService joining;
+  @Autowired Nin nin;
   @Autowired LeaverService leavers;
   @Autowired JdbcClient db;
 
@@ -264,9 +268,10 @@ class DebitRunTest {
   }
 
   private UUID member(String nin, String msisdn, String serviceNo) {
-    return enrolment
-        .enrol(nin, "Member " + serviceNo, LocalDate.of(1990, 4, 12), msisdn, sponsorId,
-            serviceNo, "GL 09", "standard", List.of())
+    return JoiningFixture.enrol(
+            db, nin, joining, enrolment, nin, "Member " + serviceNo,
+            LocalDate.of(1990, 4, 12), msisdn, sponsorId, serviceNo, "GL 09", "standard",
+            List.of())
         .memberId();
   }
 

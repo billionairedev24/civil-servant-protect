@@ -14,7 +14,9 @@ import ng.csp.api.auth.Role;
 import ng.csp.api.auth.SessionUser;
 import ng.csp.api.claim.ClaimService;
 import ng.csp.api.config.RlsScope;
+import ng.csp.api.domain.Nin;
 import ng.csp.api.enrolment.EnrolmentService;
+import ng.csp.api.enrolment.JoiningService;
 import ng.csp.api.evidence.Evidence;
 import ng.csp.api.evidence.LocalEvidence;
 import org.junit.jupiter.api.AfterEach;
@@ -44,6 +46,8 @@ class AssessingTest {
 
   @Autowired ClaimService claims;
   @Autowired EnrolmentService enrolment;
+  @Autowired JoiningService joining;
+  @Autowired Nin nin;
   @Autowired Evidence evidence;
   @Autowired JdbcClient db;
 
@@ -75,19 +79,13 @@ class AssessingTest {
             .single();
 
     var enrolled =
-        enrolment.enrol(
-            "22233344477", "Ifeoma Nwachukwu", LocalDate.of(1972, 5, 9), "+2348031234511",
-            sponsorId, "5512399", "GL 13", "standard", List.of());
-    var memberUser =
-        db.sql(
-                """
-                INSERT INTO users (oidc_subject, full_name, role, member_id)
-                VALUES ('member-5512399', 'Ifeoma Nwachukwu', 'member', :m) RETURNING id
-                """)
-            .param("m", enrolled.memberId())
-            .query(UUID.class)
-            .single();
-    claimant = new SessionUser(memberUser, Role.MEMBER, enrolled.memberId(), null, null);
+        JoiningFixture.enrol(
+            db, nin, joining, enrolment, "22233344477", "Ifeoma Nwachukwu",
+            LocalDate.of(1972, 5, 9), "+2348031234511", sponsorId, "5512399", "GL 13",
+            "standard", List.of());
+    // A member holds no account: the session is the member, verified, not a
+    // users row. The user id is the member id, as the verification token has it.
+    claimant = new SessionUser(enrolled.memberId(), Role.MEMBER, enrolled.memberId(), null, null);
 
     assessor =
         new SessionUser(
@@ -216,9 +214,10 @@ class AssessingTest {
     // assessor's business.
     var sponsorId =
         db.sql("SELECT id FROM sponsors LIMIT 1").query(UUID.class).single();
-    enrolment.enrol(
-        "22233344488", "Sunday Adeyemi", LocalDate.of(1980, 2, 2), "+2348031234512",
-        sponsorId, "5512400", "GL 09", "standard", List.of());
+    JoiningFixture.enrol(
+        db, nin, joining, enrolment, "22233344488", "Sunday Adeyemi",
+        LocalDate.of(1980, 2, 2), "+2348031234512", sponsorId, "5512400", "GL 09",
+        "standard", List.of());
 
     var visible =
         asAssessor(
