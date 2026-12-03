@@ -28,15 +28,16 @@ export function ConsoleSchedule() {
      server-issued id until the dashboard has loaded, and the hook stays
      disabled until it is one. */
   const { data: batchList } = useLive(usePayrollBatches(dash?.sponsor.id ?? ''))
-  if (!dash) {
-    return (
-      <>
-        <PageTitle>Monthly deduction schedule</PageTitle>
-        <PageSub>Loading…</PageSub>
-      </>
-    )
-  }
-
+  /*
+   * Every hook above the early return. The ref, the four state cells and the
+   * two schedule hooks used to sit below it, so the loading render called
+   * fewer hooks than the loaded render and React threw "rendered more hooks
+   * than during the previous render" the moment the dashboard arrived — the
+   * whole tree unmounted and the schedule screen went blank. The upload
+   * mutation fires only on click, the batch query stays disabled until a
+   * batch exists, and the form state starts empty, so calling them before
+   * the dashboard loads changes nothing but the hook order.
+   */
   const file = useRef<HTMLInputElement>(null)
   const [parsed, setParsed] = useState<ParseResult | null>(null)
   const [filename, setFilename] = useState('')
@@ -45,6 +46,14 @@ export function ConsoleSchedule() {
 
   const upload = useUploadSchedule(dash?.sponsor.id ?? '')
   const batch = useScheduleBatch(dash?.sponsor.id ?? '', batchId)
+  if (!dash) {
+    return (
+      <>
+        <PageTitle>Monthly deduction schedule</PageTitle>
+        <PageSub>Loading…</PageSub>
+      </>
+    )
+  }
 
   // A preparer prepares. Sending is theirs; approving the cycle is not.
   const maySend = can('SCHEDULE_UPLOAD')

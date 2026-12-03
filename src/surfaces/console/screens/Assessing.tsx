@@ -180,13 +180,14 @@ function BenefitCaseDetail({
 }) {
   const { api } = useApi()
   const { data: benefitCase, failed } = useLive(useBenefitCase(caseRef))
-  if (!benefitCase) {
-    return (
-      <div style={{ padding: '0 15px 15px', borderTop: `1px solid ${C.line7}` }}>
-        {failed ? <NotLive what="This benefit request" /> : <div style={{ fontSize: 13, color: C.faint, marginTop: 12 }}>Loading…</div>}
-      </div>
-    )
-  }
+  /*
+   * Every hook above the early return. These six used to sit below it, so
+   * the loading render called fewer hooks than the loaded render and React
+   * threw "rendered more hooks than during the previous render" the moment
+   * the case arrived — with no error boundary the whole tree unmounted.
+   * The mutations fire only on click and the form state starts empty, so
+   * calling them before the data loads changes nothing but the hook order.
+   */
   const decideCase = useDecideBenefitCase(caseRef)
   const pay = usePayBenefitCase(caseRef)
 
@@ -194,6 +195,13 @@ function BenefitCaseDetail({
   const [amount, setAmount] = useState('')
   const [bankCode, setBankCode] = useState('')
   const [account, setAccount] = useState('')
+  if (!benefitCase) {
+    return (
+      <div style={{ padding: '0 15px 15px', borderTop: `1px solid ${C.line7}` }}>
+        {failed ? <NotLive what="This benefit request" /> : <div style={{ fontSize: 13, color: C.faint, marginTop: 12 }}>Loading…</div>}
+      </div>
+    )
+  }
 
   const decide = (decision: 'approve' | 'decline' | 'request_more') => {
     if (!mayDecide || decideCase.isPending) return

@@ -143,6 +143,15 @@ export function ConsoleRecon() {
   const effectiveCycleId = pickedCycleId ?? dash?.cycle?.id ?? ''
   const pickedCycle = cycleList?.cycles.find((c) => c.cycleId === effectiveCycleId)
   const { data: recon, failed } = useLive(useReconciliation(dash?.sponsor.id ?? '', effectiveCycleId))
+  /*
+   * Every hook above the early return. useCloseCycle used to sit below it,
+   * so the loading render called one fewer hook than the loaded render and
+   * React threw "rendered more hooks than during the previous render" the
+   * moment the data arrived — with no error boundary the whole tree
+   * unmounted. The mutation fires only on click, so calling it before the
+   * data loads changes nothing but the hook order.
+   */
+  const close = useCloseCycle()
   if (!dash || !recon) {
     return (
       <>
@@ -192,7 +201,6 @@ export function ConsoleRecon() {
      an officer nothing about what to do next. */
   const mayClose = can('CYCLE_CLOSE')
   const blocked = recon.summary.open > 0
-  const close = useCloseCycle()
   const closeCycle = () => {
     if (!mayClose || blocked || close.isPending) return
     close.mutate({ sponsorId: dash?.sponsor.id ?? '', cycleId: effectiveCycleId })
@@ -418,6 +426,19 @@ export function ConsoleException() {
 
   const { data: dash } = useLive(useSponsorDashboard())
   const { data: recon } = useLive(useReconciliation(dash?.sponsor.id ?? '', dash?.cycle?.id ?? ''))
+  /*
+   * Every hook above the early return. These five used to sit below it, so
+   * the loading render called fewer hooks than the loaded render and React
+   * threw "rendered more hooks than during the previous render" the moment
+   * the data arrived — with no error boundary the whole tree unmounted.
+   * The mutations fire only on click and the form state starts empty, so
+   * calling them before the data loads changes nothing but the hook order.
+   */
+  const { pathname } = useLocation()
+  const [note, setNote] = useState('')
+  const [chosen, setChosen] = useState<ExceptionAction | null>(null)
+  const propose = useProposeResolution()
+  const resolve = useResolveException()
   if (!dash || !recon) {
     return (
       <>
@@ -431,17 +452,12 @@ export function ConsoleException() {
      to a colleague by pasting the address bar — so the row is found by it and
      falls back to the head of the queue. The console is one `/console/*` route,
      so the reference is read off the path rather than from a route param. */
-  const { pathname } = useLocation()
   const record = decodeURIComponent(pathname.split('/').filter(Boolean).pop() ?? '')
   const exception =
     recon.exceptions.find((e) => e.cspId === record) ??
     recon.exceptions.find((e) => e.resolvedAt === null) ??
     recon.exceptions[0]
 
-  const [note, setNote] = useState('')
-  const [chosen, setChosen] = useState<ExceptionAction | null>(null)
-  const propose = useProposeResolution()
-  const resolve = useResolveException()
   const pending = propose.isPending || resolve.isPending
   const failure = propose.error ?? resolve.error
   const done = propose.isSuccess || resolve.isSuccess
