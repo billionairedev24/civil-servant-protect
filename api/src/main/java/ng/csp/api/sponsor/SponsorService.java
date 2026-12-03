@@ -571,7 +571,7 @@ public class SponsorService {
    * roster that only lists names makes them go and look at reconciliation instead — which is a
    * different screen answering a different question about a different month.
    *
-   * <p>{@code hasBeneficiary} is the other one. An unnominated member is a claim that will take
+   * <p>{@code hasBeneficiary} is the other one. An unnominated member is a benefit case that will take
    * twelve months instead of twenty days, and chasing them is work somebody does from this list.
    */
   public record RosterMember(
@@ -581,7 +581,7 @@ public class SponsorService {
       String name,
       String grade,
       String tier,
-      LocalDate inForceSince,
+      LocalDate memberSince,
       /** The latest contribution's status: confirmed, expected, failed — or null if never any. */
       String collectionState,
       String lastPeriod,
@@ -590,7 +590,7 @@ public class SponsorService {
        * Null for almost everybody. Set together or not at all: the last day on
        * the payroll and the day cover stops being free — the second is what an
        * officer is chasing a direct debit against, and what somebody will be
-       * asked about at a claim.
+       * asked about at a benefit case.
        */
       LocalDate leftOn,
       LocalDate graceUntil) {}
@@ -605,7 +605,7 @@ public class SponsorService {
         db.sql(
                 """
                 SELECT m.id, m.csp_id, m.service_no, m.display_name, m.grade, m.tier,
-                       m.in_force_since,
+                       m.member_since,
                        c.status::text AS collection_state,
                        c.period       AS last_period,
                        /*
@@ -651,7 +651,7 @@ public class SponsorService {
                         rs.getString("display_name"),
                         rs.getString("grade"),
                         rs.getString("tier"),
-                        rs.getObject("in_force_since", LocalDate.class),
+                        rs.getObject("member_since", LocalDate.class),
                         rs.getString("collection_state"),
                         String.valueOf(rs.getObject("last_period", LocalDate.class)),
                         rs.getBoolean("has_beneficiary"),

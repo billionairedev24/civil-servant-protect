@@ -58,16 +58,17 @@ public record RlsScope(
     return new RlsScope(null, sponsorId, null, false, false);
   }
 
-  public static RlsScope forAssessor() {
+  /** The benefit officer's scope: every benefit case, no member row. */
+  public static RlsScope forBenefitOfficer() {
     return new RlsScope(null, null, null, true, false);
   }
 
   /**
-   * A relative claiming for somebody who has died.
+   * A relative reporting a death.
    *
    * <p>Deliberately not {@link #forMember}, which is the obvious shortcut and
-   * would hand them the ledger, the cover, the dependants and the other
-   * beneficiaries' shares. This reaches the claim and nothing else — see V13.
+   * would hand them the ledger, the benefit, the dependants and the other
+   * beneficiaries' shares. This reaches the benefit case and nothing else — see V13.
    */
   public static RlsScope forNextOfKin(UUID memberId) {
     return new RlsScope(null, null, memberId, false, false);

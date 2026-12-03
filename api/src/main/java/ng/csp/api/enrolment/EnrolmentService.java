@@ -157,7 +157,7 @@ public class EnrolmentService {
       String cspId,
       String tier,
       long contributionMinor,
-      LocalDate inForceSince,
+      LocalDate memberSince,
       UUID mandateId,
       boolean beneficiariesNamed) {}
 
@@ -325,7 +325,7 @@ public class EnrolmentService {
                   """
                   UPDATE members
                      SET csp_id = :csp, tier = :tier, status = 'enrolled',
-                         enrolled_at = now(), in_force_since = :inForce
+                         enrolled_at = now(), member_since = :inForce
                    WHERE id = :id
                   """)
               .param("csp", cspId)

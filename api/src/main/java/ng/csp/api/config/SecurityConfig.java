@@ -138,7 +138,7 @@ public class SecurityConfig {
                      *
                      * Open for the same reason a presigned URL is: the thing
                      * being presented is the URL itself, which this service
-                     * issued a moment earlier to an authenticated claimant and
+                     * issued a moment earlier to an authenticated reporter and
                      * which contains an unguessable key. LocalEvidenceController
                      * exists only when csp.evidence.mode is 'local', and the
                      * prod profile refuses to start on that mode — so in a real

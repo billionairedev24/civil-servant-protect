@@ -124,11 +124,9 @@ public class MemberController {
   }
 
   /**
-   * Take somebody off the family cover.
+   * Take somebody off the member's record.
    *
-   * <p>Their row stays — it is what says they were covered from March to September, and a claim in
-   * that window is assessed against it. What ends is the premium, from the first of next month,
-   * because cover to the end of the month has already been paid for.
+   * <p>Their row stays — it is what says they were on the record from March to September.
    */
   @DeleteMapping("/members/me/dependants/{dependantId}")
   @PreAuthorize("hasAuthority('PERM_MEMBER_WRITE_DEPENDANTS')")

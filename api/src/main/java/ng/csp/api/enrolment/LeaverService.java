@@ -19,18 +19,18 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  *
  * <p>The counterpart of enrolment, and the half that is easier to get wrong, because the obvious
  * implementation is a delete and the correct one is nearly the opposite. <b>Coming off the payroll
- * stops the deduction. It does not cancel the cover.</b> A member who retires on the 30th is covered
+ * stops the deduction. It does not end the membership.</b> A member who retires on the 30th is a member
  * on the 1st, and their family is owed the same money they were owed a week earlier.
  *
  * <p>What actually changes is who collects the contribution and how long there is to arrange it.
  * Sixty days of grace from the last day on the payroll: time to set up a direct debit, and time for
- * somebody to deal with it if the first attempt fails. A member who is halfway through a claim when
- * their employment ends is covered for that claim, and the grace date on the record is the evidence
+ * somebody to deal with it if the first attempt fails. A member who has a benefit case open when
+ * their employment ends is still owed that benefit, and the grace date on the record is the evidence
  * rather than an argument.
  *
- * <p>A death is deliberately not a reason here. It is a claim — the event the scheme exists for —
- * and an officer closing a payroll record is the wrong person, in the wrong screen, with no assessor
- * anywhere near it.
+ * <p>A death is deliberately not a reason here. It is a benefit case — the event the scheme exists for —
+ * and an officer closing a payroll record is the wrong person, in the wrong screen, with no benefit
+ * officer anywhere near it.
  */
 @Service
 public class LeaverService {
@@ -74,15 +74,15 @@ public class LeaverService {
    * Record that somebody has left the payroll.
    *
    * <p>Idempotent in the only sense that matters: a second attempt on the same member is refused
-   * rather than quietly moving the grace date, because moving it is how cover ends earlier than
+   * rather than quietly moving the grace date, because moving it is how membership ends earlier than
    * anybody was told it would.
    */
   @Transactional
   public Leaver leave(UUID sponsorId, UUID memberId, String reason, LocalDate lastDay) {
     if (reason != null && reason.equalsIgnoreCase("deceased")) {
       throw ApiException.badRequest(
-          "A death is a claim, not a removal. Start a claim instead — the cover pays out and the "
-              + "record stays open until it does.");
+          "A death is a benefit case, not a removal. Report the death instead — the benefit is paid and the "
+              + "record stays open until it is.");
     }
     if (!REASONS.contains(reason)) {
       throw ApiException.badRequest("Reason must be one of: " + String.join(", ", REASONS));
@@ -180,13 +180,13 @@ public class LeaverService {
   }
 
   /**
-   * What happens to this person's cover, in a sentence an officer can read out.
+   * What happens to this person's membership, in a sentence an officer can read out.
    *
    * <p>Derived rather than stored. It is a consequence of the reason and the date, and a copy of it
    * in a column would be the version that goes stale the first time the grace period changes.
    */
   private static String outcomeOf(String reason, LocalDate graceUntil) {
-    var covered = "Cover continues to " + graceUntil + ". ";
+    var covered = "Membership continues to " + graceUntil + ". ";
     return covered
         + switch (reason) {
           case "retired" ->
@@ -196,8 +196,8 @@ public class LeaverService {
               "If the new MDA runs the scheme they go onto its schedule; otherwise a direct debit. "
                   + "Either way they keep their CSP-ID and their start date.";
           default ->
-              "After that it lapses unless they set up a direct debit themselves. Contributions "
-                  + "already made are not refunded and not lost — the cover they bought was in "
+              "After that membership ends unless they set up a direct debit themselves. Contributions "
+                  + "already made are not refunded and not lost — the membership was in "
                   + "force for those months.";
         };
   }
@@ -206,7 +206,7 @@ public class LeaverService {
    * Tell them, after the commit.
    *
    * <p>They are about to stop seeing a deduction on a payslip, and the difference between "your
-   * cover ended" and "your cover continues to the 28th of November if you do this one thing" is the
+   * membership ended" and "your membership continues to the 28th of November if you do this one thing" is the
    * whole value of the grace period. A member who is not told simply discovers it later, at the
    * worst moment.
    */

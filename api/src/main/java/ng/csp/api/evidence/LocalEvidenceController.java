@@ -15,10 +15,10 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * <p>Exists only under {@code csp.evidence.mode=local}, which the prod profile refuses. In a real
  * deployment the browser PUTs to the object store's own presigned URL and this class is not even
- * registered — which is why it is a separate controller rather than a branch inside the claim one.
+ * registered — which is why it is a separate controller rather than a branch inside the benefit-case one.
  *
  * <p>It authenticates the same way a presigned URL does: by the URL. The key was generated here,
- * handed to an authenticated claimant seconds earlier, and has to match a document this claim is
+ * handed to an authenticated reporter seconds earlier, and has to match a document this case is
  * still waiting for. That is weaker than a signature over the request, and it is why this is refused
  * in production rather than hardened into something that looks safe enough to deploy.
  */
@@ -27,7 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 @ConditionalOnProperty(name = "csp.evidence.mode", havingValue = "local", matchIfMissing = true)
 public class LocalEvidenceController {
 
-  /** The same cap the claim endpoint validates, enforced again on the bytes themselves. */
+  /** The same cap the benefit-case endpoint validates, enforced again on the bytes themselves. */
   private static final long MAX_BYTES = 10L * 1024 * 1024;
 
   private final LocalEvidence store;
@@ -47,7 +47,7 @@ public class LocalEvidenceController {
 
     /*
      * Unscoped because the request carries no session — see the class note. The
-     * key is the whole credential, so the check is that some claim is actually
+     * key is the whole credential, so the check is that some benefit case is actually
      * waiting for this exact key: a key already uploaded against, or one that
      * was never issued, is refused.
      */
@@ -56,7 +56,7 @@ public class LocalEvidenceController {
             () ->
                 db.sql(
                         """
-                        SELECT count(*)::int FROM claim_documents
+                        SELECT count(*)::int FROM benefit_case_documents
                          WHERE storage_key = :k AND state <> 'received'
                         """)
                     .param("k", key)
@@ -64,7 +64,7 @@ public class LocalEvidenceController {
                     .single());
 
     if (awaited == 0) {
-      throw ApiException.notFound("No claim is waiting for that document.");
+      throw ApiException.notFound("No benefit case is waiting for that document.");
     }
 
     if (request.getContentLengthLong() > MAX_BYTES) {

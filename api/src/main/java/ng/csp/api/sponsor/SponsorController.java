@@ -30,13 +30,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class SponsorController {
 
   private final SponsorService sponsors;
-  private final ng.csp.api.claim.ClaimService claims;
+  private final ng.csp.api.benefit.BenefitCaseService benefitCases;
   private final ReportService reports;
 
   public SponsorController(
-      SponsorService sponsors, ng.csp.api.claim.ClaimService claims, ReportService reports) {
+      SponsorService sponsors, ng.csp.api.benefit.BenefitCaseService benefitCases, ReportService reports) {
     this.sponsors = sponsors;
-    this.claims = claims;
+    this.benefitCases = benefitCases;
     this.reports = reports;
   }
 
@@ -166,19 +166,19 @@ public class SponsorController {
   }
 
   /**
-   * Claims on this sponsor's members, as a sponsor may see them.
+   * Benefit cases on this sponsor's members, as a sponsor may see them.
    *
-   * <p>Not {@code GET /v1/claims}, which is the assessor's queue across every sponsor and needs
-   * {@code CLAIM_READ_ANY}. A sponsor holds neither that permission nor any business seeing another
-   * MDA's claims, and what comes back here carries no amount, cause or document — see
-   * ClaimService.SponsorClaim.
+   * <p>Not {@code GET /v1/benefit-cases}, which is the benefit officer's queue across every
+   * sponsor and needs {@code BENEFIT_CASE_READ_ANY}. A sponsor holds neither that permission nor
+   * any business seeing another MDA's cases, and what comes back here carries no amount, cause or
+   * document — see BenefitCaseService.SponsorCase.
    */
-  @GetMapping("/sponsors/{sponsorId}/claims")
+  @GetMapping("/sponsors/{sponsorId}/benefit-cases")
   @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")
-  public ng.csp.api.claim.ClaimService.SponsorClaims claims(
+  public ng.csp.api.benefit.BenefitCaseService.SponsorCases benefitCases(
       SessionUser session, @PathVariable UUID sponsorId) {
     session.assertSponsorScope(sponsorId);
-    return claims.forSponsor(sponsorId);
+    return benefitCases.forSponsor(sponsorId);
   }
 
   /**
@@ -190,7 +190,7 @@ public class SponsorController {
    * later.
    *
    * <p>Read-only, so a viewer may take one. What a sponsor may see is already decided by row-level
-   * security and by what the claims projection carries; a report is not a way around either.
+   * security and by what the benefit-case projection carries; a report is not a way around either.
    */
   @GetMapping(value = "/sponsors/{sponsorId}/reports/{kind}", produces = "text/csv")
   @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")

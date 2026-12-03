@@ -21,12 +21,12 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 
 /**
- * Family cover: the people a member adds to their own policy.
+ * Dependants: the people on a member's record.
  *
- * <p>Two rules carry the whole screen. The premium is quoted by the server for the age band, so an
- * out-of-date app or an edited request cannot buy cover cheaply. And a dependant is deactivated
- * rather than deleted, because the row is what says this person was covered from March to September
- * — a claim in that window is assessed against it.
+ * <p>A dependant is a person, not a priced line — benefit amounts come from the tier/fund rules, so
+ * there is nothing here to quote by age band. What the screen still needs is the other rule: a
+ * dependant is deactivated rather than deleted, because the row is what says this person was on the
+ * record from March to September.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -82,40 +82,29 @@ class FamilyCoverTest {
   }
 
   @Test
-  @DisplayName("the server prices a dependant by age band, and the client never multiplies")
-  void theBandIsQuotedHere() {
-    var child = members.addDependant(memberId, "Ada Okafor", "Daughter", LocalDate.now().minusYears(9));
-    var adult = members.addDependant(memberId, "Chinedu Okafor", "Spouse", LocalDate.now().minusYears(38));
-    var senior = members.addDependant(memberId, "Grace Okafor", "Mother", LocalDate.now().minusYears(67));
+  @DisplayName("adding a dependant records the person, and no amount — there is nothing to price")
+  void addingRecordsThePerson() {
+    var added = members.addDependant(memberId, "Ada Okafor", "Daughter", LocalDate.now().minusYears(9));
 
-    assertThat(child.band()).isEqualTo("child");
-    assertThat(adult.band()).isEqualTo("adult");
-    assertThat(senior.band()).isEqualTo("senior");
+    assertThat(added.name()).isEqualTo("Ada Okafor");
+    assertThat(added.effectiveFrom()).isEqualTo(LocalDate.now().withDayOfMonth(1).plusMonths(1));
 
-    /*
-     * Banded rather than continuous, and quoted server-side. A member has to be
-     * able to check the number against a printed table, and a rate that moves
-     * with a birthday is impossible to argue with at a service desk — which
-     * makes it impossible to trust.
-     */
-    assertThat(senior.premiumMinor()).isGreaterThan(adult.premiumMinor());
-    assertThat(adult.premiumMinor()).isGreaterThan(child.premiumMinor());
-
-    // The running total, so the screen never adds up prices itself.
-    assertThat(senior.newPremiumMinor())
-        .isEqualTo(child.premiumMinor() + adult.premiumMinor() + senior.premiumMinor());
+    var rows = members.dependants(memberId);
+    assertThat(rows).hasSize(1);
+    assertThat(rows.getFirst().name()).isEqualTo("Ada Okafor");
+    assertThat(rows.getFirst().active()).isTrue();
   }
 
   @Test
-  @DisplayName("cover starts on the first of next month, not the day somebody typed it in")
-  void coverStartsWithTheNextPremium() {
+  @DisplayName("a dependant is recorded from the first of next month, not the day somebody typed it in")
+  void recordedFromNextMonth() {
     var added = members.addDependant(memberId, "Ada Okafor", "Daughter", LocalDate.now().minusYears(9));
 
     assertThat(added.effectiveFrom()).isEqualTo(LocalDate.now().withDayOfMonth(1).plusMonths(1));
   }
 
   @Test
-  @DisplayName("removing a dependant keeps the row, because a claim may be assessed against it")
+  @DisplayName("removing a dependant keeps the row")
   void removingDeactivatesRatherThanDeletes() {
     var child = members.addDependant(memberId, "Ada Okafor", "Daughter", LocalDate.now().minusYears(9));
     var spouse = members.addDependant(memberId, "Chinedu Okafor", "Spouse", LocalDate.now().minusYears(38));
@@ -124,22 +113,16 @@ class FamilyCoverTest {
     var removed = members.removeDependant(memberId, id);
 
     assertThat(removed.name()).isEqualTo("Ada Okafor");
-    // The premium drops to what is left, and not before next month: cover to the
-    // end of this one has already been paid for.
-    assertThat(removed.newPremiumMinor()).isEqualTo(spouse.premiumMinor());
     assertThat(removed.effectiveFrom()).isEqualTo(LocalDate.now().withDayOfMonth(1).plusMonths(1));
-    assertThat(removed.coveredUntil()).isEqualTo(removed.effectiveFrom().minusDays(1));
 
     /*
      * Still there, marked inactive. A delete would leave a family arguing about
-     * cover the record no longer remembers — and the months this child was
-     * covered were paid for.
+     * a record that no longer remembers this child was on it.
      */
     var rows = members.dependants(memberId);
     assertThat(rows).hasSize(2);
     assertThat(rows.stream().filter(d -> d.name().equals("Ada Okafor")).findFirst().orElseThrow().active())
         .isFalse();
-    assertThat(child.premiumMinor()).isPositive();
   }
 
   @Test
@@ -155,7 +138,7 @@ class FamilyCoverTest {
   }
 
   @Test
-  @DisplayName("one member cannot take somebody off another member's cover")
+  @DisplayName("one member cannot take somebody off another member's record")
   void oneMemberCannotTouchAnother_s() {
     members.addDependant(memberId, "Ada Okafor", "Daughter", LocalDate.now().minusYears(9));
     var id = members.dependants(memberId).getFirst().id();

@@ -34,7 +34,7 @@ public class ReportService {
     SCHEDULE,
     REMITTANCES,
     MOVEMENT,
-    CLAIMS,
+    BENEFIT_CASES,
     LAPSE_RISK;
 
     static Kind of(String wire) {
@@ -44,7 +44,7 @@ public class ReportService {
         }
       }
       throw ApiException.badRequest(
-          "No such report. Available: schedule, remittances, movement, claims, lapse-risk.");
+          "No such report. Available: schedule, remittances, movement, benefit-cases, lapse-risk.");
     }
   }
 
@@ -55,7 +55,7 @@ public class ReportService {
       case SCHEDULE -> new Report(name("deduction-schedule", month), schedule(sponsorId, month));
       case REMITTANCES -> new Report(name("remittances", month), remittances(sponsorId));
       case MOVEMENT -> new Report(name("membership-movement", month), movement(sponsorId, month));
-      case CLAIMS -> new Report(name("claims-summary", month), claims(sponsorId));
+      case BENEFIT_CASES -> new Report(name("benefit-cases-summary", month), benefitCases(sponsorId));
       case LAPSE_RISK -> new Report(name("lapse-risk", month), lapseRisk(sponsorId));
     };
   }
@@ -145,10 +145,10 @@ public class ReportService {
         db.sql(
                 """
                 SELECT csp_id, service_no, full_name, tier,
-                       'joined' AS movement, in_force_since AS on_date, NULL::text AS reason
+                       'joined' AS movement, member_since AS on_date, NULL::text AS reason
                   FROM members
                  WHERE sponsor_id = :s
-                   AND in_force_since >= :from AND in_force_since < :to
+                   AND member_since >= :from AND member_since < :to
                 UNION ALL
                 SELECT csp_id, service_no, full_name, tier,
                        'left' AS movement, left_payroll_on AS on_date, leave_reason::text
@@ -179,32 +179,31 @@ public class ReportService {
   /**
    * Counts and outcomes. No amount, no cause, no document.
    *
-   * <p>Read from the sponsor's projection rather than from claims, so this export cannot grow a
-   * column an employer should never have: what a colleague's household was paid, or what they died
-   * of.
+   * <p>Read from the sponsor's projection rather than from benefit_cases, so this export cannot
+   * grow a column an employer should never have: what a colleague's household was paid, or what
+   * they died of.
    */
-  private String claims(UUID sponsorId) {
+  private String benefitCases(UUID sponsorId) {
     var rows =
         db.sql(
                 """
-                SELECT type, state, count(*)::int AS n,
+                SELECT state, count(*)::int AS n,
                        count(*) FILTER (WHERE awaiting_sponsor)::int AS awaiting
-                  FROM sponsor_claim_view
+                  FROM sponsor_benefit_case_view
                  WHERE sponsor_id = :s
-                 GROUP BY type, state
-                 ORDER BY type, state
+                 GROUP BY state
+                 ORDER BY state
                 """)
             .param("s", sponsorId)
             .query(
                 (rs, n) ->
                     List.of(
-                        rs.getString("type"),
                         rs.getString("state"),
                         String.valueOf(rs.getInt("n")),
                         String.valueOf(rs.getInt("awaiting"))))
             .list();
 
-    return csv(List.of("type", "state", "claims", "awaiting_this_employer"), rows);
+    return csv(List.of("state", "cases", "awaiting_this_employer"), rows);
   }
 
   /**

@@ -52,7 +52,7 @@ public class Pkcs11KeyVault implements KeyVault {
        *
        * Set it for one deploy so tokens minted by the previous version keep
        * working, then unset it. Without that window, cutting over signs out
-       * every member at once — including the ones mid-claim.
+       * every member at once — including the ones with a benefit case open.
        */
       @Value("${csp.crypto.previous-hmac-secret:}") String previousHmac) {
     this.previousHmac = previousHmac;

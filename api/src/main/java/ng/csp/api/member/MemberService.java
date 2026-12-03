@@ -40,13 +40,12 @@ public class MemberService {
       UUID id, String type, String name, String shortName, String method, String rail, String ref) {}
 
   /**
-   * The cover a member holds, and what it costs them.
+   * The benefit a member holds, and what it costs them.
    *
-   * <p>The price is here rather than worked out by a screen: the family-cover page adds it to the
-   * dependants' premiums to show one figure somebody is deciding about, and a client that
-   * multiplies is a client that can be out of date about money.
+   * <p>The contribution is here rather than worked out by a screen: a figure a client computes is
+   * a figure an out-of-date app gets wrong.
    */
-  public record CoverInfo(String tier, long sumAssuredMinor, long premiumMinor, LocalDate inForceSince) {}
+  public record BenefitInfo(String tier, long benefitAmountMinor, long contributionMinor, LocalDate memberSince) {}
 
   public record CollectionInfo(
       String state, LocalDate lastPeriod, LocalDate nextDate, Instant answerDueAt) {}
@@ -57,7 +56,7 @@ public class MemberService {
   public record Summary(
       MemberInfo member,
       SponsorInfo sponsor,
-      CoverInfo cover,
+      BenefitInfo benefit,
       CollectionInfo collection,
       List<Attention> attention) {}
 
@@ -68,7 +67,7 @@ public class MemberService {
       String displayName,
       String grade,
       String tier,
-      LocalDate inForceSince,
+      LocalDate memberSince,
       UUID sponsorId,
       String sponsorType,
       String sponsorName,
@@ -81,7 +80,7 @@ public class MemberService {
   private MemberRow load(UUID memberId) {
     return db.sql(
             """
-            SELECT m.id, m.csp_id, m.full_name, m.display_name, m.grade, m.tier, m.in_force_since,
+            SELECT m.id, m.csp_id, m.full_name, m.display_name, m.grade, m.tier, m.member_since,
                    s.id AS sponsor_id, s.type::text AS sponsor_type, s.name AS sponsor_name,
                    s.short_name, s.rail_code, s.rail_label, s.collection_day, s.method::text AS method
               FROM members m JOIN sponsors s ON s.id = m.sponsor_id
@@ -97,7 +96,7 @@ public class MemberService {
                     rs.getString("display_name"),
                     rs.getString("grade"),
                     rs.getString("tier"),
-                    rs.getObject("in_force_since", LocalDate.class),
+                    rs.getObject("member_since", LocalDate.class),
                     rs.getObject("sponsor_id", UUID.class),
                     rs.getString("sponsor_type"),
                     rs.getString("sponsor_name"),
@@ -170,8 +169,8 @@ public class MemberService {
         new SponsorInfo(
             m.sponsorId(), m.sponsorType(), m.sponsorName(), m.sponsorShort(),
             m.method(), m.railLabel(), m.railCode()),
-        new CoverInfo(
-            m.tier(), Pricing.sumAssuredFor(m.tier()), Pricing.priceFor(m.tier()), m.inForceSince()),
+        new BenefitInfo(
+            m.tier(), Pricing.benefitAmountFor(m.tier()), Pricing.contributionFor(m.tier()), m.memberSince()),
         new CollectionInfo(
             state.wire(),
             latest.map(Map.Entry::getKey).orElse(null),
@@ -185,7 +184,7 @@ public class MemberService {
   public record Card(
       String cspId,
       String tier,
-      LocalDate inForceSince,
+      LocalDate memberSince,
       String collectedBy,
       String qrPayload,
       /**
@@ -201,16 +200,16 @@ public class MemberService {
 
   public Card card(UUID memberId, CardSigner signer, CardQr qr) {
     var m = load(memberId);
-    var signed = signer.sign(m.cspId(), m.tier(), m.inForceSince());
+    var signed = signer.sign(m.cspId(), m.tier(), m.memberSince());
     return new Card(
-        m.cspId(), m.tier(), m.inForceSince(), m.railLabel(),
+        m.cspId(), m.tier(), m.memberSince(), m.railLabel(),
         signed.qrPayload(), qr.dataUri(signed.qrPayload()),
         signed.signature(), signed.expiresAt(), "/v1/members/me/card.pdf");
   }
 
   /** Narrow seam so {@link MemberService} does not depend on the crypto. */
   public interface CardSigner {
-    SignedCard sign(String cspId, String tier, LocalDate inForceSince);
+    SignedCard sign(String cspId, String tier, LocalDate memberSince);
   }
 
   public record SignedCard(String qrPayload, String signature, Instant expiresAt) {}
@@ -281,7 +280,7 @@ public class MemberService {
    *
    * <p>No NIN. It is L3 and stored only as an HMAC plus ciphertext, so there is nothing to show
    * that is not either useless or a leak. {@code ninOnFile} is what a member actually needs to
-   * know — whether a claim will move in days or in weeks.
+   * know — whether a benefit case will move in days or in weeks.
    */
   public record Person(
       UUID id, String name, String relation, String msisdn, boolean ninOnFile, int sharePct) {}
@@ -410,13 +409,18 @@ public class MemberService {
 
   // ── Dependants ─────────────────────────────────────────────────────────────
 
-  public record Dependant(
-      UUID id, String name, String relation, LocalDate dob, long sumAssuredMinor, long premiumMinor, boolean active) {}
+  /**
+   * Somebody on a member's record.
+   *
+   * <p>A dependant is a person, not a priced line: benefit amounts come from the tier/fund rules,
+   * so there is no per-dependant amount here to quote, add, or remove.
+   */
+  public record Dependant(UUID id, String name, String relation, LocalDate dob, boolean active) {}
 
   public List<Dependant> dependants(UUID memberId) {
     return db.sql(
             """
-            SELECT id, full_name, relation, date_of_birth, sum_assured_minor, premium_minor, active
+            SELECT id, full_name, relation, date_of_birth, active
               FROM dependants WHERE member_id = :id ORDER BY date_of_birth
             """)
         .param("id", memberId)
@@ -427,24 +431,18 @@ public class MemberService {
                     rs.getString("full_name"),
                     rs.getString("relation"),
                     rs.getObject("date_of_birth", LocalDate.class),
-                    rs.getLong("sum_assured_minor"),
-                    rs.getLong("premium_minor"),
                     rs.getBoolean("active")))
         .list();
   }
 
-  public record RemovedDependant(String name, long newPremiumMinor, LocalDate coveredUntil, LocalDate effectiveFrom) {}
+  public record RemovedDependant(String name, LocalDate effectiveFrom) {}
 
   /**
-   * Take a dependant off the cover.
+   * Take a dependant off the record.
    *
-   * <p>Deactivated, not deleted. The row is what says this person was covered from March to
-   * September, and a claim in that window is assessed against it — a delete would leave a family
-   * arguing about cover that the record no longer remembers.
-   *
-   * <p>Cover runs to the end of the month that has been paid for, and the premium drops from the
-   * next one. Ending it on the day somebody pressed the button would take back cover that was
-   * already bought.
+   * <p>Deactivated, not deleted. The row is what says this person was on the record from March to
+   * September. Nothing is priced here: there is no per-dependant amount to stop, because benefit
+   * amounts come from the tier/fund rules.
    */
   @Transactional
   public RemovedDependant removeDependant(UUID memberId, UUID dependantId) {
@@ -458,54 +456,39 @@ public class MemberService {
             .param("m", memberId)
             .query(String.class)
             .optional()
-            .orElseThrow(() -> ApiException.notFound("No such dependant on your cover."));
+            .orElseThrow(() -> ApiException.notFound("No such dependant on your record."));
 
     db.sql("UPDATE dependants SET active = false WHERE id = :d AND member_id = :m")
         .param("d", dependantId)
         .param("m", memberId)
         .update();
 
-    var total =
-        db.sql("SELECT COALESCE(SUM(premium_minor), 0) FROM dependants WHERE member_id = :m AND active")
-            .param("m", memberId)
-            .query(Long.class)
-            .single();
-
-    var today = LocalDate.now(java.time.ZoneOffset.UTC);
-    var nextMonth = today.withDayOfMonth(1).plusMonths(1);
-    return new RemovedDependant(name, total, nextMonth.minusDays(1), nextMonth);
+    var nextMonth = LocalDate.now(java.time.ZoneOffset.UTC).withDayOfMonth(1).plusMonths(1);
+    return new RemovedDependant(name, nextMonth);
   }
 
-  public record AddedDependant(String band, long sumAssuredMinor, long premiumMinor, long newPremiumMinor, LocalDate effectiveFrom) {}
+  public record AddedDependant(String name, LocalDate effectiveFrom) {}
 
   /**
-   * The premium is quoted here for the age band. The client never multiplies, so a cheaper number
-   * cannot be produced by an out-of-date app or by anyone editing a request.
+   * Add a dependant to the record.
+   *
+   * <p>A person on the record, not a priced line: no amount is quoted, because the family benefit
+   * is set by the member's tier, not by who is named here.
    */
   @Transactional
   public AddedDependant addDependant(UUID memberId, String name, String relation, LocalDate dob) {
-    var quote = Pricing.quoteDependant(dob, LocalDate.now(java.time.ZoneOffset.UTC));
     db.sql(
             """
-            INSERT INTO dependants (member_id, full_name, relation, date_of_birth, sum_assured_minor, premium_minor)
-            VALUES (:m, :name, :rel, :dob, :sum, :premium)
+            INSERT INTO dependants (member_id, full_name, relation, date_of_birth)
+            VALUES (:m, :name, :rel, :dob)
             """)
         .param("m", memberId)
         .param("name", name)
         .param("rel", relation)
         .param("dob", dob)
-        .param("sum", quote.sumAssuredMinor())
-        .param("premium", quote.premiumMinor())
         .update();
 
-    var total =
-        db.sql("SELECT COALESCE(SUM(premium_minor), 0) FROM dependants WHERE member_id = :m AND active")
-            .param("m", memberId)
-            .query(Long.class)
-            .single();
-
     return new AddedDependant(
-        quote.band(), quote.sumAssuredMinor(), quote.premiumMinor(), total,
-        LocalDate.now(java.time.ZoneOffset.UTC).withDayOfMonth(1).plusMonths(1));
+        name, LocalDate.now(java.time.ZoneOffset.UTC).withDayOfMonth(1).plusMonths(1));
   }
 }

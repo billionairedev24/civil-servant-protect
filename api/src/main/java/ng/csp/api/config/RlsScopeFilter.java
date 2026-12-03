@@ -70,7 +70,7 @@ public class RlsScopeFilter extends OncePerRequestFilter {
     }
 
     if (role == Role.ASSESSOR) {
-      return RlsScope.forAssessor();
+      return RlsScope.forBenefitOfficer();
     }
     // CSP operations legitimately crosses sponsors; the permission set is what
     // limits them, not the row policies.
@@ -87,7 +87,7 @@ public class RlsScopeFilter extends OncePerRequestFilter {
        * Both carry a member id and they do not mean the same thing.
        *
        * A member's id is who they are. A relative's is who died — so the scope
-       * it opens is the claim about that person, not that person's record. The
+       * it opens is the benefit case about that person, not that person's record. The
        * same claim on a token, read two different ways, is exactly the kind of
        * thing to make explicit rather than let a shared branch decide.
        */

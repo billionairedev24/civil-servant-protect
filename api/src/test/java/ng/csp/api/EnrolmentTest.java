@@ -84,7 +84,7 @@ class EnrolmentTest {
     // Not today. The first deduction comes off the next payroll run, and cover
     // that began before anybody paid for it is a claim window the record cannot
     // account for.
-    assertThat(enrolled.inForceSince()).isEqualTo(LocalDate.now().withDayOfMonth(1).plusMonths(1));
+    assertThat(enrolled.memberSince()).isEqualTo(LocalDate.now().withDayOfMonth(1).plusMonths(1));
 
     var status =
         db.sql("SELECT status::text FROM members WHERE id = :id")

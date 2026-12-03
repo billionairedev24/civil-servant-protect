@@ -10,7 +10,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import ng.csp.api.auth.AuthService;
 import ng.csp.api.auth.Role;
-import ng.csp.api.claim.ClaimService;
+import ng.csp.api.benefit.BenefitCaseService;
 import ng.csp.api.config.RlsScope;
 import ng.csp.api.domain.Nin;
 import ng.csp.api.enrolment.EnrolmentService;
@@ -25,14 +25,14 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 
 /**
- * A relative claiming for somebody who has died.
+ * A relative reporting a death.
  *
  * <p>The scheme exists to pay death benefits and, until this, the only account that could report a
  * death belonged to the person who had died. The role was there from the first migration with
- * CLAIM_CREATE on it and no door to reach it through.
+ * BENEFIT_CASE_CREATE on it and no door to reach it through.
  *
  * <p>Half these tests are about what a relative <b>cannot</b> see. Handing them the member scope
- * would have been one line and would have opened the contribution ledger, the cover, the dependants
+ * would have been one line and would have opened the contribution ledger, the benefit, the dependants
  * and the other beneficiaries' shares — a widow finding out at a funeral what percentage her
  * husband left to someone else. Those assertions are the reason this file exists.
  */
@@ -41,7 +41,7 @@ import org.springframework.test.context.ActiveProfiles;
 class NextOfKinTest {
 
   @Autowired AuthService auth;
-  @Autowired ClaimService claims;
+  @Autowired BenefitCaseService cases;
   @Autowired EnrolmentService enrolment;
   @Autowired JoiningService joining;
   @Autowired Nin nin;
@@ -56,7 +56,7 @@ class NextOfKinTest {
   void seed() {
     RlsScope.set(RlsScope.system());
     for (var table :
-        List.of("integration_calls", "claim_documents", "claim_stages", "claims",
+        List.of("integration_calls", "benefit_case_documents", "benefit_case_stages", "benefit_cases",
             "beneficiary_events", "beneficiaries", "dependants", "contributions",
             "collection_cycles", "users", "members", "sponsors")) {
       db.sql("TRUNCATE TABLE " + table + " CASCADE").update();
@@ -89,8 +89,8 @@ class NextOfKinTest {
     db.sql(
             """
             INSERT INTO dependants
-              (member_id, full_name, relation, date_of_birth, sum_assured_minor, premium_minor)
-            VALUES (:m, 'Ada Obiora', 'daughter', DATE '2012-04-01', 5000000, 60000)
+              (member_id, full_name, relation, date_of_birth)
+            VALUES (:m, 'Ada Obiora', 'daughter', DATE '2012-04-01')
             """)
         .param("m", memberId)
         .update();
@@ -133,14 +133,14 @@ class NextOfKinTest {
     /*
      * The whole security of this door. CSP-IDs run in sequence and are printed
      * on a card, so somebody who has one can guess their neighbours'. What they
-     * cannot do is be named on the policy.
+     * cannot do is be named as a beneficiary.
      */
     assertThatThrownBy(() -> signIn(cspId, STRANGER_NUMBER))
         .hasMessageContaining("could not sign you in");
   }
 
   @Test
-  @DisplayName("being named on one policy does not open another")
+  @DisplayName("being named on one member's record does not open another")
   void theRightNumberOnTheWrongMemberIsRefused() {
     var otherSponsor = db.sql("SELECT id FROM sponsors LIMIT 1").query(UUID.class).single();
     var other =
@@ -157,37 +157,27 @@ class NextOfKinTest {
   @DisplayName("a relative reports the death, and the trail says it was them")
   void theRelativeCanReportADeath() {
     var session = signIn(cspId, KIN_NUMBER);
-    var opened = asKin(() -> claims.open(session, "death", "spouse", Map.of()));
+    var opened = asKin(() -> cases.open(session, "spouse", null, Map.of()));
 
-    assertThat(opened.claimRef()).startsWith("CLM-");
-    // The funeral advance opens beside it, which is the point of the whole path:
-    // money for a burial happening this week.
-    assertThat(opened.funeralAdvanceRef()).isNotNull();
+    assertThat(opened.caseRef()).startsWith("BEN-");
+    // One case, one benefit: there is no funeral advance beside it any more.
+    assertThat(opened.requiredDocs()).isNotEmpty();
 
-    var detail = asKin(() -> claims.byRef(session, opened.claimRef()));
-    assertThat(detail.state()).isEqualTo("documents_pending");
+    var detail = asKin(() -> cases.byRef(session, opened.caseRef()));
+    assertThat(detail.status()).isEqualTo("reported");
     assertThat(detail.stages())
         .anyMatch(stage -> "Reported by the next of kin".equals(stage.note()));
   }
 
   @Test
-  @DisplayName("a relative cannot report an accident — that is the member's own claim")
-  void onlyADeathClaim() {
+  @DisplayName("a relative sees the benefit case and nothing else about the member")
+  void theScopeStopsAtTheCase() {
     var session = signIn(cspId, KIN_NUMBER);
+    var opened = asKin(() -> cases.open(session, "spouse", null, Map.of()));
 
-    assertThatThrownBy(() -> asKin(() -> claims.open(session, "accident", "spouse", Map.of())))
-        .hasMessageContaining("next of kin can report a death");
-  }
-
-  @Test
-  @DisplayName("a relative sees the claim and nothing else about the member")
-  void theScopeStopsAtTheClaim() {
-    var session = signIn(cspId, KIN_NUMBER);
-    var opened = asKin(() -> claims.open(session, "death", "spouse", Map.of()));
-
-    // What they may read: the claim, and the member's name to be sure it is the
+    // What they may read: the benefit case, and the member's name to be sure it is the
     // right person.
-    assertThat(asKin(() -> claims.byRef(session, opened.claimRef()))).isNotNull();
+    assertThat(asKin(() -> cases.byRef(session, opened.caseRef()))).isNotNull();
     assertThat(asKin(() -> db.sql("SELECT display_name FROM members").query(String.class).list()))
         .containsExactly("Emeka Obiora");
 
@@ -215,7 +205,7 @@ class NextOfKinTest {
      * The permission, not the scope.
      *
      * With MEMBER_READ on this role, /v1/members/me/summary answered 200 with
-     * the member's cover, premium, grade and employer — the row-level scope had
+     * the member's benefit, contribution, grade and employer — the row-level scope had
      * opened the member's row so a relative could check the name, and a row
      * opened for one column is opened for all of them. Found by calling the
      * endpoint over HTTP; a test that exercises services never crosses the
@@ -226,15 +216,15 @@ class NextOfKinTest {
   }
 
   @Test
-  @DisplayName("a relative is told who they are claiming for, and nothing else about them")
+  @DisplayName("a relative is told who they are reporting for, and nothing else about them")
   void theSubjectIsJustAName() {
     var session = signIn(cspId, KIN_NUMBER);
-    var subject = asKin(() -> claims.subject(session));
+    var subject = asKin(() -> cases.subject(session));
 
     assertThat(subject.name()).isEqualTo("Emeka Obiora");
     assertThat(subject.cspId()).isEqualTo(cspId);
     // Two fields. Adding a third is a decision somebody has to make on purpose.
-    assertThat(ClaimService.Subject.class.getRecordComponents()).hasSize(2);
+    assertThat(BenefitCaseService.Subject.class.getRecordComponents()).hasSize(2);
   }
 
   @Test

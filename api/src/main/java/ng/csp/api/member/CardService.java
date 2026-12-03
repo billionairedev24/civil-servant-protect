@@ -34,11 +34,11 @@ public class CardService implements MemberService.CardSigner {
   }
 
   @Override
-  public MemberService.SignedCard sign(String cspId, String tier, LocalDate inForceSince) {
+  public MemberService.SignedCard sign(String cspId, String tier, LocalDate memberSince) {
     var expiresAt = Instant.now().plus(VALID_DAYS, ChronoUnit.DAYS);
     var payload =
         "{\"v\":1,\"id\":\"%s\",\"t\":\"%s\",\"f\":\"%s\",\"x\":%d}"
-            .formatted(cspId, tier, inForceSince, expiresAt.getEpochSecond());
+            .formatted(cspId, tier, memberSince, expiresAt.getEpochSecond());
     var encoded = B64.encodeToString(payload.getBytes(StandardCharsets.UTF_8));
     var signature = hmac(encoded);
     return new MemberService.SignedCard("CSP1." + encoded + "." + signature, signature, expiresAt);

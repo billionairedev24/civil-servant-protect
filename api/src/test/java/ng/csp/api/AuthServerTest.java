@@ -49,9 +49,9 @@ class AuthServerTest {
     for (var table :
         List.of(
             "integration_calls",
-            "claim_documents",
-            "claim_stages",
-            "claims",
+            "benefit_case_documents",
+            "benefit_case_stages",
+            "benefit_cases",
             "beneficiary_events",
             "beneficiaries",
             "contributions",

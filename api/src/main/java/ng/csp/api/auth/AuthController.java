@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
  * <p>Members never sign in: they verify with a one-time code inside the
  * joining flow ({@code /v1/joining}) and hold a short-lived session bound to
  * one member, with no refresh token (Appendix B.1). The only verification
- * door left here is the relative's: somebody claiming on a member who has
+ * door left here is the relative's: somebody reporting a member who has
  * died, verified against the member's CSP-ID and a phone number already named
  * on that member's record. Console roles come through the authorization
  * server instead — see {@link ng.csp.api.config.SecurityConfig}.
@@ -54,7 +54,7 @@ public class AuthController {
       @NotBlank @Size(min = 7, max = 20) String msisdn) {}
 
   /**
-   * The relative's door: somebody claiming on a member who has died.
+   * The relative's door: somebody reporting a member who has died.
    *
    * <p>Separate from the joining flow rather than a flag on it, because it verifies a different
    * person against different facts and issues a session that sees different things. A branch

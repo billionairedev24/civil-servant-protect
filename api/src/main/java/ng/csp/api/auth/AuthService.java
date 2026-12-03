@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
  * any more — no {@code /auth/otp}, no refresh token, no device attestation,
  * no users row for a member.
  *
- * <p>What is left here is the other door: a relative claiming on a member who
+ * <p>What is left here is the other door: a relative reporting a member who
  * has died, verified against the member's CSP-ID and a phone number already
  * named on that member's record. That session is a verification session too
  * — bound to the member, minutes long, no account created for the relative.
@@ -88,7 +88,7 @@ public class AuthService {
   }
 
   /**
-   * Start a verification for somebody claiming on a member who has died.
+   * Start a verification for somebody reporting a member who has died.
    *
    * <p>Two facts together: the member's CSP-ID, which is printed on their card and is guessable —
    * they run in sequence — and a phone number that is already on that member's record as a
@@ -155,7 +155,7 @@ public class AuthService {
    *
    * <p>No account is created for the relative. A relative is very often a member themselves — two
    * civil servants married to each other name each other — and members do not have accounts any
-   * more. The session is bound to the member they are claiming on, lasts minutes, and that is
+   * more. The session is bound to the member they are reporting on, lasts minutes, and that is
    * all it is: the user id on it is the member's id, so nothing downstream can mistake it for an
    * administrator's identity.
    */

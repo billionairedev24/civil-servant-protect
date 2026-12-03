@@ -13,7 +13,7 @@ import org.springframework.context.annotation.Configuration;
  * The adapters, as stubs.
  *
  * <p>Active unless {@code csp.integrations.mode} says otherwise, which means a developer with
- * Postgres and Redis running has a working system: enrolment verifies, sign-in sends a code, a claim
+ * Postgres and Redis running has a working system: enrolment verifies, sign-in sends a code, a benefit case
  * pays out. None of it leaves the machine.
  *
  * <p>These are not mocks in the test sense. They go through the same replay log and the same circuit
@@ -150,19 +150,19 @@ public class StubIntegrations {
       }
 
       @Override
-      public Transferred transfer(Account to, long amountMinor, String narration, String claimRef) {
+      public Transferred transfer(Account to, long amountMinor, String narration, String caseRef) {
         return replay.around(
-            // The claim reference is the idempotency key, so a second
-            // instruction for the same claim is refused by the index rather
+            // The case reference is the idempotency key, so a second
+            // instruction for the same case is refused by the index rather
             // than by anyone remembering to check.
-            ReplayLog.Call.once("payout", "transfer", claimRef, "transfer:" + claimRef),
+            ReplayLog.Call.once("payout", "transfer", caseRef, "transfer:" + caseRef),
             Redacted.of("bank", to.bankCode())
                 .account("account", to.accountNumber())
                 .plain("amountMinor", amountMinor)
                 .plain("narration", narration)
                 .build(),
             () -> {
-              log.info("NIBSS (stub): {} kobo to {} for {}", amountMinor, Redacted.lastFour(to.accountNumber()), claimRef);
+              log.info("NIBSS (stub): {} kobo to {} for {}", amountMinor, Redacted.lastFour(to.accountNumber()), caseRef);
               return new Transferred("stub-" + UUID.randomUUID(), "successful", amountMinor);
             });
       }

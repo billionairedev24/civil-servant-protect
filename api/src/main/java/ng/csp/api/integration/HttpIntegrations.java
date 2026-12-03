@@ -167,7 +167,7 @@ public class HttpIntegrations {
       }
 
       @Override
-      public Transferred transfer(Account to, long amountMinor, String narration, String claimRef) {
+      public Transferred transfer(Account to, long amountMinor, String narration, String caseRef) {
         throw notWritten("payout", NIBSS_NOTE);
       }
     };

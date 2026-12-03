@@ -120,10 +120,10 @@ class LeaverTest {
   }
 
   @Test
-  @DisplayName("a death is a claim, and this screen refuses to be the place it is recorded")
+  @DisplayName("a death is a benefit case, and this screen refuses to be the place it is recorded")
   void aDeathIsNotARemoval() {
     assertThatThrownBy(() -> leavers.leave(sponsorId, memberId, "deceased", LocalDate.now()))
-        .hasMessageContaining("claim");
+        .hasMessageContaining("benefit case");
 
     var stillOnTheSchedule =
         db.sql("SELECT count(*)::int FROM members WHERE id = :id AND left_payroll_on IS NULL")

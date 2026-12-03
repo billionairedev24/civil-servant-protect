@@ -61,7 +61,7 @@ public record CspProperties(
    * Where the external systems live, and whether we are really calling them.
    *
    * <p>{@code mock} is the default because a working checkout should be a working system: a
-   * developer with Postgres and Redis can enrol, sign in and pay a claim without an account at an
+   * developer with Postgres and Redis can enrol, verify and pay a benefit case without an account at an
    * SMS aggregator — and the demo runs against the CSV files in {@code demo/fixtures/}, so what
    * it shows is the demo's own data. {@code stub} answers from rules instead of files, and is
    * what the tests use. Both are refused under the {@code prod} profile — see {@link
@@ -89,7 +89,7 @@ public record CspProperties(
   /**
    * Where a death certificate is kept.
    *
-   * <p>{@code local} writes to a directory so the claim path works on a laptop with nothing
+   * <p>{@code local} writes to a directory so the benefit-case path works on a laptop with nothing
    * installed; {@code s3} is any S3-compatible store — MinIO in Abuja, Ceph, a provider's own —
    * because the spec's hosting argument is that this can move, and code written against one vendor's
    * API cannot. {@code local} is refused under the prod profile: see {@link ProductionSafetyCheck}.

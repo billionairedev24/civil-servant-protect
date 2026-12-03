@@ -125,8 +125,8 @@ public class DemoSeed implements CommandLineRunner {
     db.sql("SET LOCAL csp.unscoped = 'on'").update();
 
     for (var table :
-        List.of("audit_log", "reconciliation_exceptions", "schedule_batches", "claim_documents",
-            "claim_stages", "claims", "beneficiary_events", "beneficiaries", "dependants",
+        List.of("audit_log", "reconciliation_exceptions", "schedule_batches", "benefit_case_documents",
+            "benefit_case_stages", "benefit_cases", "beneficiary_events", "beneficiaries", "dependants",
             "contributions", "collection_cycles", "users", "members", "sponsors")) {
       db.sql("TRUNCATE TABLE " + table + " CASCADE").update();
     }
@@ -160,7 +160,7 @@ public class DemoSeed implements CommandLineRunner {
                   """
                   INSERT INTO members
                     (csp_id, sponsor_id, service_no, full_name, display_name, date_of_birth,
-                     grade, msisdn, bank_mask, tier, in_force_since, status, enrolled_at, mda)
+                     grade, msisdn, bank_mask, tier, member_since, status, enrolled_at, mda)
                   VALUES (:csp, :sp, :svc, :full, :name, DATE '1987-11-04',
                           'GL 12', :msisdn, 'GTBank ••4471', 'standard', :since,
                           'enrolled', :since, :mda)
@@ -236,7 +236,7 @@ public class DemoSeed implements CommandLineRunner {
           .param("days", s.lastSeenDaysAgo())
           .update();
     }
-    // No sponsor_id: an assessor reads claims across rails and CSP operations
+    // No sponsor_id: a benefit officer reads benefit cases across MDAs and CSP operations
     // administers the scheme itself. Scoping either to one MDA would be wrong.
     db.sql(
             """
@@ -251,7 +251,7 @@ public class DemoSeed implements CommandLineRunner {
     var adaeze = memberIds.get("federal");
     seedBeneficiaries(adaeze);
     seedLedger(sponsorIds, memberIds, periods);
-    seedClaim(adaeze);
+    seedBenefitCase(adaeze);
 
     // The roster MDA's invitations, in mock mode only (see seedWorksRoster).
     if ("mock".equals(props.integrations().mode())) {
@@ -270,14 +270,14 @@ public class DemoSeed implements CommandLineRunner {
     log.info("    Musa Danjuma   approver");
     log.info("    Ngozi Eze      viewer");
     log.info("    Ibrahim Sule   admin");
-    log.info("    A. Bello       assessor");
+    log.info("    A. Bello       benefit officer");
     log.info("    CSP Operations csp_admin");
   }
 
   /**
    * One invited worker, in whatever state the demo needs them.
    *
-   * <p>No CSP-ID, no tier, no in-force date: those are issued at enrolment.
+   * <p>No CSP-ID, no tier, no member-since date: those are issued at enrolment.
    * A declined worker keeps the invitation outcome on the record; a worker
    * with no phone keeps a null phone, which is what sends them to HR-assisted
    * joining instead of a code that has nowhere to go.
@@ -448,13 +448,11 @@ public class DemoSeed implements CommandLineRunner {
     db.sql(
             """
             INSERT INTO dependants
-              (member_id, full_name, relation, date_of_birth, sum_assured_minor, premium_minor)
-            VALUES (:m, 'Chinedu Okafor', 'Spouse', DATE '1985-03-12', :s1, :p1),
-                   (:m, 'Ngozi Okafor', 'Daughter', DATE '2012-07-04', :s2, :p2)
+              (member_id, full_name, relation, date_of_birth)
+            VALUES (:m, 'Chinedu Okafor', 'Spouse', DATE '1985-03-12'),
+                   (:m, 'Ngozi Okafor', 'Daughter', DATE '2012-07-04')
             """)
         .param("m", memberId)
-        .param("s1", Money.naira(2_000_000)).param("p1", Money.naira(1_200))
-        .param("s2", Money.naira(500_000)).param("p2", Money.naira(600))
         .update();
   }
 
@@ -566,7 +564,7 @@ public class DemoSeed implements CommandLineRunner {
             """
             INSERT INTO members
               (csp_id, sponsor_id, service_no, full_name, display_name, date_of_birth,
-               grade, msisdn, tier, in_force_since, status, enrolled_at, mda)
+               grade, msisdn, tier, member_since, status, enrolled_at, mda)
             SELECT format('CSP-%s-%s', :prefix, lpad(i::text, 5, '0')),
                    :s,
                    format('%s%s', :prefix, lpad(i::text, 6, '0')),
@@ -758,44 +756,50 @@ public class DemoSeed implements CommandLineRunner {
     }
   }
 
-  private void seedClaim(UUID memberId) {
+  /**
+   * One death-benefit case, mid-verification, for the demo member.
+   *
+   * <p>Seeded as a single case for the full family benefit of the standard tier — the design has
+   * no funeral advance and no split payment, so the seed no longer carries one.
+   */
+  private void seedBenefitCase(UUID memberId) {
     var year = LocalDate.now(ZoneOffset.UTC).getYear();
-    var claimId =
+    var caseId =
         db.sql(
                 """
-                INSERT INTO claims
-                  (claim_ref, member_id, type, state, claimant_relation, amount_minor)
-                VALUES (:ref, :m, 'funeral_advance', 'assessing', 'Spouse', :amt)
+                INSERT INTO benefit_cases
+                  (case_ref, member_id, status, reporter_relation, amount_minor)
+                VALUES (:ref, :m, 'verifying', 'Spouse', :amt)
                 RETURNING id
                 """)
-            .param("ref", "CLM-%d-0091".formatted(year))
+            .param("ref", "BEN-%d-0091".formatted(year))
             .param("m", memberId)
-            .param("amt", Money.naira(250_000))
+            .param("amt", Money.naira(5_000_000))
             .query(UUID.class)
             .single();
 
     record StageSeed(String key, String note, String state, int daysAgo) {}
     for (var s :
         List.of(
-            new StageSeed("submitted", "You told us", "done", 4),
+            new StageSeed("reported", "You told us", "done", 4),
             new StageSeed("documents_received", "We received your papers", "done", 3),
-            new StageSeed("assessing", "We are checking them", "current", 2))) {
+            new StageSeed("verifying", "We are checking them", "current", 2))) {
       db.sql(
               """
-              INSERT INTO claim_stages (claim_id, stage_key, state, note, occurred_at)
+              INSERT INTO benefit_case_stages (benefit_case_id, stage_key, state, note, occurred_at)
               VALUES (:c, :k, :s, :n, now() - CAST(:d AS interval))
               """)
-          .param("c", claimId).param("k", s.key()).param("s", s.state())
+          .param("c", caseId).param("k", s.key()).param("s", s.state())
           .param("n", s.note()).param("d", s.daysAgo() + " days")
           .update();
     }
     for (var key : List.of("death_certificate", "claimant_id")) {
       db.sql(
               """
-              INSERT INTO claim_documents (claim_id, doc_key, state, uploaded_at)
+              INSERT INTO benefit_case_documents (benefit_case_id, doc_key, state, uploaded_at)
               VALUES (:c, :k, 'received', now() - interval '3 days')
               """)
-          .param("c", claimId).param("k", key)
+          .param("c", caseId).param("k", key)
           .update();
     }
   }

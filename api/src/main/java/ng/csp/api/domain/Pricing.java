@@ -1,15 +1,19 @@
 package ng.csp.api.domain;
 
 import java.time.LocalDate;
-import java.time.Period;
 import java.util.List;
 
 /**
- * Prices and the benefit schedule.
+ * The contribution and benefit schedule.
  *
- * <p>Every figure here is illustrative and carries no actuarial, legal or underwriting sign-off —
- * see README, "Known gaps". It lives in one class so that replacing it with a rated product is one
- * file and a migration rather than a hunt through handlers.
+ * <p>Every figure here is illustrative and carries no actuarial or legal sign-off — see README,
+ * "Known gaps". It lives in one class so that replacing it with the fund's modelled figures is
+ * one file and a migration rather than a hunt through handlers.
+ *
+ * <p>There is one benefit per tier: the family benefit paid to the nominated beneficiary when a
+ * member dies (§5, §7). The schedule carries no accident, disability, weekly-income, hospital,
+ * or funeral-advance rows — the design defines no such benefits, and the funeral advance was
+ * never a split payment: the family benefit is one amount, paid once.
  */
 public final class Pricing {
 
@@ -26,7 +30,7 @@ public final class Pricing {
     }
   }
 
-  public record Tier(String code, String name, long priceMinor, List<Benefit> benefits) {}
+  public record Tier(String code, String name, long contributionMinor, List<Benefit> benefits) {}
 
   public record Schedule(String wordingVersion, LocalDate effectiveFrom, List<Tier> tiers) {}
 
@@ -39,88 +43,44 @@ public final class Pricing {
                   "basic",
                   "Basic",
                   Money.naira(1_500),
-                  List.of(
-                      Benefit.of("death", 2_000_000),
-                      Benefit.of("accident_extra", 2_000_000),
-                      Benefit.of("disability", 2_000_000),
-                      Benefit.of("weekly_income", 30_000),
-                      Benefit.of("funeral_advance", 150_000),
-                      Benefit.notIncluded("hospital_cash"))),
+                  List.of(Benefit.of("family_benefit", 2_000_000))),
               new Tier(
                   "standard",
                   "Standard",
                   Money.naira(2_500),
-                  List.of(
-                      Benefit.of("death", 5_000_000),
-                      Benefit.of("accident_extra", 5_000_000),
-                      Benefit.of("disability", 5_000_000),
-                      Benefit.of("weekly_income", 50_000),
-                      Benefit.of("funeral_advance", 250_000),
-                      Benefit.of("hospital_cash", 250_000))),
+                  List.of(Benefit.of("family_benefit", 5_000_000))),
               new Tier(
                   "enhanced",
                   "Enhanced",
                   Money.naira(4_000),
-                  List.of(
-                      Benefit.of("death", 10_000_000),
-                      Benefit.of("accident_extra", 10_000_000),
-                      Benefit.of("disability", 10_000_000),
-                      Benefit.of("weekly_income", 90_000),
-                      Benefit.of("funeral_advance", 500_000),
-                      Benefit.of("hospital_cash", 500_000))),
+                  List.of(Benefit.of("family_benefit", 10_000_000))),
               new Tier(
                   "executive",
                   "Executive",
                   Money.naira(6_000),
-                  List.of(
-                      Benefit.of("death", 20_000_000),
-                      Benefit.of("accident_extra", 20_000_000),
-                      Benefit.of("disability", 20_000_000),
-                      Benefit.of("weekly_income", 120_000),
-                      Benefit.of("funeral_advance", 1_000_000),
-                      Benefit.of("hospital_cash", 750_000)))));
+                  List.of(Benefit.of("family_benefit", 20_000_000)))));
 
   /**
-   * What this tier costs a member each month.
+   * What this tier costs a member each month — the contribution, deducted from pay.
    *
-   * <p>Here rather than on the client for the same reason as the dependant quote: a price a screen
-   * works out is a price an out-of-date app gets wrong, and the family-cover screen adds this to the
-   * top-up to show one figure a member is deciding about.
+   * <p>Here rather than on the client for the same reason as every other figure: a contribution a
+   * screen works out is a contribution an out-of-date app gets wrong.
    */
-  public static long priceFor(String tierCode) {
+  public static long contributionFor(String tierCode) {
     return SCHEDULE.tiers().stream()
         .filter(t -> t.code().equals(tierCode))
         .findFirst()
-        .map(Tier::priceMinor)
+        .map(Tier::contributionMinor)
         .orElse(0L);
   }
 
-  public static long sumAssuredFor(String tierCode) {
+  /** The family benefit this tier pays when a member dies (§7 step 3). */
+  public static long benefitAmountFor(String tierCode) {
     return SCHEDULE.tiers().stream()
         .filter(t -> t.code().equals(tierCode))
         .findFirst()
-        .flatMap(t -> t.benefits().stream().filter(b -> b.key().equals("death")).findFirst())
+        .flatMap(t -> t.benefits().stream().filter(b -> b.key().equals("family_benefit")).findFirst())
         .map(Benefit::valueMinor)
         .orElse(0L);
-  }
-
-  public record DependantQuote(String band, long sumAssuredMinor, long premiumMinor) {}
-
-  /**
-   * What a dependant costs.
-   *
-   * <p>Banded rather than continuous because a member has to be able to check the number against a
-   * printed table. A rate that moves with a birthday is impossible to argue with at a service desk,
-   * which makes it impossible to trust.
-   */
-  public static DependantQuote quoteDependant(LocalDate dob, LocalDate on) {
-    var age = Period.between(dob, on).getYears();
-    if (age < 18) {
-      return new DependantQuote("child", Money.naira(500_000), Money.naira(600));
-    }
-    if (age < 60) {
-      return new DependantQuote("adult", Money.naira(2_000_000), Money.naira(1_200));
-    }
-    return new DependantQuote("senior", Money.naira(1_000_000), Money.naira(2_400));
   }
 }

@@ -8,8 +8,8 @@ public enum Permission {
   MEMBER_READ,
   MEMBER_WRITE_BENEFICIARIES,
   MEMBER_WRITE_DEPENDANTS,
-  CLAIM_CREATE,
-  CLAIM_READ_OWN,
+  BENEFIT_CASE_CREATE,
+  BENEFIT_CASE_READ_OWN,
 
   // Sponsor side
   SPONSOR_READ,
@@ -22,18 +22,18 @@ public enum Permission {
   MEMBERS_MANAGE,
   ROLES_MANAGE,
 
-  // Insurer side
-  CLAIM_READ_ANY,
-  CLAIM_ASSESS,
+  // Benefit Fund side
+  BENEFIT_CASE_READ_ANY,
+  BENEFIT_CASE_DECIDE,
   /**
-   * Sending an approved claim's money.
+   * Sending an approved benefit case's money.
    *
-   * Separate from {@link #CLAIM_ASSESS} on purpose. The assessor decides a claim is good;
-   * operations makes the payment. One account holding both can approve a payout and then make it,
-   * which is the two-person rule with one person in it — and the DB says the same thing with
-   * {@code payer_is_not_assessor}.
+   * Separate from {@link #BENEFIT_CASE_DECIDE} on purpose. The benefit officer decides a case is
+   * good; operations makes the payment. One account holding both can approve a payout and then
+   * make it, which is the two-person rule with one person in it — and the DB says the same thing
+   * with {@code payer_is_not_decider}.
    */
-  CLAIM_PAY;
+  BENEFIT_CASE_PAY;
 
   /**
    * The authority string carried in the token and checked by {@code @PreAuthorize}. Prefixed so it
@@ -44,7 +44,7 @@ public enum Permission {
   }
 
   static final Set<Permission> MEMBER_SET =
-      Set.of(MEMBER_READ, MEMBER_WRITE_BENEFICIARIES, MEMBER_WRITE_DEPENDANTS, CLAIM_CREATE, CLAIM_READ_OWN);
+      Set.of(MEMBER_READ, MEMBER_WRITE_BENEFICIARIES, MEMBER_WRITE_DEPENDANTS, BENEFIT_CASE_CREATE, BENEFIT_CASE_READ_OWN);
 
   static final Set<Permission> PREPARER_SET =
       Set.of(SPONSOR_READ, SCHEDULE_UPLOAD, BATCH_BUILD, EXCEPTION_PROPOSE);

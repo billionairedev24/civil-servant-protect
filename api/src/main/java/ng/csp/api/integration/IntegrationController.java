@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * <p>The replay log's reason for existing is that somebody has to look at it. A payout that timed
  * out sits there as {@code attempting}, and until a person checks with the bank and decides, that
- * claim is neither paid nor safe to pay again — so this is the queue that work comes off.
+ * benefit case is neither paid nor safe to pay again — so this is the queue that work comes off.
  *
  * <p>Read-only, and deliberately. There is no "replay" button here: replaying a payout is a decision
  * with a bank statement behind it, not a click, and an endpoint that made it one click would be the

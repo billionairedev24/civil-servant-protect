@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * <p>A {@code POST} to {@code .../leave} rather than a {@code DELETE} of the member, and the verb is
  * the argument. Nothing is deleted: the member keeps their record, their CSP-ID, their contribution
- * history and — for sixty days at least — their cover. What ends is the payroll deduction.
+ * history and — for sixty days at least — their membership. What ends is the payroll deduction.
  *
  * <p>Same permission as enrolling, because it is the same desk and the same act: deciding who this
  * employer collects for.

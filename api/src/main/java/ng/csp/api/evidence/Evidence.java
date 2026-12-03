@@ -5,11 +5,11 @@ import java.time.Instant;
 import java.util.Map;
 
 /**
- * Where a claim's evidence actually lives.
+ * Where a benefit case's evidence actually lives.
  *
  * <p>A death certificate, an identity page, a bank letter. Until this existed the API recorded a
  * filename, a size and a storage key the caller made up, and no bytes were stored anywhere — so a
- * claim carried a list of documents that did not exist, and an assessor had nothing to look at.
+ * case carried a list of documents that did not exist, and a benefit officer had nothing to look at.
  *
  * <p>A seam rather than a direct S3 call, for the same reason as the NIMC and payout adapters: the
  * spec asks for S3-compatible object storage with server-side encryption and object lock, and a
@@ -18,7 +18,7 @@ import java.util.Map;
  *
  * <p>The upload never passes through this service. The API says where to put the file and the
  * browser puts it there — a ten-megabyte certificate through a request thread is a thread spent on
- * copying bytes, and at claim volume on roll week that is the wrong place for them.
+ * copying bytes, and at benefit-case volume on roll week that is the wrong place for them.
  */
 public interface Evidence {
 
@@ -37,7 +37,7 @@ public interface Evidence {
       Instant expiresAt) {}
 
   /**
-   * Somewhere to put one document of one claim.
+   * Somewhere to put one document of one benefit case.
    *
    * @param key the storage key this service chose — never one the caller supplies, because a key a
    *     caller picks is a path a caller can traverse

@@ -32,7 +32,7 @@ public class EvidenceConfig {
                 required(settings.accessKey(), "csp.evidence.access-key"),
                 required(settings.secretKey(), "csp.evidence.secret-key"));
 
-    log.info("Claim evidence: {}", store.describe());
+    log.info("Benefit-case evidence: {}", store.describe());
     return store;
   }
 
