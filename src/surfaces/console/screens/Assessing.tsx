@@ -1,6 +1,7 @@
 import { friendly } from '../../../api/problems'
 import { useState } from 'react'
 import { Icon } from '../../../components/Icon'
+import { BenefitCasesByStatusChart } from '../../../components/charts'
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
 import { docName } from '../../../components/DocumentPicker'
@@ -92,6 +93,13 @@ export function ConsoleAssessing() {
       </div>
 
       {failed && <NotLive what="This queue" />}
+
+      {/* Benefit cases by status, scheme-wide — the chart owns its role gate,
+          so a role without BENEFIT_CASE_READ_ANY sees nothing here and no
+          query fires. Case volumes only; the queue carries no amounts. */}
+      <div style={{ marginTop: 18 }}>
+        <BenefitCasesByStatusChart scope="scheme" />
+      </div>
 
       <Kicker size={9.5} style={{ marginTop: 24 }}>THE QUEUE</Kicker>
       <div style={{ marginTop: 9, display: 'flex', flexDirection: 'column', gap: 8 }}>

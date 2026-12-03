@@ -2,6 +2,7 @@ import { friendly } from '../../../api/problems'
 import { useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { Icon } from '../../../components/Icon'
+import { ExceptionsByKindChart } from '../../../components/charts'
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
 import { C } from '../../../theme/tokens'
@@ -301,6 +302,14 @@ export function ConsoleRecon() {
       </div>
 
       {failed && <NotLive what="This return file" />}
+
+      {/* Exceptions by kind, on the latest cycle — the chart owns its role
+          gate, so a role without SPONSOR_READ sees nothing here and no query
+          fires. It reads the same reconciliation the screen already fetched,
+          so it shares that fetch rather than asking twice. */}
+      <div style={{ marginTop: 14 }}>
+        <ExceptionsByKindChart sponsorId={dash.sponsor.id} />
+      </div>
 
       <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
         {rows.map((e) => {

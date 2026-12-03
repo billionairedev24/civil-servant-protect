@@ -1,6 +1,7 @@
 import { friendly } from '../../../api/problems'
 import { useState } from 'react'
 import { Icon } from '../../../components/Icon'
+import { BenefitCasesByStatusChart } from '../../../components/charts'
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
 import { C } from '../../../theme/tokens'
@@ -306,6 +307,14 @@ export function ConsoleReports() {
           <span style={{ fontSize: 12.5, lineHeight: 1.45, color: C.clayInk }}>{problem}</span>
         </div>
       )}
+
+      {/* Benefit cases by status, this sponsor's — the chart owns its role
+          gate, so a role without SPONSOR_READ sees nothing here and no query
+          fires. An empty sponsor id (dashboard still loading) disables the
+          read, so the chart renders nothing until the sponsor is known. */}
+      <div style={{ marginTop: 14 }}>
+        <BenefitCasesByStatusChart scope="sponsor" sponsorId={dash?.sponsor.id ?? ''} />
+      </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(268px,1fr))', gap: 10, marginTop: 14 }}>
         {REPORTS.map((rp) => {

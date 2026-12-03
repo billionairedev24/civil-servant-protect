@@ -1,4 +1,5 @@
 import { Icon } from '../../../components/Icon'
+import { MonthlyContributionsChart } from '../../../components/charts'
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
 import { usePayrollBatches, useRoster, useSponsorDashboard } from '../../../api/queries'
@@ -272,6 +273,12 @@ function SponsorDashboardView() {
             <div style={{ fontSize: 12.5, lineHeight: 1.35, color: C.mut, marginTop: 2 }}>{s.k}</div>
           </Panel>
         ))}
+      </div>
+
+      {/* Contributions by month — the chart owns its role gate, so a role
+          without SPONSOR_READ sees nothing here and no query fires. */}
+      <div style={{ marginTop: 20 }}>
+        <MonthlyContributionsChart sponsorId={dash.sponsor.id} />
       </div>
 
       <Kicker size={9.5} style={{ marginTop: 26 }}>NEEDS YOU THIS WEEK</Kicker>

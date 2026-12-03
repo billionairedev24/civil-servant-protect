@@ -1,6 +1,7 @@
 import { friendly } from '../../../api/problems'
 import { useRef, useState } from 'react'
 import { Icon } from '../../../components/Icon'
+import { BatchStatusChart } from '../../../components/charts'
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
 import { C } from '../../../theme/tokens'
@@ -295,6 +296,12 @@ export function ConsoleSchedule() {
           Nothing renders until the history has answered: an empty list and a
           loading list are not the same thing, and "no batches yet" must not
           flash on a sponsor that has them. */}
+      {/* Batches by status — the chart owns its role gate, so a role without
+          SPONSOR_READ sees nothing here and no query fires. */}
+      <div style={{ marginTop: 14 }}>
+        <BatchStatusChart sponsorId={dash.sponsor.id} />
+      </div>
+
       <BatchHistory batches={batchList?.batches} onSelectBatch={setPickedBatchId} selectedBatchId={selectedBatchId} />
 
     </>
