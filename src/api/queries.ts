@@ -2,12 +2,12 @@ import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tan
 import type { CspApi } from './client'
 import { useApi } from './provider'
 import type {
-  AssistedJoining, AuditEntry, BenefitSchedule, BeneficiarySet, Claim, ClaimQueueItem,
+  AssistedJoining, AuditEntry, BenefitCase, BenefitCaseQueueItem, BenefitSchedule, BeneficiarySet,
   ConsoleUser, DebitRun,
   Dependant, Leaver,
-  Ledger, MemberSummary, MyClaim, ProtectionCard, Reconciliation, Remittance, RollFile,
+  Ledger, MemberSummary, MyBenefitCase, ProtectionCard, Reconciliation, Remittance, RollFile,
   Roster,
-  ScheduleBatch, ScheduleRow, SponsorClaims, SponsorDashboard,
+  ScheduleBatch, ScheduleRow, SponsorBenefitCases, SponsorDashboard,
 } from './types'
 
 /**
@@ -24,15 +24,15 @@ export const keys = {
   contributions: (params: object = {}) => [...keys.member(), 'contributions', params] as const,
   card: () => [...keys.member(), 'card'] as const,
   beneficiaries: () => [...keys.member(), 'beneficiaries'] as const,
-  claims: () => [...keys.member(), 'claims'] as const,
+  benefitCases: () => [...keys.member(), 'benefit-cases'] as const,
   schedule: () => ['products', 'schedule'] as const,
   dependants: () => [...keys.member(), 'dependants'] as const,
-  claim: (ref: string) => ['claim', ref] as const,
+  benefitCase: (ref: string) => ['benefit-case', ref] as const,
   sponsor: () => ['sponsor'] as const,
   dashboard: () => [...keys.sponsor(), 'dashboard'] as const,
   roster: (sponsorId: string, search: string) => [...keys.sponsor(), 'roster', sponsorId, search] as const,
-  claimQueue: () => ['claims', 'queue'] as const,
-  sponsorClaims: (sponsorId: string) => [...keys.sponsor(), 'claims', sponsorId] as const,
+  benefitCaseQueue: () => ['benefit-cases', 'queue'] as const,
+  sponsorBenefitCases: (sponsorId: string) => [...keys.sponsor(), 'benefit-cases', sponsorId] as const,
   leavers: (sponsorId: string) => [...keys.sponsor(), 'leavers', sponsorId] as const,
   debitRun: (sponsorId: string) => [...keys.sponsor(), 'debit', sponsorId] as const,
   consoleUsers: (sponsorId: string) => [...keys.sponsor(), 'users', sponsorId] as const,
@@ -127,29 +127,29 @@ export function useBeneficiaries(fixture: BeneficiarySet): UseQueryResult<Benefi
 }
 
 /**
- * The member's claim list.
+ * The member's benefit-case list.
  *
  * Read before the detail, because the detail needs a reference and the app has
- * no other way to learn one. A member with no claims gets an empty list, which
+ * no other way to learn one. A member with no cases gets an empty list, which
  * the tracking screen renders as "nothing open" rather than as an error.
  */
-export function useMyClaims(fixture: { claims: MyClaim[] }): UseQueryResult<{ claims: MyClaim[] }> {
+export function useMyBenefitCases(fixture: { cases: MyBenefitCase[] }): UseQueryResult<{ cases: MyBenefitCase[] }> {
   const { api } = useApi()
   return useQuery({
-    queryKey: keys.claims(),
-    queryFn: () => api!.myClaims(),
+    queryKey: keys.benefitCases(),
+    queryFn: () => api!.myBenefitCases(),
     ...shared(api, fixture),
   })
 }
 
-export function useClaim(ref: string, fixture: Claim): UseQueryResult<Claim> {
+export function useBenefitCase(ref: string, fixture: BenefitCase): UseQueryResult<BenefitCase> {
   const { api } = useApi()
   return useQuery({
-    queryKey: keys.claim(ref),
-    queryFn: () => api!.claim(ref),
+    queryKey: keys.benefitCase(ref),
+    queryFn: () => api!.benefitCase(ref),
     ...shared(api, fixture),
     // The reference comes from a list that has to load first. Asking for
-    // `/v1/claims/` in the meantime is a guaranteed 404 and, worse, one that
+    // `/v1/benefit-cases/` in the meantime is a guaranteed 404 and, worse, one that
     // would put the screen into its failed state for a second.
     enabled: api !== null && ref !== '',
   })
@@ -294,65 +294,65 @@ export function useRoster(
   })
 }
 
-/** The assessor's queue. A different role, reading every sponsor's claims. */
-export function useClaimQueue(
-  fixture: { claims: ClaimQueueItem[] },
-): UseQueryResult<{ claims: ClaimQueueItem[] }> {
+/** The benefit officer's queue. A different role, reading every sponsor's benefit cases. */
+export function useBenefitCaseQueue(
+  fixture: { cases: BenefitCaseQueueItem[] },
+): UseQueryResult<{ cases: BenefitCaseQueueItem[] }> {
   const { api } = useApi()
   return useQuery({
-    queryKey: keys.claimQueue(),
-    queryFn: () => api!.claimQueue(),
+    queryKey: keys.benefitCaseQueue(),
+    queryFn: () => api!.benefitCaseQueue(),
     staleTime: 30_000,
     ...shared(api, fixture),
   })
 }
 
 /**
- * The assessor's decision on one claim.
+ * The benefit officer's decision on one benefit case.
  *
- * No optimistic state. A claim that shows "approved" for a moment and then goes
- * back to being assessed — on the screen where somebody is deciding whether a
+ * No optimistic state. A case that shows "approved" for a moment and then goes
+ * back to verification — on the screen where somebody is deciding whether a
  * family is paid — is worse than a second's wait.
  */
-export function useAssessClaim(ref: string) {
+export function useDecideBenefitCase(ref: string) {
   const { api } = useApi()
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (body: { decision: 'approve' | 'decline' | 'request_more'; note: string; amountMinor?: number }) =>
-      api!.assessClaim(ref, body),
+      api!.decideBenefitCase(ref, body),
     onSuccess: () => {
-      // The queue's counts and this claim's own record both moved.
-      queryClient.invalidateQueries({ queryKey: keys.claimQueue() })
-      queryClient.invalidateQueries({ queryKey: keys.claim(ref) })
+      // The queue's counts and this case's own record both moved.
+      queryClient.invalidateQueries({ queryKey: keys.benefitCaseQueue() })
+      queryClient.invalidateQueries({ queryKey: keys.benefitCase(ref) })
     },
   })
 }
 
 /**
- * Sending the money. Held by operations, never by the assessor who approved it.
+ * Sending the money. Held by operations, never by the benefit officer who decided it.
  *
- * The claim reference is the idempotency key server-side, so a double-click
+ * The case reference is the idempotency key server-side, so a double-click
  * cannot pay twice — which is the one mistake here that cannot be undone by
  * editing a row.
  */
-export function usePayClaim(ref: string) {
+export function usePayBenefitCase(ref: string) {
   const { api } = useApi()
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (body: { bankCode: string; accountNumber: string }) => api!.payClaim(ref, body),
+    mutationFn: (body: { bankCode: string; accountNumber: string }) => api!.payBenefitCase(ref, body),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: keys.claimQueue() })
-      queryClient.invalidateQueries({ queryKey: keys.claim(ref) })
+      queryClient.invalidateQueries({ queryKey: keys.benefitCaseQueue() })
+      queryClient.invalidateQueries({ queryKey: keys.benefitCase(ref) })
     },
   })
 }
 
-/** Claims on this sponsor's members. Thin, by design — see SponsorClaim. */
-export function useSponsorClaims(sponsorId: string, fixture: SponsorClaims): UseQueryResult<SponsorClaims> {
+/** Benefit cases on this sponsor's members. Thin, by design — see SponsorBenefitCase. */
+export function useSponsorBenefitCases(sponsorId: string, fixture: SponsorBenefitCases): UseQueryResult<SponsorBenefitCases> {
   const { api } = useApi()
   return useQuery({
-    queryKey: keys.sponsorClaims(sponsorId),
-    queryFn: () => api!.sponsorClaims(sponsorId),
+    queryKey: keys.sponsorBenefitCases(sponsorId),
+    queryFn: () => api!.sponsorBenefitCases(sponsorId),
     staleTime: 60_000,
     ...sharedForSponsor(api, fixture, sponsorId),
   })

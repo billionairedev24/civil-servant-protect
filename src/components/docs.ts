@@ -1,5 +1,5 @@
 /**
- * What a claim's documents are called, and what may be sent.
+ * What a benefit case's documents are called, and what may be sent.
  *
  * Plain data and one function, in a module with no React in it, because the
  * phone app needs both and can take neither a `<button>` nor a file input. The

@@ -3,7 +3,7 @@ import { Icon } from './Icon'
 import { EN_ONLY } from '../i18n'
 import { ACCEPTED, docName } from './docs'
 import { C } from '../theme/tokens'
-import type { DocState } from '../api/claim'
+import type { DocState } from '../api/benefit-case'
 
 export { ACCEPTED, docName }
 

@@ -8,14 +8,14 @@
  * possible rather than aspirational.
  */
 import type {
-  AddedDependant, AssistedJoining, AuditEntry, BenefitSchedule, BeneficiarySet, Claim,
-  ClaimQueueItem,
-  ClaimUpload, ConsentPreview, Consented, ConsoleUser, DebitRun, Dependant, Enrolled,
-  JoiningChallenge, JoiningResolved, JoiningVerified, Leaver, Ledger, MemberSummary, MyClaim,
+  AddedDependant, AssistedJoining, AuditEntry, BenefitCase, BenefitCaseQueueItem,
+  BenefitCaseUpload, BenefitSchedule, BeneficiarySet, ConsentPreview, Consented, ConsoleUser,
+  DebitRun, Dependant, Enrolled,
+  JoiningChallenge, JoiningResolved, JoiningVerified, Leaver, Ledger, MemberSummary, MyBenefitCase,
   Paid,
   ProtectionCard,
   Reconciliation, RemovedDependant, Remittance, RollFile, Roster, ScheduleBatch, ScheduleRow, Session,
-  SponsorClaims, SponsorDashboard, Tokens,
+  SponsorBenefitCases, SponsorDashboard, Tokens,
 } from './types'
 import { UserFacingError } from './problems'
 
@@ -209,7 +209,7 @@ export class CspApi {
   // ── Next of kin ────────────────────────────────────────────────────────────
 
   /**
-   * The other door: somebody claiming on a member who has died.
+   * The other door: somebody reporting a member who has died.
    *
    * Two facts together — the member's CSP-ID, and a number already named on that
    * member's record. The server answers the same whether or not they go
@@ -299,49 +299,46 @@ export class CspApi {
     return this.call('GET', '/v1/products/schedule', undefined, { anonymous: true })
   }
 
-  /** Who is on the member's family cover, including anyone taken off. */
+  /** Who is on the member's record, including anyone taken off. */
   dependants(): Promise<{ dependants: Dependant[] }> {
     return this.call('GET', '/v1/members/me/dependants')
   }
 
-  /**
-   * Add somebody. The premium comes back from the server, quoted for their age
-   * band — nothing here multiplies anything.
-   */
+  /** Add somebody to the record. No amount is involved. */
   addDependant(body: { name: string; relation: string; dob: string }): Promise<AddedDependant> {
     return this.call('POST', '/v1/members/me/dependants', body)
   }
 
-  /** Take somebody off. Their row stays; the premium stops next month. */
+  /** Take somebody off. Their row stays. */
   removeDependant(dependantId: string): Promise<RemovedDependant> {
     return this.call('DELETE', `/v1/members/me/dependants/${dependantId}`)
   }
 
   /**
-   * The member's own claims.
+   * The member's own benefit cases.
    *
-   * Separate from the assessor's `GET /v1/claims`, which is a different role
-   * reading every member's. Without this the app has no way to find a claim a
-   * member opened on another device, or last month.
+   * Separate from the benefit officer's `GET /v1/benefit-cases`, which is a different role
+   * reading every member's. Without this the app has no way to find a case a
+   * member reported on another device, or last month.
    */
-  myClaims(): Promise<{ claims: MyClaim[] }> {
-    return this.call('GET', '/v1/members/me/claims')
+  myBenefitCases(): Promise<{ cases: MyBenefitCase[] }> {
+    return this.call('GET', '/v1/members/me/benefit-cases')
   }
 
-  claim(ref: string): Promise<Claim> {
-    return this.call('GET', `/v1/claims/${encodeURIComponent(ref)}`)
+  benefitCase(ref: string): Promise<BenefitCase> {
+    return this.call('GET', `/v1/benefit-cases/${encodeURIComponent(ref)}`)
   }
 
-  openClaim(body: {
-    type: 'death' | 'accident' | 'disability'
-    claimantRelation: string
+  openBenefitCase(body: {
+    reporterRelation: string
+    beneficiaryId?: string
     answers?: Record<string, unknown>
-  }): Promise<{ claimRef: string; requiredDocs: string[]; funeralAdvanceRef: string | null }> {
-    return this.call('POST', '/v1/claims', body)
+  }): Promise<{ caseRef: string; requiredDocs: string[] }> {
+    return this.call('POST', '/v1/benefit-cases', body)
   }
 
   /**
-   * Attach one document to a claim: ask, send, confirm.
+   * Attach one document to a benefit case: ask, send, confirm.
    *
    * <p>Three steps rather than a multipart POST, because the middle one does not
    * come here — the file goes straight to object storage on the URL the server
@@ -352,15 +349,15 @@ export class CspApi {
    * signature, so the browser must send exactly those and nothing else; a
    * helpfully-added header is a 403 nobody can explain.
    */
-  async uploadClaimDocument(
+  async uploadBenefitCaseDocument(
     ref: string,
     docKey: string,
     file: UploadFile,
     onProgress?: (fraction: number) => void,
   ): Promise<{ docKey: string; outstanding: number }> {
-    const where: ClaimUpload = await this.call(
+    const where: BenefitCaseUpload = await this.call(
       'POST',
-      `/v1/claims/${encodeURIComponent(ref)}/documents/upload`,
+      `/v1/benefit-cases/${encodeURIComponent(ref)}/documents/upload`,
       { docKey, filename: file.name, contentType: file.type, byteSize: file.size },
     )
 
@@ -386,20 +383,20 @@ export class CspApi {
     onProgress?.(1)
 
     // The server checks the store before it believes this.
-    return this.call('POST', `/v1/claims/${encodeURIComponent(ref)}/documents`, { docKey })
+    return this.call('POST', `/v1/benefit-cases/${encodeURIComponent(ref)}/documents`, { docKey })
   }
 
   /**
-   * A document back — the assessor's copy, and the claimant's own.
+   * A document back — the benefit officer's copy, and the reporter's own.
    *
    * Fetched with the session's token rather than linked to. A URL that opens a
    * death certificate without one works for whoever ends up holding it, and
    * these are exactly the reads that belong in an audit trail.
    */
-  async claimDocument(ref: string, docKey: string): Promise<{ blob: Blob; filename: string }> {
+  async benefitCaseDocument(ref: string, docKey: string): Promise<{ blob: Blob; filename: string }> {
     const { blob, headers } = await this.call<{ blob: Blob; headers: Headers }>(
       'GET',
-      `/v1/claims/${encodeURIComponent(ref)}/documents/${encodeURIComponent(docKey)}/file`,
+      `/v1/benefit-cases/${encodeURIComponent(ref)}/documents/${encodeURIComponent(docKey)}/file`,
       undefined,
       { binary: true },
     )
@@ -521,32 +518,33 @@ export class CspApi {
     }
   }
 
-  /** The assessor's queue — every member's claims, not one sponsor's. */
-  claimQueue(): Promise<{ claims: ClaimQueueItem[] }> {
-    return this.call('GET', '/v1/claims')
+  /** The benefit officer's queue — every member's benefit cases, not one sponsor's. */
+  benefitCaseQueue(): Promise<{ cases: BenefitCaseQueueItem[] }> {
+    return this.call('GET', '/v1/benefit-cases')
   }
 
   /**
-   * The assessor's decision.
+   * The benefit officer's decision.
    *
-   * `amountMinor` is theirs to set on an approval and is ignored otherwise. The
-   * note is required by the server and is kept on the claim trail — a decline
-   * with no reason on the record is the thing an ombudsman asks about.
+   * `amountMinor` is optional and, if given, must match the amount the tier rules
+   * give — the officer confirms the amount, never sets it. The note is required
+   * by the server and is kept on the case trail — a decline with no reason on
+   * the record is the thing an ombudsman asks about.
    */
-  assessClaim(
+  decideBenefitCase(
     ref: string,
     body: { decision: 'approve' | 'decline' | 'request_more'; note: string; amountMinor?: number },
-  ): Promise<{ ref: string; state: string }> {
-    return this.call('POST', `/v1/claims/${encodeURIComponent(ref)}/assess`, body)
+  ): Promise<{ ref: string; status: string }> {
+    return this.call('POST', `/v1/benefit-cases/${encodeURIComponent(ref)}/decide`, body)
   }
 
   /**
-   * Send an approved claim's money. A different permission, held by a different
-   * person — the server refuses the assessor who approved it, and so does the
+   * Send an approved benefit case's money. A different permission, held by a different
+   * person — the server refuses the benefit officer who decided it, and so does the
    * database.
    */
-  payClaim(ref: string, body: { bankCode: string; accountNumber: string }): Promise<Paid> {
-    return this.call('POST', `/v1/claims/${encodeURIComponent(ref)}/pay`, body)
+  payBenefitCase(ref: string, body: { bankCode: string; accountNumber: string }): Promise<Paid> {
+    return this.call('POST', `/v1/benefit-cases/${encodeURIComponent(ref)}/pay`, body)
   }
 
   /**
@@ -594,9 +592,9 @@ export class CspApi {
     return this.call('GET', `/v1/sponsors/${sponsorId}/collection/direct-debit`)
   }
 
-  /** Claims on one sponsor's members, thinned to what an employer may see. */
-  sponsorClaims(sponsorId: string): Promise<SponsorClaims> {
-    return this.call('GET', `/v1/sponsors/${sponsorId}/claims`)
+  /** Benefit cases on one sponsor's members, thinned to what an employer may see. */
+  sponsorBenefitCases(sponsorId: string): Promise<SponsorBenefitCases> {
+    return this.call('GET', `/v1/sponsors/${sponsorId}/benefit-cases`)
   }
 
   // ── plumbing ───────────────────────────────────────────────────────────────

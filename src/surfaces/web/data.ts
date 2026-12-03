@@ -18,7 +18,7 @@ import type { Sponsor } from '../../data/sponsors'
 export const WEB_MEMBER = {
   ...SOURCE_PROFILE,
   ...MEMBER_STATE,
-  inForce: MEMBER_STATE.inForceSince,
+  memberSince: MEMBER_STATE.memberSince,
   kinPhone: '+234 806 •• •• 903',
 } as const
 
@@ -46,8 +46,6 @@ export const WEB_FAMILY = FAMILY_COVER.map((f, i) => ({
   name: f.name,
   dob: DOB[i],
   rel: REL[f.relIndex],
-  sum: f.cover,
-  price: f.price.replace('/mo', ''),
 }))
 
 export type LedgerStatus = 'Received' | 'Pending' | 'Retried'
@@ -109,8 +107,8 @@ export const SESSIONS = [
   { name: 'Shared PC · business centre', meta: 'Ikeja · 22 June 2025', state: 'REVOKED', icon: 'ph ph-desktop' },
 ] as const
 
-export const WEB_CLAIM_SUMMARY = [
-  'Funeral assistance + death claim',
+export const WEB_BENEFIT_CASE_SUMMARY = [
+  'Family benefit — death of the member',
   'Adaeze N. Okafor · CSP-114-88214',
   'Chinedu Okafor (spouse)',
   '4 of 4 uploaded',

@@ -14,7 +14,7 @@ import { useApi } from './provider'
  *
  * It is a bad default when the request *failed*. TanStack keeps returning the
  * placeholder, so a screen that does nothing about it shows invented money with
- * no indication that it is invented. On a product whose entire claim is that the
+ * no indication that it is invented. On a product whose entire promise is that the
  * numbers can be trusted, that is the worst possible failure mode: quiet and
  * plausible.
  *
@@ -32,7 +32,7 @@ export function useLive<T>(
      *
      * `placeholderData` only stands in while a query is *pending* — the moment
      * it errors, TanStack drops it and `data` is undefined. A screen reading
-     * `data.ref` then throws, which is how a 404 on one claim took down the
+     * `data.ref` then throws, which is how a 404 on one benefit case took down the
      * whole tracking screen rather than showing the notice below it. The
      * fallback belongs here and not at each call site.
      */
@@ -52,10 +52,10 @@ export function useLive<T>(
      * True while what is on screen is still the fixture standing in.
      *
      * Almost every screen can ignore this — showing last month's figures for a
-     * moment is the point. It matters when one read feeds another: the claim
-     * tracker takes a reference out of the claim *list*, and a reference taken
-     * from the fixture is a reference to a claim this member does not have. The
-     * request 404s, and for a moment the screen says the claim could not be
+     * moment is the point. It matters when one read feeds another: the benefit-case
+     * tracker takes a reference out of the case *list*, and a reference taken
+     * from the fixture is a reference to a case this member does not have. The
+     * request 404s, and for a moment the screen says the benefit case could not be
      * loaded when nothing was ever wrong.
      */
     provisional: live && query.isPlaceholderData,

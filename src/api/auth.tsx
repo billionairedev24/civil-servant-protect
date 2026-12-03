@@ -390,7 +390,7 @@ function fixtureEnrolled(tierId: Tier): Enrolled {
     cspId: MEMBER_STATE.cspId,
     tier: tierId,
     contributionMinor: [150_000, 250_000, 400_000, 600_000][i],
-    inForceSince: '2026-12-01',
+    memberSince: '2026-12-01',
     mandateId: 'fixture-mandate',
     beneficiariesNamed: false,
   }

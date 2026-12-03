@@ -7,11 +7,11 @@
  * disagreement between the two a compile error rather than a demo that looks
  * subtly different from production.
  */
-import { BENEFICIARIES, CLAIM, CONTRIB_MONTHS, MEMBER_STATE, SOURCE_PROFILE } from '../data/member'
+import { BENEFICIARIES, BENEFIT_CASE, CONTRIB_MONTHS, MEMBER_STATE, SOURCE_PROFILE } from '../data/member'
 import type {
-  AuditEntry, BenefitSchedule, BeneficiarySet, Claim, ClaimQueueItem, ConsoleUser, DebitRun,
-  Dependant, Leaver, Ledger, LedgerRow, MemberSummary, MyClaim, ProtectionCard, Reconciliation,
-  Remittance, Roster, SponsorClaims, SponsorDashboard,
+  AuditEntry, BenefitCase, BenefitCaseQueueItem, BenefitSchedule, BeneficiarySet, ConsoleUser,
+  DebitRun, Dependant, Leaver, Ledger, LedgerRow, MemberSummary, MyBenefitCase, ProtectionCard,
+  Reconciliation, Remittance, Roster, SponsorBenefitCases, SponsorDashboard,
 } from './types'
 
 const NAIRA = 100
@@ -32,11 +32,11 @@ export const MEMBER_SUMMARY: MemberSummary = {
     rail: 'IPPIS deduction code CSP-114 · OAGF approved',
     ref: 'CSP-114',
   },
-  cover: {
+  benefit: {
     tier: 'standard',
-    sumAssuredMinor: 5_000_000 * NAIRA,
-    premiumMinor: 2_500 * NAIRA,
-    inForceSince: '2025-07-16',
+    benefitAmountMinor: 5_000_000 * NAIRA,
+    contributionMinor: 2_500 * NAIRA,
+    memberSince: '2025-07-16',
   },
   collection: {
     state: 'awaiting_file',
@@ -115,47 +115,27 @@ export const BENEFIT_SCHEDULE: BenefitSchedule = {
   effectiveFrom: '2026-01-01',
   tiers: [
     {
-      code: 'basic', name: 'Basic', priceMinor: 1_500 * NAIRA,
+      code: 'basic', name: 'Basic', contributionMinor: 1_500 * NAIRA,
       benefits: [
-        { key: 'death', valueMinor: 2_000_000 * NAIRA, text: null },
-        { key: 'accident_extra', valueMinor: 2_000_000 * NAIRA, text: null },
-        { key: 'disability', valueMinor: 2_000_000 * NAIRA, text: null },
-        { key: 'weekly_income', valueMinor: 30_000 * NAIRA, text: null },
-        { key: 'funeral_advance', valueMinor: 150_000 * NAIRA, text: null },
-        { key: 'hospital_cash', valueMinor: null, text: 'not_included' },
+        { key: 'family_benefit', valueMinor: 2_000_000 * NAIRA, text: null },
       ],
     },
     {
-      code: 'standard', name: 'Standard', priceMinor: 2_500 * NAIRA,
+      code: 'standard', name: 'Standard', contributionMinor: 2_500 * NAIRA,
       benefits: [
-        { key: 'death', valueMinor: 5_000_000 * NAIRA, text: null },
-        { key: 'accident_extra', valueMinor: 5_000_000 * NAIRA, text: null },
-        { key: 'disability', valueMinor: 5_000_000 * NAIRA, text: null },
-        { key: 'weekly_income', valueMinor: 50_000 * NAIRA, text: null },
-        { key: 'funeral_advance', valueMinor: 250_000 * NAIRA, text: null },
-        { key: 'hospital_cash', valueMinor: 250_000 * NAIRA, text: null },
+        { key: 'family_benefit', valueMinor: 5_000_000 * NAIRA, text: null },
       ],
     },
     {
-      code: 'enhanced', name: 'Enhanced', priceMinor: 4_000 * NAIRA,
+      code: 'enhanced', name: 'Enhanced', contributionMinor: 4_000 * NAIRA,
       benefits: [
-        { key: 'death', valueMinor: 10_000_000 * NAIRA, text: null },
-        { key: 'accident_extra', valueMinor: 10_000_000 * NAIRA, text: null },
-        { key: 'disability', valueMinor: 10_000_000 * NAIRA, text: null },
-        { key: 'weekly_income', valueMinor: 90_000 * NAIRA, text: null },
-        { key: 'funeral_advance', valueMinor: 500_000 * NAIRA, text: null },
-        { key: 'hospital_cash', valueMinor: 500_000 * NAIRA, text: null },
+        { key: 'family_benefit', valueMinor: 10_000_000 * NAIRA, text: null },
       ],
     },
     {
-      code: 'executive', name: 'Executive', priceMinor: 6_000 * NAIRA,
+      code: 'executive', name: 'Executive', contributionMinor: 6_000 * NAIRA,
       benefits: [
-        { key: 'death', valueMinor: 20_000_000 * NAIRA, text: null },
-        { key: 'accident_extra', valueMinor: 20_000_000 * NAIRA, text: null },
-        { key: 'disability', valueMinor: 20_000_000 * NAIRA, text: null },
-        { key: 'weekly_income', valueMinor: 120_000 * NAIRA, text: null },
-        { key: 'funeral_advance', valueMinor: 1_000_000 * NAIRA, text: null },
-        { key: 'hospital_cash', valueMinor: 750_000 * NAIRA, text: null },
+        { key: 'family_benefit', valueMinor: 20_000_000 * NAIRA, text: null },
       ],
     },
   ],
@@ -164,7 +144,7 @@ export const BENEFIT_SCHEDULE: BenefitSchedule = {
 export const PROTECTION_CARD: ProtectionCard = {
   cspId: MEMBER_STATE.cspId,
   tier: 'standard',
-  inForceSince: MEMBER_SUMMARY.cover.inForceSince,
+  memberSince: MEMBER_SUMMARY.benefit.memberSince,
   collectedBy: SOURCE_PROFILE.ministry,
   // Stands in for the signed offline token. A hospital gate verifies this
   // without a network, which is the whole point of the card.
@@ -179,22 +159,21 @@ export const PROTECTION_CARD: ProtectionCard = {
 }
 
 /**
- * An open claim, mid-assessment.
+ * An open benefit case, mid-verification.
  *
  * The stage list is the audit log itself rather than a summary of it, so the
  * fixture carries the same five stages the tracking screen has always drawn —
  * three done, one in progress, one not started.
  */
-export const CLAIM_FIXTURE: Claim = {
-  ref: CLAIM.openRef,
-  type: 'death',
-  state: 'assessing',
+export const BENEFIT_CASE_FIXTURE: BenefitCase = {
+  ref: BENEFIT_CASE.openRef,
+  status: 'verifying',
   amountMinor: 5_000_000 * NAIRA,
-  assessor: { name: 'A. Bello', office: 'Claims, Lagos' },
+  benefitOfficer: { name: 'A. Bello', office: 'Benefit Fund office' },
   stages: [
     { key: 'reported', state: 'done', at: '2026-08-28T10:12:00Z', actor: 'Chinedu Okafor', note: null },
     { key: 'documents_received', state: 'done', at: '2026-09-01T14:40:00Z', actor: 'CSP Operations', note: null },
-    { key: 'assessing', state: 'now', at: '2026-09-04T09:05:00Z', actor: 'A. Bello', note: null },
+    { key: 'verifying', state: 'now', at: '2026-09-04T09:05:00Z', actor: 'A. Bello', note: null },
     { key: 'decision', state: 'todo', at: '', actor: null, note: null },
     { key: 'paid', state: 'todo', at: '', actor: null, note: null },
   ],
@@ -207,39 +186,38 @@ export const CLAIM_FIXTURE: Claim = {
 }
 
 /** The list the tracking screen reads before it can ask for any detail. */
-export const MY_CLAIMS: { claims: MyClaim[] } = {
-  claims: [
+export const MY_BENEFIT_CASES: { cases: MyBenefitCase[] } = {
+  cases: [
     {
-      ref: CLAIM_FIXTURE.ref,
-      type: CLAIM_FIXTURE.type,
-      state: CLAIM_FIXTURE.state,
-      amountMinor: CLAIM_FIXTURE.amountMinor,
-      openedAt: '2026-08-28T10:12:00Z',
+      ref: BENEFIT_CASE_FIXTURE.ref,
+      status: BENEFIT_CASE_FIXTURE.status,
+      amountMinor: BENEFIT_CASE_FIXTURE.amountMinor,
+      reportedAt: '2026-08-28T10:12:00Z',
     },
   ],
 }
 
 /**
- * The family cover, in the API's shape.
+ * The dependants, in the API's shape.
  *
- * The same two people the screens have always shown, priced by the bands the
- * server quotes — ₦1,200 for an adult, ₦600 for a child — plus one who was
- * taken off, because a row that stays after somebody is removed is the part of
- * this model worth seeing in the demo.
+ * The same two people the screens have always shown, plus one who was taken
+ * off, because a row that stays after somebody is removed is the part of this
+ * model worth seeing in the demo. No amounts: dependants are people on the
+ * record, not priced lines.
  */
 export const DEPENDANTS: { dependants: Dependant[] } = {
   dependants: [
     {
       id: 'fx-dep-1', name: 'Chinedu Okafor', relation: 'Spouse', dob: '1988-03-12',
-      sumAssuredMinor: 2_000_000 * NAIRA, premiumMinor: 1_200 * NAIRA, active: true,
+      active: true,
     },
     {
       id: 'fx-dep-2', name: 'Ngozi Okafor', relation: 'Daughter', dob: '2016-09-04',
-      sumAssuredMinor: 500_000 * NAIRA, premiumMinor: 600 * NAIRA, active: true,
+      active: true,
     },
     {
       id: 'fx-dep-3', name: 'Emeka Okafor', relation: 'Son', dob: '2004-01-22',
-      sumAssuredMinor: 2_000_000 * NAIRA, premiumMinor: 1_200 * NAIRA, active: false,
+      active: false,
     },
   ],
 }
@@ -443,63 +421,53 @@ export const ROSTER_FIXTURE: Roster = {
   members: [
     {
       id: 'fx-1', cspId: MEMBER_STATE.cspId, serviceNo: SOURCE_PROFILE.serviceNo, name: 'Adaeze Nkiru Okafor',
-      grade: 'GL 12', tier: 'standard', inForceSince: '2025-08-01',
+      grade: 'GL 12', tier: 'standard', memberSince: '2025-08-01',
       collectionState: 'confirmed', lastPeriod: '2026-09-01', hasBeneficiary: true,
     },
     {
       id: 'fx-2', cspId: 'CSP-114-88215', serviceNo: '8812441', name: 'Musa Ibrahim',
-      grade: 'GL 09', tier: 'basic', inForceSince: '2025-09-01',
+      grade: 'GL 09', tier: 'basic', memberSince: '2025-09-01',
       collectionState: 'expected', lastPeriod: '2026-09-01', hasBeneficiary: true,
     },
     {
       id: 'fx-3', cspId: 'CSP-114-88216', serviceNo: '7741228', name: 'Folake Adeyemi',
-      grade: 'GL 14', tier: 'enhanced', inForceSince: '2025-08-01',
+      grade: 'GL 14', tier: 'enhanced', memberSince: '2025-08-01',
       collectionState: 'failed', lastPeriod: '2026-09-01', hasBeneficiary: true,
     },
     {
       id: 'fx-4', cspId: 'CSP-114-88217', serviceNo: '3391774', name: 'Grace Attah',
-      grade: 'GL 08', tier: 'basic', inForceSince: '2026-01-01',
+      grade: 'GL 08', tier: 'basic', memberSince: '2026-01-01',
       collectionState: 'expected', lastPeriod: '2026-08-01', hasBeneficiary: false,
     },
     {
       id: 'fx-5', cspId: 'CSP-114-88218', serviceNo: '2204991', name: 'Halima Yusuf',
-      grade: 'GL 16', tier: 'executive', inForceSince: '2025-11-01',
+      grade: 'GL 16', tier: 'executive', memberSince: '2025-11-01',
       collectionState: 'confirmed', lastPeriod: '2026-09-01', hasBeneficiary: false,
     },
     {
       id: 'fx-6', cspId: 'CSP-114-88219', serviceNo: '6628331', name: 'Tunde Bakare',
-      grade: 'GL 12', tier: 'standard', inForceSince: '2025-08-01',
+      grade: 'GL 12', tier: 'standard', memberSince: '2025-08-01',
       collectionState: 'confirmed', lastPeriod: '2026-09-01', hasBeneficiary: true,
     },
   ],
   counts: { all: 8_440, paid: 8_196, notDeducted: 244, noBeneficiary: 203 },
 }
 
-/** The assessor's queue. Four claims, which is what the console's badge says. */
-export const CLAIM_QUEUE: { claims: ClaimQueueItem[] } = {
-  claims: [
+// The benefit officer's queue. Two cases, which is what the console's badge says. */
+export const BENEFIT_CASE_QUEUE: { cases: BenefitCaseQueueItem[] } = {
+  cases: [
     {
-      ref: CLAIM.openRef, type: 'death', state: 'assessing', openedAt: '2026-08-28T10:12:00Z',
+      ref: BENEFIT_CASE.openRef, status: 'verifying', reportedAt: '2026-08-28T10:12:00Z',
       memberName: 'Adaeze Okafor', cspId: MEMBER_STATE.cspId, outstandingDocs: 1,
     },
     {
-      ref: 'CLM-2026-0088', type: 'accident', state: 'documents_pending',
-      openedAt: '2026-09-02T08:30:00Z', memberName: 'Musa Ibrahim', cspId: 'CSP-114-88215',
-      outstandingDocs: 2,
-    },
-    {
-      ref: 'CLM-2026-0089', type: 'death', state: 'approved', openedAt: '2026-08-19T15:02:00Z',
+      ref: 'BEN-2026-0089', status: 'approved', reportedAt: '2026-08-19T15:02:00Z',
       memberName: 'Grace Attah', cspId: 'CSP-114-88217', outstandingDocs: 0,
-    },
-    {
-      ref: 'CLM-2026-0090', type: 'disability', state: 'assessing',
-      openedAt: '2026-09-08T11:45:00Z', memberName: 'Tunde Bakare', cspId: 'CSP-114-88219',
-      outstandingDocs: 0,
     },
   ],
 }
 
-/** Claims on the federal sponsor's members, as that sponsor sees them. */
+/** Benefit cases on the federal sponsor's members, as that sponsor sees them. */
 /**
  * Three people who have come off the schedule.
  *
@@ -513,23 +481,23 @@ export const LEAVERS_FIXTURE: { leavers: Leaver[] } = {
       memberId: 'fx-lv-1', cspId: 'CSP-114-88220', name: 'Chinedu Eze', serviceNo: '5510-8842',
       reason: 'retired', leftOn: '2026-08-31', graceUntil: '2026-10-30',
       outcome:
-        'Cover continues to 2026-10-30. A retiree keeps their CSP-ID, their start date and their '
+        'Membership continues to 2026-10-30. A retiree keeps their CSP-ID, their start date and their '
         + 'price — set up a direct debit before then and nothing else changes.',
     },
     {
       memberId: 'fx-lv-2', cspId: 'CSP-114-88221', name: 'Blessing Umoh', serviceNo: '9930-2214',
       reason: 'transferred', leftOn: '2026-08-15', graceUntil: '2026-10-14',
       outcome:
-        'Cover continues to 2026-10-14. If the new MDA runs the scheme they go onto its schedule; '
+        'Membership continues to 2026-10-14. If the new MDA runs the scheme they go onto its schedule; '
         + 'otherwise a direct debit. Either way they keep their CSP-ID and their start date.',
     },
     {
       memberId: 'fx-lv-3', cspId: 'CSP-114-88222', name: 'Sadiq Aliyu', serviceNo: '1182-6640',
       reason: 'dismissed', leftOn: '2026-07-31', graceUntil: '2026-09-29',
       outcome:
-        'Cover continues to 2026-09-29. After that it lapses unless they set up a direct debit '
-        + 'themselves. Contributions already made are not refunded and not lost — the cover they '
-        + 'bought was in force for those months.',
+        'Membership continues to 2026-09-29. After that membership ends unless they set up a direct debit '
+        + 'themselves. Contributions already made are not refunded and not lost — the membership was in '
+        + 'force for those months.',
     },
   ],
 }
@@ -562,29 +530,19 @@ export const DEBIT_RUN: DebitRun = {
   ],
 }
 
-export const SPONSOR_CLAIMS: SponsorClaims = {
-  claims: [
+export const SPONSOR_BENEFIT_CASES: SponsorBenefitCases = {
+  cases: [
     {
-      ref: CLAIM.openRef, type: 'death', state: 'documents_pending',
-      openedAt: '2026-08-28T10:12:00Z', memberName: 'Adaeze Nkiru Okafor', cspId: MEMBER_STATE.cspId,
+      ref: BENEFIT_CASE.openRef, status: 'reported',
+      reportedAt: '2026-08-28T10:12:00Z', memberName: 'Adaeze Nkiru Okafor', cspId: MEMBER_STATE.cspId,
       awaitingSponsor: true,
     },
     {
-      ref: 'CLM-2026-0079', type: 'accident', state: 'assessing',
-      openedAt: '2026-08-14T09:20:00Z', memberName: 'Musa Ibrahim', cspId: 'CSP-114-88215',
-      awaitingSponsor: false,
-    },
-    {
-      ref: 'CLM-2026-0071', type: 'death', state: 'approved', openedAt: '2026-07-02T11:00:00Z',
+      ref: 'BEN-2026-0071', status: 'approved', reportedAt: '2026-07-02T11:00:00Z',
       memberName: 'Chinedu Eze', cspId: 'CSP-114-88220', awaitingSponsor: false,
     },
-    {
-      ref: 'CLM-2026-0066', type: 'disability', state: 'assessing',
-      openedAt: '2026-06-18T14:30:00Z', memberName: 'Grace Attah', cspId: 'CSP-114-88217',
-      awaitingSponsor: false,
-    },
   ],
-  open: 4,
+  open: 2,
   paidThisYear: 11,
   paidThisYearMinor: 18_400_000 * NAIRA,
 }

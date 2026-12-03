@@ -62,8 +62,8 @@ export interface MemberSummary {
     rail: string
     ref: string
   }
-  /** `premiumMinor` is the member's own monthly price, quoted by the server. */
-  cover: { tier: string; sumAssuredMinor: number; premiumMinor: number; inForceSince: string }
+  /** `contributionMinor` is the member's own monthly contribution, quoted by the server. */
+  benefit: { tier: string; benefitAmountMinor: number; contributionMinor: number; memberSince: string }
   collection: {
     state: CollectionState
     lastPeriod: string | null
@@ -109,7 +109,7 @@ export interface BeneficiarySet {
 export interface ProtectionCard {
   cspId: string
   tier: string
-  inForceSince: string
+  memberSince: string
   collectedBy: string
   /** A signed offline token, so a hospital gate can verify with no network. */
   qrPayload: string
@@ -126,7 +126,7 @@ export interface ProtectionCard {
   printUrl: string
 }
 
-export interface ClaimStage {
+export interface BenefitCaseStage {
   key: string
   state: string
   at: string
@@ -134,14 +134,13 @@ export interface ClaimStage {
   note: string | null
 }
 
-export interface Claim {
+export interface BenefitCase {
   ref: string
-  type: string
-  state: string
+  status: string
   amountMinor: number | null
-  assessor: { name: string; office: string } | null
+  benefitOfficer: { name: string; office: string } | null
   /** The audit log itself, not a summary of it. */
-  stages: ClaimStage[]
+  stages: BenefitCaseStage[]
   documents: { key: string; state: string; filename: string | null; uploadedAt: string | null }[]
 }
 
@@ -152,7 +151,7 @@ export interface Claim {
  * presigned PUT at a bucket, or the API's own upload endpoint in development.
  * `headers` is exact — against a bucket they are covered by the signature.
  */
-export interface ClaimUpload {
+export interface BenefitCaseUpload {
   key: string
   url: string
   method: string
@@ -160,53 +159,41 @@ export interface ClaimUpload {
   expiresAt: string
 }
 
-/** A row in the member's own claim list. The detail comes from `Claim`. */
-export interface MyClaim {
+/** A row in the member's own benefit-case list. The detail comes from `BenefitCase`. */
+export interface MyBenefitCase {
   ref: string
-  type: string
-  state: string
+  status: string
   amountMinor: number | null
-  openedAt: string
+  reportedAt: string
 }
 
 /**
- * Somebody on a member's family cover.
+ * Somebody on a member's record.
  *
  * `active: false` is somebody who was taken off. The row stays, because it is
- * what says this person was covered from March to September — a claim in that
- * window is assessed against it.
+ * what says this person was on the record from March to September.
  */
 export interface Dependant {
   id: string
   name: string
   relation: string
   dob: string
-  sumAssuredMinor: number
-  premiumMinor: number
   active: boolean
 }
 
 /**
- * What adding one costs, quoted by the server.
+ * What adding one returns: the person, and when the record takes effect.
  *
- * The band and both figures come back from the API and are never computed here.
- * A price the client works out is a price an out-of-date app gets wrong and an
- * edited request gets cheaply.
+ * A dependant is a person on the record, not a priced line — there is no band
+ * and no amount, because the family benefit is set by the member's tier.
  */
 export interface AddedDependant {
-  band: 'child' | 'adult' | 'senior'
-  sumAssuredMinor: number
-  premiumMinor: number
-  /** The whole family premium after this one, so no screen adds prices up. */
-  newPremiumMinor: number
+  name: string
   effectiveFrom: string
 }
 
 export interface RemovedDependant {
   name: string
-  newPremiumMinor: number
-  /** Cover runs to here: the month has been paid for. */
-  coveredUntil: string
   effectiveFrom: string
 }
 
@@ -219,13 +206,13 @@ export interface RemovedDependant {
  * same as zero, and reads as "—" rather than "₦0".
  */
 export interface BenefitSchedule {
-  /** The policy wording these figures belong to. It changes when they do. */
+  /** The scheme wording these figures belong to. It changes when they do. */
   wordingVersion: string
   effectiveFrom: string
   tiers: {
     code: Tier
     name: string
-    priceMinor: number
+    contributionMinor: number
     benefits: { key: string; valueMinor: number | null; text: string | null }[]
   }[]
 }
@@ -289,7 +276,7 @@ export interface RosterMember {
   name: string
   grade: string | null
   tier: string
-  inForceSince: string
+  memberSince: string
   /** The latest contribution's status, or null if this member has never had one. */
   collectionState: 'confirmed' | 'expected' | 'failed' | 'reversed' | null
   lastPeriod: string | null
@@ -329,7 +316,7 @@ export interface Leaver {
  * contribution row, a settlement is that row confirmed, a failure is an
  * exception raised against the cycle. A screen fed by NIBSS's own summary would
  * agree with NIBSS and disagree with the ledger — and the ledger is what pays a
- * claim.
+ * benefit.
  */
 export interface DebitRun {
   period: string
@@ -377,7 +364,7 @@ export interface Remittance {
 }
 
 /**
- * What came back from sending a claim's money.
+ * What came back from sending a benefit case's money.
  *
  * `accountName` is the name the bank returned for that account, not the one
  * anybody typed. It is the check that catches a transposed digit, so the screen
@@ -391,36 +378,34 @@ export interface Paid {
   accountName: string
 }
 
-export interface ClaimQueueItem {
+export interface BenefitCaseQueueItem {
   ref: string
-  type: string
-  state: string
-  openedAt: string
+  status: string
+  reportedAt: string
   memberName: string
   cspId: string
   outstandingDocs: number
 }
 
 /**
- * A claim on a sponsor's member, as a sponsor may see it.
+ * A benefit case on a sponsor's member, as a sponsor may see it.
  *
- * No amount, no cause, no documents — see ClaimService.SponsorClaim on the
+ * No amount, no cause, no documents — see BenefitCaseService.SponsorCase on the
  * server. An employer knowing their late colleague's household received
  * ₦5,000,000 is a disclosure nobody consented to.
  */
-export interface SponsorClaim {
+export interface SponsorBenefitCase {
   ref: string
-  type: string
-  state: string
-  openedAt: string
+  status: string
+  reportedAt: string
   memberName: string
   cspId: string
-  /** The insurer is waiting on the employer for something. */
+  /** The scheme is waiting on the employer for something. */
   awaitingSponsor: boolean
 }
 
-export interface SponsorClaims {
-  claims: SponsorClaim[]
+export interface SponsorBenefitCases {
+  cases: SponsorBenefitCase[]
   open: number
   paidThisYear: number
   paidThisYearMinor: number
@@ -461,7 +446,7 @@ export interface NewMember {
  * What enrolment through the joining flow returns.
  *
  * The mandate is the payroll deduction: `contributionMinor` is what leaves
- * the pay each month from `inForceSince`, authorised by the consent record
+ * the pay each month from `memberSince`, authorised by the consent record
  * that produced `mandateId`. There is no collection rail to choose — a
  * mandate is always a payroll deduction.
  */
@@ -470,7 +455,7 @@ export interface Enrolled {
   cspId: string
   tier: Tier
   contributionMinor: number
-  inForceSince: string
+  memberSince: string
   mandateId: string
   beneficiariesNamed: boolean
 }

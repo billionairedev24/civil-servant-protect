@@ -6,7 +6,7 @@
  *
  *   Sponsor (employer / MDA / state / none) → Collection method → Member
  *
- * Identity, CSP-ID, cover and claims are identical in all four. Only the payment
+ * Identity, CSP-ID, membership and benefit cases are identical in all four. Only the payment
  * source and the enrolment door differ, which is what lets a member who
  * transfers, retires or fails a deduction roll onto card without losing cover.
  */

@@ -48,7 +48,7 @@ export const MEMBER_STATE = {
   cspId: 'CSP-114-88214',
   status: 'enrolled',
   tier: 'standard',
-  inForceSince: '16.07.2025',
+  memberSince: '16.07.2025',
   bank: 'GTBank ••4471',
 } as const
 
@@ -114,13 +114,13 @@ export function payeeNames(and: string): string {
 }
 
 export const FAMILY_COVER = [
-  { name: 'Chinedu Okafor', relIndex: 0, cover: '₦2,000,000', price: '₦1,200/mo', icon: 'ph ph-heart', active: true },
-  { name: 'Ngozi Okafor', relIndex: 1, cover: '₦500,000', price: '₦600/mo', icon: 'ph ph-baby', active: true },
-  { name: 'Emeka Okafor', relIndex: 2, cover: '—', price: 'from ₦600/mo', icon: 'ph ph-baby', active: false },
+  { name: 'Chinedu Okafor', relIndex: 0, icon: 'ph ph-heart', active: true },
+  { name: 'Ngozi Okafor', relIndex: 1, icon: 'ph ph-baby', active: true },
+  { name: 'Emeka Okafor', relIndex: 2, icon: 'ph ph-baby', active: false },
 ] as const
 
-/** Claim wizard review rows; keys are i18n `sum_k`. */
-export const CLAIM_SUMMARY_VALUES = [
+/** Benefit-case wizard review rows; keys are i18n `sum_k`. */
+export const BENEFIT_CASE_SUMMARY_VALUES = [
   'Death of the member',
   `${SOURCE_PROFILE.name} · ${MEMBER_STATE.cspId}`,
   'Chinedu Okafor',
@@ -128,12 +128,11 @@ export const CLAIM_SUMMARY_VALUES = [
   'GTBank ••4471',
 ] as const
 
-export const CLAIM = {
-  openRef: 'CLM-2026-0084',
-  newRef: 'CLM-2026-0091',
-  homeRef: 'CLM-0084',
-  deathRef: 'CLM-2026-0085',
-  funeralAmount: '₦250,000',
+export const BENEFIT_CASE = {
+  openRef: 'BEN-2026-0084',
+  newRef: 'BEN-2026-0091',
+  homeRef: 'BEN-0084',
+  deathRef: 'BEN-2026-0085',
 } as const
 
 /**
@@ -161,8 +160,8 @@ export const LEDGER: readonly { month: string; src: 0 | 1 | 2 }[] = [
   { month: 'JUN 2026', src: 0 },
 ]
 
-/** Claim timeline state, one per i18n `stages` entry. */
-export const CLAIM_STAGES = ['done', 'done', 'now', 'todo', 'todo'] as const
+/** Benefit-case timeline state, one per i18n `stages` entry. */
+export const BENEFIT_CASE_STAGES = ['done', 'done', 'now', 'todo', 'todo'] as const
 
 export const EMPLOYER_ONBOARDING = {
   name: 'Nightingale Hospital',

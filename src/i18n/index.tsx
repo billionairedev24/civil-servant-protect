@@ -48,7 +48,7 @@ export const EN_ONLY = {
   beneconf_unreachable: 'This number has not been reachable since June',
   beneconf_ignore_title: 'If you do not confirm',
   beneconf_ignore_body:
-    'Your cover carries on as normal — this is not about payment. But if a claim is made on an unconfirmed record, the insurer has to verify the beneficiaries first, and that adds weeks at the worst possible time.',
+    'Your membership carries on as normal — this is not about payment. But if a benefit case is opened on an unconfirmed record, the Benefit Fund has to verify the beneficiaries first, and that adds weeks at the worst possible time.',
   beneconf_yes: 'Yes, these are still correct',
   beneconf_changed: 'Something has changed',
   beneconf_footnote:
@@ -101,7 +101,7 @@ export const EN_ONLY = {
     "Your share comes out of salary with the employer's — one deduction, not two. Standard plan, ₦2,500 of cover a month for ₦1,000 of your own money.",
   onboard_privacy_title: 'What Nightingale can see',
   onboard_privacy_body:
-    'Your name, staff number and which plan you are on — they are paying for it. They never see your NIN, your beneficiaries, your health, or anything about a claim beyond whether you were in service.',
+    'Your name, staff number and which plan you are on — they are paying for it. They never see your NIN, your beneficiaries, your health, or anything about a benefit case beyond whether you were in service.',
   onboard_leave_title: 'If you leave Nightingale',
   onboard_leave_body:
     'The cover is yours, not theirs. It moves to direct debit at the full ₦2,500 with the same ID and start date, and you have 60 days to decide.',
@@ -136,12 +136,12 @@ export const EN_ONLY = {
     'Photograph each paper. Blurry is fine — a person reads them, not a machine. PDF, JPEG or PNG, up to 10 MB each.',
   doc_outstanding_one: 'One more paper to send.',
   doc_outstanding_many: '{n} more papers to send.',
-  doc_all_in: 'Everything is in. An assessor has it now.',
+  doc_all_in: 'Everything is in. A benefit officer has it now.',
   doc_failed: 'That file did not reach us. Try it again.',
 
-  claim_opening: 'Opening your claim…',
-  claim_open_failed: 'We could not open the claim. Try again, or call the claims office.',
-  claim_send_first: 'Send the papers before you finish.',
+  benefit_case_opening: 'Opening your benefit case…',
+  benefit_case_open_failed: 'We could not open the benefit case. Try again, or call the Benefit Fund office.',
+  benefit_case_send_first: 'Send the papers before you finish.',
 
   // Sponsor console (desktop) — English-only in the bundle
   console_needs_you: 'NEEDS YOU THIS WEEK',
