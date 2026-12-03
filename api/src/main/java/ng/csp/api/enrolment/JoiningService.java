@@ -381,6 +381,12 @@ public class JoiningService {
    * <p>The code goes only to a number the source record holds. A member with
    * no phone on record cannot be verified this way — that is the HR-assisted
    * path, in person at their MDA, not a code to a number somebody typed in.
+   *
+   * <p>This is the general member verification of Appendix B.1, not only the
+   * joining step: an enrolled member runs the same identify → resolve →
+   * verify to open a fresh short-lived session and goes straight in. The
+   * consent and enrolment steps below are the joining-only part, and they
+   * still refuse somebody who is already a member.
    */
   @Transactional
   public Challenge sendCode(UUID joiningId) {
@@ -396,10 +402,6 @@ public class JoiningService {
           "not_invited",
           "There is no invitation for this record yet. Ask your HR officer to invite you.");
     }
-    if ("enrolled".equals(member.status())) {
-      throw ApiException.conflict(
-          "already_enrolled", "You are already a member. Your CSP-ID is " + member.cspId() + ".");
-    }
     if (member.msisdn() == null || member.msisdn().isBlank()) {
       throw ApiException.conflict(
           "no_phone_on_record",
@@ -414,7 +416,7 @@ public class JoiningService {
     } catch (RuntimeException e) {
       log.warn("could not send the joining code for {}: {}", joiningId, e.getMessage());
     }
-    audit(null, "member", member.sponsorId(), "joining_code_sent", member.id().toString(),
+    audit(null, "member", member.sponsorId(), "verification_code_sent", member.id().toString(),
         Map.of("joiningId", joiningId.toString()));
     return new Challenge(challengeId, OtpStore.CHALLENGE_TTL.toSeconds(),
         props.otp().echo() ? code : null);

@@ -406,6 +406,36 @@ class EnrolmentTest {
   }
 
   @Test
+  @DisplayName("an enrolled member can verify again for a fresh session — consent still refuses them")
+  void anEnrolledMemberCanVerifyAgain() {
+    var enrolled = enrol("22233344455", "Ngozi Chidinma Bello", "+2348031234567");
+
+    // Identify finds them enrolled, not invited — and that is not a refusal.
+    // The verify step is the general member verification (B.1): a session
+    // lasts minutes, so a member whose session has expired has to be able to
+    // open a fresh one, or the app is unreachable after ten minutes.
+    var resolved = joining.identify("5512340");
+    assertThat(resolved.status()).isEqualTo("enrolled");
+    assertThat(resolved.needsReview()).isFalse();
+
+    var challenge = joining.sendCode(resolved.joiningId());
+    assertThat(challenge.devCode()).isEqualTo("000000");
+
+    var verified = joining.verifyCode(resolved.joiningId(), challenge.challengeId(), "000000");
+    assertThat(verified.accessToken()).isNotBlank();
+    assertThat(verified.memberId()).isEqualTo(enrolled.memberId());
+    assertThat(verified.cspId()).isEqualTo(enrolled.cspId());
+
+    // The joining steps are not general: consent still refuses somebody who
+    // is already a member, so a returning member goes straight in and never
+    // sees the consent screen.
+    var session =
+        new SessionUser(verified.memberId(), Role.MEMBER, verified.memberId(), null, null);
+    assertThatThrownBy(() -> joining.consent(resolved.joiningId(), session, "standard"))
+        .hasMessageContaining("already a member");
+  }
+
+  @Test
   @DisplayName("CSP-IDs count up within the sponsor's rail")
   void cspIdsAreSequentialWithinARail() {
     var first = enrol("22277700011", "Blessing Uche Umoh", "+2348036660001", "5512340");
