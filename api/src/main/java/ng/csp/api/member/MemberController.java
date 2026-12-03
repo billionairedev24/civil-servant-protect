@@ -53,6 +53,12 @@ public class MemberController {
     return members.card(session.requireMemberId(), cards, qr);
   }
 
+  @GetMapping("/members/me/mandate")
+  @PreAuthorize("hasAuthority('PERM_MEMBER_READ')")
+  public MemberService.MandateView mandate(SessionUser session) {
+    return members.mandate(session.requireMemberId());
+  }
+
   @GetMapping("/members/me/contributions")
   @PreAuthorize("hasAuthority('PERM_MEMBER_READ')")
   public MemberService.Ledger contributions(

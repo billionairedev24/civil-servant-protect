@@ -106,6 +106,24 @@ public class SecurityConfig {
                         "/v1/auth/kin/verify")
                     .permitAll()
                     /*
+                     * Resuming a joining needs its status before there is a session to show for
+                     * it — same bearer as the code step, the joining id itself, and a pure read
+                     * that creates no session. Single-segment only: it reaches
+                     * GET /v1/joining/{joiningId} and nothing deeper, so the consent preview
+                     * and the consent read-back stay behind the verification session.
+                     */
+                    .requestMatchers(HttpMethod.GET, "/v1/joining/*")
+                    .permitAll()
+                    /*
+                     * The demo outbox is public for the same reason the joining steps are: the
+                     * presenter reads a one-time code before any session exists. The controller
+                     * itself refuses with a 404 unless the seed/demo profile is active and the
+                     * mock integrations are in use — the permit here only lets the request reach
+                     * that gate, and in a production deployment the gate can never open.
+                     */
+                    .requestMatchers(HttpMethod.GET, "/v1/demo/outbox")
+                    .permitAll()
+                    /*
                      * A public key is public. The point of publishing it is that
                      * no service has to be handed one out of band.
                      *

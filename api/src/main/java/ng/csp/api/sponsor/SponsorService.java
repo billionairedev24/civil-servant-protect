@@ -8,6 +8,7 @@ import java.util.UUID;
 import ng.csp.api.auth.MakerChecker;
 import ng.csp.api.auth.Permission;
 import ng.csp.api.auth.SessionUser;
+import ng.csp.api.member.MemberService;
 import ng.csp.api.schedule.ScheduleLoader;
 import ng.csp.api.web.ApiException;
 import ng.csp.api.web.Rows;
@@ -573,6 +574,9 @@ public class SponsorService {
    *
    * <p>{@code hasBeneficiary} is the other one. An unnominated member is a benefit case that will take
    * twelve months instead of twenty days, and chasing them is work somebody does from this list.
+   *
+   * <p>{@code status} is the member's own standing — invited, enrolled, declined, exited — so the
+   * roster can say who is a member and who only ever was invited, without a second call.
    */
   public record RosterMember(
       UUID id,
@@ -581,6 +585,8 @@ public class SponsorService {
       String name,
       String grade,
       String tier,
+      /** invited, enrolled, declined, or exited — the members.status value. */
+      String status,
       LocalDate memberSince,
       /** The latest contribution's status: confirmed, expected, failed — or null if never any. */
       String collectionState,
@@ -605,6 +611,7 @@ public class SponsorService {
         db.sql(
                 """
                 SELECT m.id, m.csp_id, m.service_no, m.display_name, m.grade, m.tier,
+                       m.status::text AS status,
                        m.member_since,
                        c.status::text AS collection_state,
                        c.period       AS last_period,
@@ -651,6 +658,7 @@ public class SponsorService {
                         rs.getString("display_name"),
                         rs.getString("grade"),
                         rs.getString("tier"),
+                        rs.getString("status"),
                         rs.getObject("member_since", LocalDate.class),
                         rs.getString("collection_state"),
                         String.valueOf(rs.getObject("last_period", LocalDate.class)),
@@ -702,6 +710,221 @@ public class SponsorService {
             .single();
 
     return new Roster(members, counts);
+  }
+
+  /**
+   * One member's deduction mandate, as an HR officer reads it.
+   *
+   * <p>The same shape the member reads for themselves ({@link MemberService.MandateView}), and
+   * the same latest-by-effective-date rule. The membership check is the fence: a sponsor reads
+   * its own members' mandates and nobody else's. The read itself is sponsor-scoped, which the
+   * mandates policy allows — unlike the member-side read, which has to run unscoped because the
+   * policy has no member clause.
+   */
+  public MemberService.MandateView memberMandate(UUID sponsorId, UUID memberId) {
+    sponsorOr404(sponsorId);
+    var belongs =
+        db.sql("SELECT count(*)::int FROM members WHERE id = :m AND sponsor_id = :s")
+            .param("m", memberId)
+            .param("s", sponsorId)
+            .query(Integer.class)
+            .single();
+    if (belongs == 0) {
+      throw ApiException.notFound("No such member at this sponsor.");
+    }
+    return db.sql(
+                """
+                SELECT mandate_id, status::text AS status, tier_id,
+                       monthly_contribution_minor, effective_from, mda
+                  FROM mandates
+                 WHERE member_id = :m
+                 ORDER BY effective_from DESC
+                 LIMIT 1
+                """)
+            .param("m", memberId)
+            .query(
+                (rs, n) ->
+                    new MemberService.MandateView(
+                        rs.getObject("mandate_id", UUID.class),
+                        rs.getString("status"),
+                        rs.getString("tier_id"),
+                        rs.getLong("monthly_contribution_minor"),
+                        rs.getObject("effective_from", LocalDate.class),
+                        rs.getString("mda")))
+            .optional()
+            .orElseThrow(
+                () ->
+                    ApiException.notFound(
+                        "No deduction mandate on this membership yet. "
+                            + "A mandate is created at enrolment."));
+  }
+
+  /**
+   * One member's full record, for HR.
+   *
+   * <p>Member fields on top; the latest consent, the latest mandate, and the last six ledger rows
+   * underneath. Consent and mandate are null when there is nothing there yet — an invited member
+   * has neither — rather than an invented empty record. The consent's tier comes from the mandate
+   * that consent authorised (a consent record itself names no tier); before enrolment it is null.
+   */
+  public record MemberConsent(
+      UUID consentRecordId, String tierId, Instant consentedAt, String method) {}
+
+  public record MemberMandate(
+      UUID mandateId, String status, long contributionMinor, LocalDate effectiveFrom) {}
+
+  public record MemberDetail(
+      UUID id,
+      String cspId,
+      String serviceNo,
+      String name,
+      String grade,
+      String mda,
+      String status,
+      String tier,
+      LocalDate memberSince,
+      MemberConsent consent,
+      MemberMandate mandate,
+      List<MemberService.LedgerRow> contributions) {}
+
+  private record DetailRow(
+      UUID id,
+      String cspId,
+      String serviceNo,
+      String name,
+      String grade,
+      String mda,
+      String status,
+      String tier,
+      LocalDate memberSince) {}
+
+  public MemberDetail memberDetail(UUID sponsorId, UUID memberId) {
+    sponsorOr404(sponsorId);
+    var member =
+        db.sql(
+                """
+                SELECT id, csp_id, service_no, display_name, grade, mda,
+                       status::text AS status, tier, member_since
+                  FROM members
+                 WHERE id = :m AND sponsor_id = :s
+                """)
+            .param("m", memberId)
+            .param("s", sponsorId)
+            .query(
+                (rs, n) ->
+                    new DetailRow(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("csp_id"),
+                        rs.getString("service_no"),
+                        rs.getString("display_name"),
+                        rs.getString("grade"),
+                        rs.getString("mda"),
+                        rs.getString("status"),
+                        rs.getString("tier"),
+                        rs.getObject("member_since", LocalDate.class)))
+            .optional()
+            .orElseThrow(() -> ApiException.notFound("No such member at this sponsor."));
+    var consent =
+        db.sql(
+                """
+                SELECT c.id, c.given_at, c.method::text AS method, md.tier_id
+                  FROM consent_records c
+                  LEFT JOIN mandates md ON md.authorisation_ref = c.id
+                 WHERE c.member_id = :m
+                 ORDER BY c.given_at DESC
+                 LIMIT 1
+                """)
+            .param("m", memberId)
+            .query(
+                (rs, n) ->
+                    new MemberConsent(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("tier_id"),
+                        rs.getObject("given_at", Instant.class),
+                        rs.getString("method")))
+            .optional()
+            .orElse(null);
+    var mandate =
+        db.sql(
+                """
+                SELECT mandate_id, status::text AS status, monthly_contribution_minor,
+                       effective_from
+                  FROM mandates
+                 WHERE member_id = :m
+                 ORDER BY effective_from DESC
+                 LIMIT 1
+                """)
+            .param("m", memberId)
+            .query(
+                (rs, n) ->
+                    new MemberMandate(
+                        rs.getObject("mandate_id", UUID.class),
+                        rs.getString("status"),
+                        rs.getLong("monthly_contribution_minor"),
+                        rs.getObject("effective_from", LocalDate.class)))
+            .optional()
+            .orElse(null);
+    var contributions =
+        db.sql(
+                """
+                SELECT period, amount_minor, source::text AS source, status::text AS status,
+                       rail_ref, received_at, reverses_id
+                  FROM contributions
+                 WHERE member_id = :m
+                 ORDER BY period DESC, created_at DESC
+                 LIMIT 6
+                """)
+            .param("m", memberId)
+            .query(
+                (rs, n) ->
+                    new MemberService.LedgerRow(
+                        rs.getObject("period", LocalDate.class),
+                        rs.getLong("amount_minor"),
+                        rs.getString("source"),
+                        rs.getString("status"),
+                        rs.getString("rail_ref"),
+                        Rows.instant(rs, "received_at"),
+                        rs.getObject("reverses_id", UUID.class)))
+            .list();
+    return new MemberDetail(
+        member.id(),
+        member.cspId(),
+        member.serviceNo(),
+        member.name(),
+        member.grade(),
+        member.mda(),
+        member.status(),
+        member.tier(),
+        member.memberSince(),
+        consent,
+        mandate,
+        contributions);
+  }
+
+  /**
+   * This sponsor's collection cycles, newest month first, so the console can pick a past month's
+   * reconciliation. The slim shape — id, period, state — is the picker; the remittances and
+   * reconciliation endpoints carry the month's figures.
+   */
+  public record CycleRow(UUID cycleId, LocalDate period, String state) {}
+
+  public List<CycleRow> cycles(UUID sponsorId) {
+    sponsorOr404(sponsorId);
+    return db.sql(
+                """
+                SELECT id, period, state::text AS state
+                  FROM collection_cycles
+                 WHERE sponsor_id = :s
+                 ORDER BY period DESC
+                """)
+            .param("s", sponsorId)
+            .query(
+                (rs, n) ->
+                    new CycleRow(
+                        rs.getObject("id", UUID.class),
+                        rs.getObject("period", LocalDate.class),
+                        rs.getString("state")))
+            .list();
   }
 
   public record ConsoleUser(

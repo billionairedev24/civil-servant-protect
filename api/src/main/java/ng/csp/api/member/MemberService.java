@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import ng.csp.api.auth.SessionUser;
+import ng.csp.api.config.RlsScope;
 import ng.csp.api.domain.Nin;
 import ng.csp.api.domain.Pricing;
 import ng.csp.api.domain.Rails;
@@ -196,8 +197,7 @@ public class MemberService {
        */
       String qrImage,
       String signature,
-      Instant expiresAt,
-      String printUrl) {}
+      Instant expiresAt) {}
 
   public Card card(UUID memberId, CardSigner signer, CardQr qr) {
     var m = load(memberId);
@@ -205,7 +205,7 @@ public class MemberService {
     return new Card(
         m.cspId(), m.tier(), m.memberSince(), m.railLabel(),
         signed.qrPayload(), qr.dataUri(signed.qrPayload()),
-        signed.signature(), signed.expiresAt(), "/v1/members/me/card.pdf");
+        signed.signature(), signed.expiresAt());
   }
 
   /** Narrow seam so {@link MemberService} does not depend on the crypto. */
@@ -214,6 +214,58 @@ public class MemberService {
   }
 
   public record SignedCard(String qrPayload, String signature, Instant expiresAt) {}
+
+  // ── Mandate ────────────────────────────────────────────────────────────────
+
+  /** A member's deduction mandate (§10 Mandate), as the member screens read it. */
+  public record MandateView(
+      UUID mandateId,
+      String status,
+      String tierId,
+      long contributionMinor,
+      LocalDate effectiveFrom,
+      String mda) {}
+
+  /**
+   * A member's own deduction mandate.
+   *
+   * <p>The row-level policy on mandates is sponsor-or-unscoped — a member-scoped connection sees
+   * no mandate row at all — so this reads unscoped. The fence is the member id, which the caller
+   * takes from the verified session, never from a request parameter: a member reads their own
+   * mandate and nobody else's. The latest mandate by effective date is the live one; an exited
+   * member's is the ended one, which is still their mandate to see. No mandate at all is a 404,
+   * not an empty mandate — a member with no mandate has nothing deducted, and a screen must not
+   * invent a contribution from an absent row.
+   */
+  public MandateView mandate(UUID memberId) {
+    return RlsScope.runUnscoped(
+        () ->
+            db.sql(
+                    """
+                    SELECT mandate_id, status::text AS status, tier_id,
+                           monthly_contribution_minor, effective_from, mda
+                      FROM mandates
+                     WHERE member_id = :id
+                     ORDER BY effective_from DESC
+                     LIMIT 1
+                    """)
+                .param("id", memberId)
+                .query(
+                    (rs, n) ->
+                        new MandateView(
+                            rs.getObject("mandate_id", UUID.class),
+                            rs.getString("status"),
+                            rs.getString("tier_id"),
+                            rs.getLong("monthly_contribution_minor"),
+                            rs.getObject("effective_from", LocalDate.class),
+                            rs.getString("mda")))
+                .optional()
+                .orElseThrow(
+                    () ->
+                        ApiException.notFound(
+                            "No deduction mandate on this membership yet. "
+                                + "A mandate is created at enrolment.")));
+  }
 
   // ── Ledger ─────────────────────────────────────────────────────────────────
 

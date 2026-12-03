@@ -7,6 +7,8 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -19,6 +21,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -62,6 +65,37 @@ public class PayrollBatchController {
       SessionUser session, @PathVariable UUID sponsorId, @PathVariable UUID batchId) {
     session.assertSponsorScope(sponsorId);
     return Map.of("batch", batches.getBatch(batchId), "lines", batches.lines(batchId));
+  }
+
+  /**
+   * The batch history for the console: this sponsor's batches, newest month first.
+   *
+   * <p>Filter by month ({@code YYYY-MM}), lifecycle status, or batch type. The detail endpoint
+   * above serves one batch; this one is the list it is picked from.
+   */
+  @GetMapping
+  @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")
+  public Map<String, List<PayrollBatchService.BatchView>> list(
+      SessionUser session,
+      @PathVariable UUID sponsorId,
+      @RequestParam(required = false) String month,
+      @RequestParam(required = false) String status,
+      @RequestParam(required = false) String type) {
+    session.assertSponsorScope(sponsorId);
+    return Map.of(
+        "batches", batches.listBatches(sponsorId, parseMonth(month), status, type));
+  }
+
+  private static LocalDate parseMonth(String month) {
+    if (month == null || month.isBlank()) {
+      return null;
+    }
+    try {
+      return YearMonth.parse(month.trim()).atDay(1);
+    } catch (DateTimeParseException e) {
+      throw ng.csp.api.web.ApiException.badRequest(
+          "A month is YYYY-MM, for example 2026-11.");
+    }
   }
 
   /** The deduction instruction file (§12.3), as text. */

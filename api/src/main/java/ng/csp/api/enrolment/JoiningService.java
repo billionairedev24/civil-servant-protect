@@ -169,6 +169,31 @@ public class JoiningService {
       String reviewNote,
       Instant retrievedAt) {}
 
+  /**
+   * Where a joining stands, for resuming it.
+   *
+   * <p>{@code status} is the member's status when a member is resolved (invited, enrolled,
+   * declined, exited), {@code under_review} while the record waits for HR, {@code rejected} when
+   * HR turned the case away, and {@code unresolved} when no member was resolved and no review is
+   * open. {@code reviewReason} is the queue's reason — a name mismatch, a missing invitation —
+   * or null when there is none.
+   */
+  public record JoiningStatus(
+      UUID joiningId,
+      String status,
+      UUID memberId,
+      boolean needsReview,
+      String reviewReason) {}
+
+  /** The consent record a joining made, read back with the tier it authorised. */
+  public record ConsentReadBack(
+      UUID consentRecordId,
+      String tierId,
+      Long contributionMinor,
+      Long benefitMinor,
+      Instant consentedAt,
+      String method) {}
+
   private record MemberRow(
       UUID id,
       String cspId,
@@ -445,6 +470,31 @@ public class JoiningService {
     return new Verified(issued.accessToken(), issued.expiresIn(), member.id(), member.cspId());
   }
 
+  /**
+   * Where this joining stands, for resuming it.
+   *
+   * <p>A pure read: it creates no session and mints no token. The joining id is the bearer here,
+   * as on the code step — an unguessable UUID minted at resolve time — and what comes back is
+   * the status, not the record: no name, no phone, nothing to reuse.
+   */
+  public JoiningStatus status(UUID joiningId) {
+    var profile = loadProfile(joiningId);
+    var needsReview = "pending_review".equals(profile.reviewStatus());
+    String status;
+    if (needsReview) {
+      status = "under_review";
+    } else if ("rejected".equals(profile.reviewStatus())) {
+      status = "rejected";
+    } else if (profile.memberId() != null) {
+      var member = loadMember(profile.memberId());
+      status = member == null ? "unresolved" : member.status();
+    } else {
+      status = "unresolved";
+    }
+    return new JoiningStatus(
+        joiningId, status, profile.memberId(), needsReview, profile.reviewNote());
+  }
+
   // ── Step 4: confirm and consent ────────────────────────────────────────────
 
   /**
@@ -514,6 +564,49 @@ public class JoiningService {
             "tier", tierId,
             "method", "one_time_code"));
     return new Consented(consentId, tierId, tier.contributionMinor(), tier.benefitMinor());
+  }
+
+  /**
+   * Read back the consent record this joining made.
+   *
+   * <p>The record this joining's consent step wrote — found by its artefact, {@code
+   * joining:<joiningId>}, latest first. The tier and its figures come from the mandate that
+   * consent authorised: a consent record itself names no tier, so before enrolment creates the
+   * mandate those three are null rather than invented — the consent step's own response already
+   * gave the worker the figures, and this read-back is the record, not a second offer.
+   */
+  public ConsentReadBack consentRecord(UUID joiningId, SessionUser session) {
+    var profile = loadProfile(joiningId);
+    var memberId = requireJoiningMember(profile, session);
+    return RlsScope.runUnscoped(
+        () ->
+            db.sql(
+                    """
+                    SELECT c.id, c.given_at, c.method::text AS method, md.tier_id,
+                           t.monthly_contribution_minor, t.benefit_amount_minor
+                      FROM consent_records c
+                      LEFT JOIN mandates md ON md.authorisation_ref = c.id
+                      LEFT JOIN tiers t ON t.tier_id = md.tier_id
+                     WHERE c.member_id = :m AND c.artefact_ref = :artefact
+                     ORDER BY c.given_at DESC
+                     LIMIT 1
+                    """)
+                .param("m", memberId)
+                .param("artefact", "joining:" + joiningId)
+                .query(
+                    (rs, n) ->
+                        new ConsentReadBack(
+                            rs.getObject("id", UUID.class),
+                            rs.getString("tier_id"),
+                            rs.getObject("monthly_contribution_minor", Long.class),
+                            rs.getObject("benefit_amount_minor", Long.class),
+                            rs.getObject("given_at", Instant.class),
+                            rs.getString("method")))
+                .optional()
+                .orElseThrow(
+                    () ->
+                        ApiException.notFound(
+                            "No consent record for this joining yet. Consent comes before enrolment.")));
   }
 
   /**

@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import ng.csp.api.auth.SessionUser;
+import ng.csp.api.member.MemberService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -163,6 +164,33 @@ public class SponsorController {
       @RequestParam(defaultValue = "50") @Min(1) @Max(200) int limit) {
     session.assertSponsorScope(sponsorId);
     return sponsors.roster(sponsorId, search, limit);
+  }
+
+  /** One member's deduction mandate, for HR — the same shape the member reads for themselves. */
+  @GetMapping("/sponsors/{sponsorId}/members/{memberId}/mandate")
+  @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")
+  public MemberService.MandateView memberMandate(
+      SessionUser session, @PathVariable UUID sponsorId, @PathVariable UUID memberId) {
+    session.assertSponsorScope(sponsorId);
+    return sponsors.memberMandate(sponsorId, memberId);
+  }
+
+  /** One member's full record, for HR: member, latest consent, latest mandate, last six contributions. */
+  @GetMapping("/sponsors/{sponsorId}/members/{memberId}")
+  @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")
+  public SponsorService.MemberDetail memberDetail(
+      SessionUser session, @PathVariable UUID sponsorId, @PathVariable UUID memberId) {
+    session.assertSponsorScope(sponsorId);
+    return sponsors.memberDetail(sponsorId, memberId);
+  }
+
+  /** This sponsor's collection cycles, newest first — the picker for a past month's reconciliation. */
+  @GetMapping("/sponsors/{sponsorId}/cycles")
+  @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")
+  public Map<String, List<SponsorService.CycleRow>> cycles(
+      SessionUser session, @PathVariable UUID sponsorId) {
+    session.assertSponsorScope(sponsorId);
+    return Map.of("cycles", sponsors.cycles(sponsorId));
   }
 
   /**

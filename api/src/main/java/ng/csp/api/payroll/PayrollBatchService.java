@@ -784,6 +784,67 @@ public class PayrollBatchService {
     return toView(loadBatch(batchId));
   }
 
+  /**
+   * One sponsor's batches, newest month first, for the console batch-history view.
+   *
+   * <p>Filtered, not paged: the filters are the month, the lifecycle status, and the batch type,
+   * and a sponsor builds at most a few batches a month. The join to the cycle is the sponsor
+   * fence — a batch names its sponsor only through its cycle, and payroll batches carry no
+   * row-level policy of their own.
+   */
+  public List<BatchView> listBatches(
+      UUID sponsorId, LocalDate month, String status, String batchType) {
+    sponsorOr404(sponsorId);
+    if (status != null
+        && !List.of("draft", "authorised", "submitted", "remitted", "reconciled").contains(status)) {
+      throw ApiException.badRequest(
+          "Unknown batch status '%s'. One of: draft, authorised, submitted, remitted, reconciled."
+              .formatted(status));
+    }
+    if (batchType != null && !List.of("deduction", "reversal").contains(batchType)) {
+      throw ApiException.badRequest(
+          "Unknown batch type '%s'. One of: deduction, reversal.".formatted(batchType));
+    }
+    return db.sql(
+                """
+                SELECT b.id, b.cycle_id, b.batch_type, b.reversal_of, b.payroll_month, b.mda,
+                       b.line_count, b.total_amount_minor, b.hash_total,
+                       b.status, b.created_by, b.authorised_by, b.submitted_at, b.created_at
+                  FROM payroll_batches b
+                  JOIN collection_cycles c ON c.id = b.cycle_id
+                 WHERE c.sponsor_id = :s
+                   AND (CAST(:m AS date) IS NULL OR b.payroll_month = CAST(:m AS date))
+                   AND (CAST(:status AS text) IS NULL OR b.status = CAST(:status AS text))
+                   AND (CAST(:type AS text) IS NULL OR b.batch_type = CAST(:type AS text))
+                 ORDER BY b.payroll_month DESC, b.created_at DESC
+                """)
+            .param("s", sponsorId)
+            .param("m", month)
+            .param("status", status)
+            .param("type", batchType)
+            .query(
+                (rs, n) ->
+                    new BatchRow(
+                        rs.getObject("id", UUID.class),
+                        rs.getObject("cycle_id", UUID.class),
+                        rs.getString("batch_type"),
+                        rs.getObject("reversal_of", UUID.class),
+                        rs.getObject("payroll_month", LocalDate.class),
+                        rs.getString("mda"),
+                        rs.getInt("line_count"),
+                        rs.getLong("total_amount_minor"),
+                        rs.getString("hash_total"),
+                        rs.getString("status"),
+                        rs.getObject("created_by", UUID.class),
+                        rs.getObject("authorised_by", UUID.class),
+                        Rows.instant(rs, "submitted_at"),
+                        Rows.instant(rs, "created_at")))
+            .list()
+            .stream()
+            .map(this::toView)
+            .toList();
+  }
+
   public List<BatchLineView> lines(UUID batchId) {
     loadBatch(batchId);
     return loadLines(batchId).stream()

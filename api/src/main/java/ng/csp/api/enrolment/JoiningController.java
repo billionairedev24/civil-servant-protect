@@ -81,11 +81,29 @@ public class JoiningController {
     return joining.verifyCode(joiningId, body.challengeId(), body.code());
   }
 
+  /**
+   * Where this joining stands, for resuming it.
+   *
+   * <p>Public, like the identify and code steps: a worker resuming has no session yet, and the
+   * joining id is the bearer. A pure read — it creates no session and mints no token.
+   */
+  @GetMapping("/{joiningId}")
+  public JoiningService.JoiningStatus status(@PathVariable UUID joiningId) {
+    return joining.status(joiningId);
+  }
+
   /** Step 4, read: what the consent screen shows. */
   @GetMapping("/{joiningId}/consent-preview")
   public JoiningService.ConsentPreview consentPreview(
       SessionUser session, @PathVariable UUID joiningId) {
     return joining.consentPreview(joiningId, session);
+  }
+
+  /** Step 4, read-back: the consent record this joining made, with the tier it authorised. */
+  @GetMapping("/{joiningId}/consent")
+  public JoiningService.ConsentReadBack readConsent(
+      SessionUser session, @PathVariable UUID joiningId) {
+    return joining.consentRecord(joiningId, session);
   }
 
   public record ConsentRequest(
