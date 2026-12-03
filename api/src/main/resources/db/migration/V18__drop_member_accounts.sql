@@ -35,6 +35,18 @@ DELETE FROM users WHERE role IN ('member', 'next_of_kin');
 
 DROP TABLE devices;
 
+-- V5's users_scope policy reads users.member_id, so it has to go before the
+-- column does — Postgres refuses to drop a column a policy depends on.
+-- The replacement drops the member clause with the column: members hold no
+-- accounts any more, so no member session ever needs a users row, and an
+-- administrator sees their sponsor's staff.
+DROP POLICY IF EXISTS users_scope ON users;
+CREATE POLICY users_scope ON users
+  USING (
+    csp.is_unscoped()
+    OR sponsor_id = csp.current_sponsor()
+  );
+
 ALTER TABLE users
   DROP CONSTRAINT user_scope_matches_role,
   DROP CONSTRAINT user_has_a_way_in,

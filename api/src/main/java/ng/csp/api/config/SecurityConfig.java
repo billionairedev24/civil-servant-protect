@@ -35,10 +35,12 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
  * Two ways in, on purpose.
  *
  * <p>Console roles authenticate via OIDC (embedded Spring Authorization Server in demo monolith
- * mode, or an external issuer once detached). Members and next of kin get NIN+DOB and an SMS OTP,
- * and a token this service mints itself. A finance officer has an MDA account; a civil servant on a
- * phone has a phone number and nothing else, and forcing either through the other's mechanism makes
- * it worse for them.
+ * mode, or an external issuer once detached). Members verify with a one-time code inside the
+ * joining flow ({@code /v1/joining}) and hold a short-lived session this service mints itself,
+ * bound to one member, with no refresh token — and a relative claiming on a member who has died
+ * verifies the same way through {@code /v1/auth/kin}. A finance officer has an MDA account; a
+ * civil servant on a phone has a phone number and nothing else, and forcing either through the
+ * other's mechanism makes it worse for them.
  *
  * <p>Both arrive as bearer JWTs, so one decoder dispatches on the issuer: ours are HS256/ES256
  * signed by the API, console tokens are RS256 signed by the authorization server.
@@ -82,19 +84,24 @@ public class SecurityConfig {
                 auth.requestMatchers("/actuator/health/**", "/actuator/info", "/actuator/prometheus")
                     .permitAll()
                     /*
-                     * Signing in cannot require being signed in.
+                     * Joining cannot require being signed in: a worker who has
+                     * not joined yet has no session, by definition. Only the
+                     * first three steps are public — identify, the code, and
+                     * the verification itself. From the consent step on, the
+                     * short-lived verification session binds the caller to
+                     * the resolved member, and the service refuses a token
+                     * for anybody else. The kin door is public for the same
+                     * reason: a relative has no session until they verify.
                      *
-                     * Both doors. The kin pair was added and left off this list,
-                     * and every request to it came back 401 with an empty body —
-                     * invisible to a test that calls the service directly,
-                     * because the filter chain is the part being skipped. It
-                     * took walking the path over HTTP to see it.
+                     * The code is sent only to a phone the source record
+                     * holds, and the joining id is an unguessable UUID, so
+                     * identifying alone grants nothing.
                      */
                     .requestMatchers(
                         HttpMethod.POST,
-                        "/v1/auth/otp",
-                        "/v1/auth/verify",
-                        "/v1/auth/refresh",
+                        "/v1/joining/identify",
+                        "/v1/joining/*/code",
+                        "/v1/joining/*/verify",
                         "/v1/auth/kin/otp",
                         "/v1/auth/kin/verify")
                     .permitAll()

@@ -49,13 +49,13 @@ public class RlsScopeFilter extends OncePerRequestFilter {
   }
 
   /**
-   * Signing in is the one path that must read {@code users} before a scope can exist — the row that
-   * says which member you are is the row being looked up. These handlers touch only users and
-   * devices, and each one re-checks the caller by other means: a hashed OTP, or a verified token.
+   * Verification has to work before a scope exists — the row that says which member you are is
+   * the one being looked up. These handlers touch only members and beneficiaries, and each one
+   * re-checks the caller by other means: a hashed one-time code, or a verified token.
    */
   private static boolean isAuthBootstrap(HttpServletRequest request) {
     var path = request.getRequestURI();
-    return path.startsWith("/v1/auth/");
+    return path.startsWith("/v1/auth/") || path.startsWith("/v1/joining/");
   }
 
   private RlsScope scopeOf() {

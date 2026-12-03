@@ -379,13 +379,24 @@ public class MemberService {
           .param("pos", i)
           .update();
     }
-    writeEvent(memberId, session.userId(), "replaced", before, people);
+    writeEvent(memberId, actorUserId(session), "replaced", before, people);
   }
 
   @Transactional
   public Instant confirmBeneficiaries(SessionUser session) {
-    writeEvent(session.requireMemberId(), session.userId(), "confirmed", null, null);
+    writeEvent(session.requireMemberId(), actorUserId(session), "confirmed", null, null);
     return Instant.now();
+  }
+
+  /**
+   * The actor on a beneficiary event, if they have a user row.
+   *
+   * <p>A member verification session has no users row — members hold no
+   * accounts — so the actor is null and the event still names the member and
+   * the action. An administrator's session carries their user id, as before.
+   */
+  private static UUID actorUserId(SessionUser session) {
+    return session.role().isMemberSide() ? null : session.userId();
   }
 
   private void writeEvent(UUID memberId, UUID actor, String action, Object before, Object after) {

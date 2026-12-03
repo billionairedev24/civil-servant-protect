@@ -1,5 +1,7 @@
 package ng.csp.api.config;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -8,6 +10,7 @@ import ng.csp.api.domain.Money;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import ng.csp.api.domain.Nin;
+import ng.csp.api.integration.DemoFixtures;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -46,6 +49,18 @@ public class DemoSeed implements CommandLineRunner {
   private static final String SUBJECT_IBRAHIM = "11111111-0000-4000-8000-000000000004";
   private static final String SUBJECT_ASSESSOR = "11111111-0000-4000-8000-000000000005";
   private static final String SUBJECT_OPS = "11111111-0000-4000-8000-000000000006";
+  /*
+   * The officer for the roster MDA (see seedWorksRoster). Same shape as the
+   * others: the subject is the only thing joining this row to the
+   * environment-configured console account, which the operator supplies.
+   */
+  private static final String SUBJECT_WORKS = "11111111-0000-4000-8000-000000000007";
+
+  /*
+   * Chiamaka Ngozi Eze — the declined case in demo/fixtures/README.md. The
+   * rest of the roster is invited; she is recorded as declined, not chased.
+   */
+  private static final String DECLINED_SERVICE_NO = "5512019";
 
   private static final long PREMIUM = Money.PREMIUM_STANDARD;
 
@@ -94,10 +109,12 @@ public class DemoSeed implements CommandLineRunner {
 
   private final JdbcClient db;
   private final Nin nin;
+  private final CspProperties props;
 
-  public DemoSeed(JdbcClient db, Nin nin) {
+  public DemoSeed(JdbcClient db, Nin nin, CspProperties props) {
     this.db = db;
     this.nin = nin;
+    this.props = props;
   }
 
   @Override
@@ -110,7 +127,7 @@ public class DemoSeed implements CommandLineRunner {
     for (var table :
         List.of("audit_log", "reconciliation_exceptions", "schedule_batches", "claim_documents",
             "claim_stages", "claims", "beneficiary_events", "beneficiaries", "dependants",
-            "contributions", "collection_cycles", "devices", "users", "members", "sponsors")) {
+            "contributions", "collection_cycles", "users", "members", "sponsors")) {
       db.sql("TRUNCATE TABLE " + table + " CASCADE").update();
     }
 
@@ -143,23 +160,41 @@ public class DemoSeed implements CommandLineRunner {
                   """
                   INSERT INTO members
                     (csp_id, sponsor_id, service_no, full_name, display_name, date_of_birth,
-                     grade, msisdn, bank_mask, tier, in_force_since)
+                     grade, msisdn, bank_mask, tier, in_force_since, status, enrolled_at, mda)
                   VALUES (:csp, :sp, :svc, :full, :name, DATE '1987-11-04',
-                          'GL 12', :msisdn, 'GTBank ••4471', 'standard', :since)
+                          'GL 12', :msisdn, 'GTBank ••4471', 'standard', :since,
+                          'enrolled', :since, :mda)
                   RETURNING id
                   """)
               .param("csp", m.csp()).param("sp", sponsorIds.get(m.key())).param("svc", m.svc())
               .param("full", m.full()).param("name", m.name()).param("msisdn", m.msisdn())
               .param("since", inForce)
+              .param("mda", SPONSORS.stream().filter(s -> s.key().equals(m.key())).findFirst().orElseThrow().name())
               .query(UUID.class)
               .single();
       memberIds.put(m.key(), id);
-
-      db.sql(
-              "INSERT INTO users (msisdn, full_name, role, member_id) VALUES (:m, :n, 'member', :id)")
-          .param("m", m.msisdn()).param("n", m.full()).param("id", id)
-          .update();
     }
+
+    /*
+     * The invitation states the joining flow is for (§12.1 planted cases).
+     *
+     * Members hold no accounts, so there is no users row for any of these —
+     * a member verifies with a one-time code to the phone on record and holds
+     * a session for minutes. The invited worker has no CSP-ID and no tier
+     * yet: both are issued at enrolment. The declined worker was invited and
+     * said no — recorded, not chased, free to join at a later window. The
+     * third has no phone on record, so the code has nowhere to go and they
+     * join with HR in person instead.
+     */
+    seedInvited(
+        sponsorIds.get("federal"), "Fed. Min. of Education",
+        "5512401", "Blessing Uche Umoh", "Blessing Adaeze Umoh", "+2348030000218", "invited");
+    seedInvited(
+        sponsorIds.get("federal"), "Fed. Min. of Education",
+        "5512402", "Yusuf Garba Lawal", "Yusuf Garba Lawal", "+2348030000219", "declined");
+    seedInvited(
+        sponsorIds.get("federal"), "Fed. Min. of Education",
+        "5512403", "Funke Adeola", "Funke Adeola", null, "invited");
 
     /*
      * The console roles, so a demo can sign in as each and see the difference
@@ -218,9 +253,18 @@ public class DemoSeed implements CommandLineRunner {
     seedLedger(sponsorIds, memberIds, periods);
     seedClaim(adaeze);
 
+    // The roster MDA's invitations, in mock mode only (see seedWorksRoster).
+    if ("mock".equals(props.integrations().mode())) {
+      seedWorksRoster();
+    }
+
     log.info("seeded {} sponsors, {} members", SPONSORS.size(), MEMBERS.size());
-    log.info("  member app — sign in with a phone number and the SMS code:");
+    log.info("  member app — verify with a one-time code to the phone on record:");
     log.info("    +234 803 000 0214   Adaeze Okafor (federal rail)");
+    log.info("  joining — invited and ready to join:");
+    log.info("    Blessing Uche Umoh, service 5512401 (invited)");
+    log.info("    Yusuf Garba Lawal, service 5512402 (declined — recorded, not chased)");
+    log.info("    Funke Adeola, service 5512403 (invited, no phone on record — HR-assisted)");
     log.info("  console — sign in with an environment-configured account (see SETUP.md):");
     log.info("    Amina Bello    preparer");
     log.info("    Musa Danjuma   approver");
@@ -228,6 +272,135 @@ public class DemoSeed implements CommandLineRunner {
     log.info("    Ibrahim Sule   admin");
     log.info("    A. Bello       assessor");
     log.info("    CSP Operations csp_admin");
+  }
+
+  /**
+   * One invited worker, in whatever state the demo needs them.
+   *
+   * <p>No CSP-ID, no tier, no in-force date: those are issued at enrolment.
+   * A declined worker keeps the invitation outcome on the record; a worker
+   * with no phone keeps a null phone, which is what sends them to HR-assisted
+   * joining instead of a code that has nowhere to go.
+   */
+  private void seedInvited(
+      UUID sponsorId, String mda, String serviceNo, String name, String fullName,
+      String msisdn, String status) {
+    db.sql(
+            """
+            INSERT INTO members
+              (sponsor_id, service_no, full_name, display_name, date_of_birth,
+               grade, msisdn, mda, status)
+            VALUES (:sp, :svc, :full, :name, DATE '1990-04-12',
+                    'GL 10', :msisdn, :mda, CAST(:status AS member_status))
+            """)
+        .param("sp", sponsorId).param("svc", serviceNo).param("full", fullName)
+        .param("name", name).param("msisdn", msisdn).param("mda", mda)
+        .param("status", status)
+        .update();
+  }
+
+  /**
+   * Invite the demo roster, in mock mode only.
+   *
+   * <p>The mock IPPIS adapter resolves workers from {@code demo/fixtures/roster.csv}
+   * — one fictional MDA, Federal Ministry of Works, fifty fictional members.
+   * The joining flow then looks for the invitation behind the payroll record,
+   * and without one every identify ends in the review queue as "not_invited".
+   * So the roster is loaded as invitations, the way a real MDA roster file is
+   * loaded: one invited member row per roster row, with the NIN reference
+   * tokenised to the HMAC the members table matches on — never stored in the
+   * clear, and the value itself is a fictional test reference.
+   *
+   * <p>The MDA is none of the seeded sponsors, so it gets its own sponsor row
+   * and its own officer: assisted enrolment and the review queue are scoped
+   * to the officer's sponsor, and no seeded officer could act on Works
+   * members otherwise. The officer row carries only the subject, like the
+   * others — the operator configures the matching console account. The three
+   * planted cases from the fixtures README come along as seeded: the declined
+   * member is recorded declined, the member with no phone keeps a null phone
+   * (HR-assisted), and the name-mismatch member is invited — the mismatch is
+   * detected at identify time, by the verifier's score, not at seed time.
+   *
+   * <p>Mock mode only, so the stub-mode demo keeps the four sponsors and the
+   * figures the Wave A screens count on. It activates once mock mode itself
+   * is wired — the mode value and the fixtures directory on
+   * {@code CspProperties} are Phase 0's, and until they land the seed runs
+   * exactly as before.
+   */
+  private void seedWorksRoster() {
+    var worksId =
+        db.sql(
+                """
+                INSERT INTO sponsors
+                  (type, name, short_name, tag, method, rail_code, rail_label, collection_day)
+                VALUES (CAST('federal' AS sponsor_type), 'Federal Ministry of Works', 'IPPIS',
+                        'FEDERAL', CAST('payroll' AS collection_method), 'CSP-WKS-01',
+                        'IPPIS deduction code CSP-WKS-01 · OAGF approved', 28)
+                RETURNING id
+                """)
+            .query(UUID.class)
+            .single();
+    db.sql(
+            """
+            INSERT INTO users (oidc_subject, full_name, email, role, sponsor_id)
+            VALUES (:s, 'Hadiza Lawal', 'h.lawal@works.gov.ng', 'sponsor_preparer', :sp)
+            """)
+        .param("s", SUBJECT_WORKS)
+        .param("sp", worksId)
+        .update();
+
+    var fixtures = new DemoFixtures(resolveFixturesDir());
+    var invited = 0;
+    for (var row : fixtures.roster()) {
+      var declined = DECLINED_SERVICE_NO.equals(row.serviceNo());
+      db.sql(
+              """
+              INSERT INTO members
+                (sponsor_id, service_no, full_name, display_name, date_of_birth,
+                 grade, msisdn, mda, status, nin_hmac)
+              VALUES (:sp, :svc, :full, :full, :dob, :grade, :msisdn, :mda,
+                      CAST(:status AS member_status), :hmac)
+              """)
+          .param("sp", worksId)
+          .param("svc", row.serviceNo())
+          .param("full", row.fullName())
+          .param("dob", row.dob())
+          .param("grade", row.grade())
+          .param("msisdn", row.phone())
+          .param("mda", row.mda())
+          .param("status", declined ? "declined" : "invited")
+          .param("hmac", nin.hmac(row.ninRef()))
+          .update();
+      if (!declined) {
+        invited++;
+      }
+    }
+    log.info("  roster — Federal Ministry of Works (mock mode): {} invited, 1 declined",
+        invited);
+    log.info("    Chiamaka Ngozi Eze, service 5512019 (declined — recorded, not chased)");
+    log.info("    Hauwa Abdullahi Musa, service 5512031 (invited, no phone — HR-assisted)");
+    log.info("    Mohammed Abdullahi Bello, service 5512007 (invited — name mismatch goes to review)");
+    log.info("    console — Hadiza Lawal, preparer for Federal Ministry of Works");
+  }
+
+  /**
+   * Where the fixture files live, for the seed's read of the roster.
+   *
+   * <p>The same candidates the mock adapter tries: {@code demo/fixtures} from
+   * the repository root, {@code ../demo/fixtures} from the {@code api/}
+   * directory, which is where the API runs. The fixtures directory on
+   * {@code CspProperties} belongs to the mock adapter's configuration, which
+   * is Phase 0's — this stays a plain directory search until that lands.
+   */
+  private static Path resolveFixturesDir() {
+    for (var candidate : List.of(Path.of("demo/fixtures"), Path.of("../demo/fixtures"))) {
+      if (Files.isDirectory(candidate)) {
+        return candidate.toAbsolutePath().normalize();
+      }
+    }
+    throw new IllegalStateException(
+        "csp.integrations.mode is 'mock' but no demo fixtures directory was found. Tried: "
+            + "demo/fixtures, ../demo/fixtures. Run from the repository checkout.");
   }
 
   /**
@@ -393,7 +566,7 @@ public class DemoSeed implements CommandLineRunner {
             """
             INSERT INTO members
               (csp_id, sponsor_id, service_no, full_name, display_name, date_of_birth,
-               grade, msisdn, tier, in_force_since)
+               grade, msisdn, tier, in_force_since, status, enrolled_at, mda)
             SELECT format('CSP-%s-%s', :prefix, lpad(i::text, 5, '0')),
                    :s,
                    format('%s%s', :prefix, lpad(i::text, 6, '0')),
@@ -403,13 +576,17 @@ public class DemoSeed implements CommandLineRunner {
                    'GL ' || (6 + (i % 9)),
                    format('+234700%s', lpad(((:prefix * 100000) + i)::text, 7, '0')),
                    'standard',
-                   :since
+                   :since,
+                   'enrolled',
+                   :since,
+                   :mda
               FROM generate_series(1, :n) AS i
             """)
         .param("prefix", prefix)
         .param("s", sponsorId)
         .param("n", extra)
         .param("since", current.minusMonths(13))
+        .param("mda", sponsor.name())
         .update();
 
     /*

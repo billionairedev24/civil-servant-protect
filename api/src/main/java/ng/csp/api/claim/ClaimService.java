@@ -77,7 +77,7 @@ public class ClaimService {
             .param("m", memberId)
             .param("t", type)
             .param("rel", claimantRelation)
-            .param("u", session.userId())
+            .param("u", claimantUserId(session))
             .param("a", json.writeValueAsString(answers))
             .query(UUID.class)
             .single();
@@ -108,7 +108,7 @@ public class ClaimService {
               .param("ref", advanceRef)
               .param("m", memberId)
               .param("rel", claimantRelation)
-              .param("u", session.userId())
+              .param("u", claimantUserId(session))
               .param("parent", claimId)
               .query(UUID.class)
               .single();
@@ -118,6 +118,18 @@ public class ClaimService {
     }
 
     return new Opened(ref, Claims.requiredDocs(type), advanceRef);
+  }
+
+  /**
+   * The claimant on a claim, if they have a user row.
+   *
+   * <p>A member or relative verification session has no users row — members
+   * hold no accounts — so the claimant is null and the claim still names the
+   * member and the relation. An administrator opening a claim on someone's
+   * behalf carries their user id, as before.
+   */
+  private static UUID claimantUserId(ng.csp.api.auth.SessionUser session) {
+    return session.role().isMemberSide() ? null : session.userId();
   }
 
   public record Stage(String key, String state, Instant at, String actor, String note) {}
