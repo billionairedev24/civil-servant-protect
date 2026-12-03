@@ -94,8 +94,8 @@ public class DemoSeed implements CommandLineRunner {
           new SponsorSeed("employer", "employer", "Nightingale Hospital, Ikeja", "Employer payroll", "EMPLOYER",
               "payroll", "CSP-EM-2214", "Schedule CSP-EM-2214 · monthly CSV", 25,
               412, 410, 408, 9),
-          new SponsorSeed("self", "self", "Self-paying members", "Direct debit", "SELF",
-              "direct_debit", "MND-88214", "NIBSS e-mandate MND-88214 · card on file", 28,
+          new SponsorSeed("self", "self", "Self-paying members", "Payroll", "SELF",
+              "payroll", "CSP-900", "Schedule CSP-900 · monthly payroll file", 28,
               1_240, 1_240, 1_189, 31));
 
   private record MemberSeed(String key, String csp, String svc, String name, String full, String msisdn) {}
@@ -468,7 +468,7 @@ public class DemoSeed implements CommandLineRunner {
       var sponsor = SPONSORS.stream().filter(s -> s.key().equals(m.key())).findFirst().orElseThrow();
       var sponsorId = sponsorIds.get(m.key());
       var memberId = memberIds.get(m.key());
-      var source = "payroll".equals(sponsor.method()) ? "payroll" : "direct_debit";
+      var source = "payroll";
 
       for (var period : closed) {
         db.sql("SELECT csp.ensure_contribution_partition(:p)").param("p", period).query(String.class).single();
@@ -531,7 +531,7 @@ public class DemoSeed implements CommandLineRunner {
       // and a query for "the people who did not pay" run before they exist
       // finds the one named member and stops there.
       seedCohort(sponsor, sponsorId, openCycle, current, closed, source);
-      seedExceptions(sponsor, sponsorId, openCycle, memberId, "payroll".equals(sponsor.method()));
+      seedExceptions(sponsor, sponsorId, openCycle, memberId);
     }
   }
 
@@ -698,19 +698,19 @@ public class DemoSeed implements CommandLineRunner {
         .update();
   }
 
-  /** Exception kinds are rail-specific: a file mismatches, a bank refuses. */
+  /**
+   * The three things a payroll file can get wrong: a name spelled differently, a deduction that
+   * never happened, an amount short. There is no bank-refusal kind any more — the only
+   * collection is payroll, so the only exceptions are the file's.
+   */
   private void seedExceptions(
-      SponsorSeed sponsor, UUID sponsorId, UUID cycleId, UUID memberId, boolean payroll) {
+      SponsorSeed sponsor, UUID sponsorId, UUID cycleId, UUID memberId) {
     record Exc(String kind, String name, String svc, String resp, long expected, long received, boolean linked) {}
     var rows =
-        payroll
-            ? List.of(
-                new Exc("unmatched", "ADAEZE N OKAFOR", "4471209", null, PREMIUM, PREMIUM, false),
-                new Exc("no_deduction", null, null, null, PREMIUM, 0, true),
-                new Exc("wrong_amount", null, null, null, PREMIUM, Money.naira(1_500), true))
-            : List.of(
-                new Exc("no_funds", null, null, "51 · INSUFFICIENT FUNDS", PREMIUM, 0, true),
-                new Exc("mandate_revoked", null, null, "57 · MANDATE REVOKED", PREMIUM, 0, false));
+        List.of(
+            new Exc("unmatched", "ADAEZE N OKAFOR", "4471209", null, PREMIUM, PREMIUM, false),
+            new Exc("no_deduction", null, null, null, PREMIUM, 0, true),
+            new Exc("wrong_amount", null, null, null, PREMIUM, Money.naira(1_500), true));
 
     for (var e : rows) {
       db.sql(
@@ -750,7 +750,7 @@ public class DemoSeed implements CommandLineRunner {
                LIMIT :n
               """)
           .param("c", cycleId)
-          .param("k", payroll ? "unmatched" : "no_funds")
+          .param("k", "unmatched")
           .param("exp", PREMIUM)
           .param("s", sponsorId)
           .param("n", unpaid)

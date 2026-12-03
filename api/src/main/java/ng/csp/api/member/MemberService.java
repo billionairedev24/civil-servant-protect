@@ -49,12 +49,7 @@ public class MemberService {
   public record CoverInfo(String tier, long sumAssuredMinor, long premiumMinor, LocalDate inForceSince) {}
 
   public record CollectionInfo(
-      String state,
-      LocalDate lastPeriod,
-      LocalDate nextDate,
-      Instant answerDueAt,
-      Instant cardFallbackAt,
-      Instant gracePeriodEndsAt) {}
+      String state, LocalDate lastPeriod, LocalDate nextDate, Instant answerDueAt) {}
 
   /** Ranked by the server. Three surfaces render this and they must agree. */
   public record Attention(String key, String severity) {}
@@ -160,9 +155,7 @@ public class MemberService {
             .orElse(null);
 
     var attention = new ArrayList<Attention>();
-    if (state == Rails.CollectionState.LAPSED) {
-      attention.add(new Attention("cover_lapsed", "urgent"));
-    } else if (state == Rails.CollectionState.LATE) {
+    if (state == Rails.CollectionState.LATE) {
       attention.add(new Attention("collection_late", "attention"));
     }
     if (lastConfirmed == null || ChronoUnit.MONTHS.between(lastConfirmed.atZone(java.time.ZoneOffset.UTC), now.atZone(java.time.ZoneOffset.UTC)) >= 12) {
@@ -183,9 +176,7 @@ public class MemberService {
             state.wire(),
             latest.map(Map.Entry::getKey).orElse(null),
             period.withDayOfMonth(Math.min(m.collectionDay(), period.lengthOfMonth())),
-            timeline.answerDueAt(),
-            timeline.cardFallbackAt(),
-            timeline.graceEndsAt()),
+            timeline.answerDueAt()),
         List.copyOf(attention));
   }
 

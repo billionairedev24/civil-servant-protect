@@ -4,7 +4,6 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import ng.csp.api.domain.Rails;
 import ng.csp.api.integration.Comms;
 import ng.csp.api.web.ApiException;
 import org.slf4j.Logger;
@@ -39,14 +38,15 @@ public class LeaverService {
   private static final Logger log = LoggerFactory.getLogger(LeaverService.class);
 
   /**
-   * How long cover continues after the last payday.
+   * How long cover continues after the last payday, for a leaver.
    *
-   * <p>{@link Rails#GRACE_DAYS}, not a number of its own. It is the same sixty days a member gets
-   * when a collection fails, for the same reason — the arrangement that replaces the one that
-   * stopped is set up by somebody with other things happening — and two copies of a figure this
-   * consequential drift apart the first time one of them is revisited.
+   * <p>A leaver-domain figure, kept here rather than in the batch engine: the payroll batch engine
+   * has no grace period — a member is either in the batch or not. Whether a leaver keeps any
+   * run-off at all, and for how long, is an open exit-rules decision (final design §13 Q3), so
+   * this number stays with the flow that uses it until that decision is made, instead of being
+   * presented as scheme policy by the shared domain.
    */
-  private static final int GRACE_DAYS = Rails.GRACE_DAYS;
+  private static final int GRACE_DAYS = 60;
 
   private static final List<String> REASONS =
       List.of("retired", "transferred", "resigned", "dismissed");
