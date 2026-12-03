@@ -112,13 +112,11 @@ DELETE FROM audit_log a
    JOIN sponsors s ON s.id = u.sponsor_id
    WHERE s.type <> 'federal');
 
--- Console users of those sponsors, and member-linked users of those members.
+-- Console users of those sponsors. (V18 dropped users.member_id along with the
+-- member account system, so there are no member-linked users left to clean up;
+-- the sponsor clause is the whole cleanup.)
 DELETE FROM users u
- WHERE u.sponsor_id IN (SELECT id FROM sponsors WHERE type <> 'federal')
-    OR u.member_id IN (
-   SELECT m.id FROM members m
-   JOIN sponsors s ON s.id = m.sponsor_id
-   WHERE s.type <> 'federal');
+ WHERE u.sponsor_id IN (SELECT id FROM sponsors WHERE type <> 'federal');
 DELETE FROM members m USING sponsors s
  WHERE m.sponsor_id = s.id AND s.type <> 'federal';
 
