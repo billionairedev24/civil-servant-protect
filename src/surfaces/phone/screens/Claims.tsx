@@ -415,7 +415,7 @@ export function TrackScreen() {
       <div style={{ fontSize: 36, fontWeight: 700, letterSpacing: '-.035em', marginTop: 2 }}>
         {naira(claim.amountMinor)}
       </div>
-      {failed && <NotLive what="This claim" />}
+      {failed && <NotLive what="This benefit request" />}
 
       <div style={{ marginTop: 18, padding: 16, borderRadius: 14, background: C.gTint2 }}>
         <Mono size={9.5} color={C.gInk} style={{ display: 'block', letterSpacing: '.12em' }}>{t.now_title}</Mono>
@@ -430,7 +430,7 @@ export function TrackScreen() {
             type="button"
             className="btn btn-sm"
             style={{ padding: '0 18px', border: `1.5px solid ${C.gBorder2}`, background: 'transparent', color: C.gd }}
-            aria-label="Call the claims office"
+            aria-label="Call the benefit office"
           >
             <Icon name="ph ph-phone" size={16} />
           </button>

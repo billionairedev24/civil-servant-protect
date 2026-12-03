@@ -280,7 +280,7 @@ export function ConsoleDashboard() {
               )
             })}
             <div style={{ padding: '12px 0 14px', fontSize: 12, lineHeight: 1.5, color: C.faint }}>
-              Movement changes next month's schedule total. Leavers keep cover for 60 days on direct debit unless you
+              Movement changes next month's schedule total. Leavers keep membership for 60 days on direct debit unless you
               close it.
             </div>
           </Panel>

@@ -42,7 +42,7 @@ function standingOf(m: RosterMember): {
    */
   if (m.leftOn) {
     return {
-      label: m.graceUntil ? `Left · covered to ${dayFirst(m.graceUntil)}` : 'Left the payroll',
+      label: m.graceUntil ? `Left · membership until ${dayFirst(m.graceUntil)}` : 'Left the payroll',
       tone: 'ochre',
       icon: 'ph ph-sign-out',
     }
@@ -721,9 +721,9 @@ export function ConsoleClaims() {
 
   return (
     <>
-      <PageTitle>Claims</PageTitle>
+      <PageTitle>Benefit requests</PageTitle>
       <PageSub style={{ lineHeight: 1.55, maxWidth: 660 }}>
-        Claims are between the member's family and the insurer. You see enough to confirm cover was in force and to
+        Benefit requests are between the member's family and the Benefit Fund. You see enough to confirm membership was active and to
         support the family — nothing more.
       </PageSub>
 
@@ -754,7 +754,7 @@ export function ConsoleClaims() {
         ))}
       </div>
 
-      {failed && <NotLive what="These claims" />}
+      {failed && <NotLive what="These benefit requests" />}
 
       <Kicker size={9.5} style={{ marginTop: 24 }}>OPEN CLAIMS ON YOUR MEMBERS</Kicker>
       <div style={{ marginTop: 9, display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -838,7 +838,7 @@ function claimLook(cl: SponsorClaim): {
 } {
   const kind =
     cl.type === 'death'
-      ? 'Death benefit · family claiming'
+      ? 'Family benefit · family requesting'
       : cl.type === 'accident'
         ? 'Accident · hospital cash'
         : 'Disability · income support'
@@ -852,7 +852,7 @@ function claimLook(cl: SponsorClaim): {
   if (cl.state === 'declined') {
     return { kind, state: 'Declined', tone: 'clay', icon: 'ph ph-x-circle' }
   }
-  return { kind, state: 'With the insurer', tone: 'neutral', icon: 'ph-fill ph-circle-notch' }
+  return { kind, state: 'With the Benefit Fund', tone: 'neutral', icon: 'ph-fill ph-circle-notch' }
 }
 
 /** "₦18.4m" — the scale a sponsor reads a year's claims at. */

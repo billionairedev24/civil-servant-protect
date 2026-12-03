@@ -451,7 +451,7 @@ export function FamilyScreen() {
     <Screen scroll>
       <ScreenTitle style={{ paddingTop: 12 }}>{t.fam_title}</ScreenTitle>
       <Sub>{t.fam_sub}</Sub>
-      {failed && <NotLive what="Your family cover" />}
+      {failed && <NotLive what="Your family benefit" />}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 9, marginTop: 16 }}>
         {family.dependants.map((d) => (
@@ -520,7 +520,7 @@ function shareSummary(people: { name: string; sharePct: number }[]): string {
   if (unpaid.length > 1) {
     return fill(EN_ONLY.benes_unshared_many, { names: unpaid.map((b) => b.name).join(', ') })
   }
-  if (paid.length === 0) return 'Nobody is named yet. A claim cannot be paid until someone is.'
+  if (paid.length === 0) return 'Nobody is named yet. A benefit request cannot be paid until someone is.'
   // "60% + 40% = 100%". A total that is not 100 is worth showing as the sum it
   // actually is, because that is the number the member has to change.
   return `${paid.map((b) => `${b.sharePct}%`).join(' + ')} = ${total}%.`

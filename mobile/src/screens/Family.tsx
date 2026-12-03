@@ -62,7 +62,7 @@ export function FamilyScreen() {
           </View>
         </Card>
       ))}
-      {covered.length === 0 && <Sub>Nobody yet. Family cover is optional and you pay for it.</Sub>}
+      {covered.length === 0 && <Sub>Nobody yet. Family benefit is optional and you pay for it.</Sub>}
 
       <Text style={s.total}>
         {covered.length > 0 ? `${naira(monthly)} a month for ${covered.length} ${covered.length === 1 ? 'person' : 'people'}.` : ''}

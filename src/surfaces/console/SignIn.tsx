@@ -144,7 +144,7 @@ export function ConsoleSignIn() {
               administrators" is how this system names permissions internally;
               somebody arriving at the wrong door needs to know it is the wrong
               door and where the right one is. */}
-          This is for staff who run the scheme for an employer. If you are covered by
+          This is for staff who run the scheme for an employer. If you are a member of
           the scheme yourself, sign in at the member app with your phone number.
           <Mono size={10.5} color={C.faint} style={{ display: 'block', marginTop: 8 }}>
             Sessions end after 20 minutes idle.

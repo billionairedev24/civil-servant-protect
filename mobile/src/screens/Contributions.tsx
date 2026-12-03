@@ -28,7 +28,7 @@ export function ContributionsScreen() {
     <Screen>
       <Title>{t.more_i[0]}</Title>
       <Sub>
-        {naira(ledger.totals.paidMinor)} over {ledger.totals.monthsCovered} months of cover.
+        {naira(ledger.totals.paidMinor)} over {ledger.totals.monthsCovered} months of membership.
       </Sub>
 
       {failed && (

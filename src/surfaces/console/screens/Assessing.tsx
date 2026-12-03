@@ -198,7 +198,7 @@ function ClaimDetail({
 
   return (
     <div style={{ padding: '0 15px 15px', borderTop: `1px solid ${C.line7}` }}>
-      {failed && <NotLive what="This claim" />}
+      {failed && <NotLive what="This benefit request" />}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))', gap: 16, marginTop: 14 }}>
         <div>

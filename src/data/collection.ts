@@ -46,7 +46,7 @@ export const EXCEPTIONS_PAYROLL: readonly ExceptionRow[] = [
   { n: 31, title: 'Deductions with no matching member', sub: 'Name or service number does not match our file', hard: true },
   { n: 12, title: 'Members with no deduction', sub: 'Card fallback attempted 08.09 · 9 recovered', hard: false },
   { n: 5, title: 'Amount does not match the tier', sub: '₦1,500 received against a ₦2,500 plan', hard: false },
-  { n: 9, title: 'Left service or transferred out', sub: 'Move to direct debit, or close the cover', hard: true },
+  { n: 9, title: 'Left service or transferred out', sub: 'Move to direct debit, or end the membership', hard: true },
 ]
 
 export const EXCEPTIONS_SELF: readonly ExceptionRow[] = [

@@ -34,7 +34,7 @@ export function WebDashboard() {
   const attn = sponsorLate
     ? {
         title: `Your sponsor has not sent ${period} yet`,
-        body: `${sponsor.org} has not returned the ${period} schedule. Your cover stays in force through the 60-day grace period.`,
+        body: `${sponsor.org} has not returned the ${period} schedule. Your membership stays active through the 60-day grace period.`,
         cta: 'What this means',
         to: 'contrib' as const,
       }
@@ -139,7 +139,7 @@ export function WebDashboard() {
           <div style={{ fontSize: 13.5, lineHeight: 1.5, color: C.mut, marginTop: 7 }}>
             {payroll
               ? `₦2,500 leaves your salary before it reaches you. ${sponsor.org} sends the schedule to us each month.`
-              : '₦2,500 on the 28th from GTBank ••4471. Retried twice before your cover is touched.'}
+              : '₦2,500 on the 28th from GTBank ••4471. Retried twice before your membership is affected.'}
           </div>
           <div style={{ flex: 1 }} />
           <Mono
@@ -489,7 +489,7 @@ export function WebFamily() {
     <div className="rise page">
       <PageTitle>{t.fam_title}</PageTitle>
       <PageSub>{t.fam_sub}</PageSub>
-      {failed && <NotLive what="Your family cover" />}
+      {failed && <NotLive what="Your family benefit" />}
 
       <div style={{ marginTop: 18 }}>
         <Table>
@@ -649,7 +649,7 @@ export function WebFamily() {
               )
             }
           >
-            {add.isPending ? 'Getting the price…' : 'Add to my cover'}
+            {add.isPending ? 'Getting the price…' : 'Add to my family benefit'}
           </button>
 
           {add.data && (
@@ -678,8 +678,8 @@ export function WebFamily() {
         }}
       >
         {payroll
-          ? `Family top-up is your own money, not the sponsor's. It rides on the same payroll line, so ${sponsor.org} sees one total — never who it covers.`
-          : 'Family top-up is added to your existing mandate. One debit, one reference, so a failed collection never partially covers your household.'}
+          ? `Family top-up is your own money, not the sponsor's. It rides on the same payroll line, so ${sponsor.org} sees one total — never who it is for.`
+          : 'Family top-up is added to your existing mandate. One debit, one reference, so a failed collection never leaves your household partly without its benefit.'}
       </div>
     </div>
   )

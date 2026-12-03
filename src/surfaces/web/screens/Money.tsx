@@ -46,9 +46,9 @@ export function WebContributions() {
   const stats = [
     { label: 'PAID TO DATE', value: naira(ledger.totals.paidMinor), sub: t.across_months, alert: false },
     {
-      label: 'MONTHS COVERED',
+      label: 'MONTHS PAID',
       value: `${ledger.totals.monthsCovered} / ${ledger.rows.length}`,
-      sub: `No gap in cover since ${periodLabel(ledger.rows[ledger.rows.length - 1]?.period)}`,
+      sub: `No gap in membership since ${periodLabel(ledger.rows[ledger.rows.length - 1]?.period)}`,
       alert: false,
     },
     sponsorLate
@@ -171,7 +171,7 @@ export function WebContributions() {
         </div>
         <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 4 }}>
           {payroll
-            ? `If a row says Pending, the sponsor has not sent that schedule line yet. Your cover runs for 60 days regardless, and we chase ${sponsor.org} — not you.`
+            ? `If a row says Pending, the sponsor has not sent that schedule line yet. Your membership runs for 60 days regardless, and we chase ${sponsor.org} — not you.`
             : 'We retry on the 3rd and the 10th. Only after both fail does the 60-day grace period start, and you are told by SMS each time.'}
         </div>
         <button type="button" className="btn btn-secondary" style={{ marginTop: 11, height: 38, padding: '0 16px', fontSize: 13.5 }}>

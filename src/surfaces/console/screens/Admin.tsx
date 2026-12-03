@@ -42,7 +42,7 @@ export function ConsoleSettings() {
     { k: 'Deduction code', v: profile.code, note: 'Quoted on every row of the schedule' },
     { k: 'Payroll cut-off', v: payroll ? '5th' : '28th', note: payroll ? 'Schedule must be with them by this date' : 'Debits presented on this date' },
     { k: 'Expected return', v: payroll ? '28th' : 'same day', note: payroll ? 'When the file should come back' : 'Direct debit answers immediately' },
-    { k: 'Grace period', v: '60 days', note: 'Before cover lapses for non-payment' },
+    { k: 'Grace period', v: '60 days', note: 'Before membership ends for non-payment' },
     { k: 'Collections account', v: 'GTB ••4471', note: 'Where the remittance lands' },
   ]
 

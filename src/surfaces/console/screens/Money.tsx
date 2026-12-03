@@ -316,7 +316,7 @@ export function ConsoleRemit() {
       <PageTitle>Remittances and receipts</PageTitle>
       <PageSub style={{ lineHeight: 1.55, maxWidth: 660 }}>
         {payroll
-          ? 'One transfer covers thousands of members, so the credit alone tells you nothing. It only becomes real cover once it is matched to the return file, member by member.'
+          ? 'One transfer covers thousands of members, so the credit alone tells you nothing. It only counts as contributions once it is matched to the return file, member by member.'
           : 'Every debit settles against a named member, so allocation is automatic. Receipts are issued the same day.'}
       </PageSub>
 

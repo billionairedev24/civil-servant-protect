@@ -14,15 +14,15 @@ export interface WebNavItem {
 
 export const WNAV: readonly WebNavItem[] = [
   { id: 'signin', label: 'Join or verify', group: 'ACCESS', icon: 'ph ph-sign-in' },
-  { id: 'kin', label: 'Claim for someone who died', group: 'ACCESS', icon: 'ph ph-hand-heart' },
-  { id: 'home', label: 'Dashboard', group: 'COVER', icon: 'ph ph-squares-four' },
-  { id: 'benefits', label: 'Cover detail', group: 'COVER', icon: 'ph ph-shield-check' },
-  { id: 'card', label: 'Protection card', group: 'COVER', icon: 'ph ph-identification-card' },
-  { id: 'family', label: 'Family cover', group: 'COVER', icon: 'ph ph-house-line' },
+  { id: 'kin', label: 'Request a benefit for someone who died', group: 'ACCESS', icon: 'ph ph-hand-heart' },
+  { id: 'home', label: 'Dashboard', group: 'SCHEME', icon: 'ph ph-squares-four' },
+  { id: 'benefits', label: 'Benefit detail', group: 'SCHEME', icon: 'ph ph-shield-check' },
+  { id: 'card', label: 'Protection card', group: 'SCHEME', icon: 'ph ph-identification-card' },
+  { id: 'family', label: 'Family benefit', group: 'SCHEME', icon: 'ph ph-house-line' },
   { id: 'contrib', label: 'Contributions', group: 'MONEY', icon: 'ph ph-receipt' },
   { id: 'benes', label: 'Beneficiaries', group: 'PEOPLE', icon: 'ph ph-users-three' },
-  { id: 'claim', label: 'Make a claim', group: 'CLAIMS', icon: 'ph ph-first-aid-kit' },
-  { id: 'track', label: 'Track claim', group: 'CLAIMS', icon: 'ph ph-git-commit' },
+  { id: 'claim', label: 'Request a benefit', group: 'BENEFIT REQUESTS', icon: 'ph ph-first-aid-kit' },
+  { id: 'track', label: 'Track request', group: 'BENEFIT REQUESTS', icon: 'ph ph-git-commit' },
   { id: 'profile', label: 'Profile + settings', group: 'ADMIN', icon: 'ph ph-user-gear' },
 ]
 
@@ -32,7 +32,7 @@ export const APP_SCREENS: readonly WebScreen[] = [
   'home', 'benefits', 'card', 'family', 'contrib', 'benes', 'claim', 'track', 'profile',
 ]
 
-export const APP_GROUPS = ['COVER', 'MONEY', 'PEOPLE', 'CLAIMS', 'ADMIN'] as const
+export const APP_GROUPS = ['SCHEME', 'MONEY', 'PEOPLE', 'BENEFIT REQUESTS', 'ADMIN'] as const
 
 /** The route each screen owns. */
 export const URLS: Record<WebScreen, string> = {
