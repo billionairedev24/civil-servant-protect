@@ -2,9 +2,10 @@ import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tan
 import type { CspApi } from './client'
 import { useApi } from './provider'
 import type {
-  AuditEntry, BenefitSchedule, BeneficiarySet, Claim, ClaimQueueItem, ConsoleUser, DebitRun,
+  AssistedJoining, AuditEntry, BenefitSchedule, BeneficiarySet, Claim, ClaimQueueItem,
+  ConsoleUser, DebitRun,
   Dependant, Leaver,
-  Ledger, MemberSummary, MyClaim, NewMember, ProtectionCard, Reconciliation, Remittance, RollFile,
+  Ledger, MemberSummary, MyClaim, ProtectionCard, Reconciliation, Remittance, RollFile,
   Roster,
   ScheduleBatch, ScheduleRow, SponsorClaims, SponsorDashboard,
 } from './types'
@@ -421,35 +422,18 @@ export function useRollFile(
 }
 
 /**
- * Enrol one person.
+ * HR-assisted joining (§4.3): enrol one worker, verified in person.
  *
  * <p>Invalidates the whole sponsor rather than the roster alone: a new member
  * changes the headline count on the dashboard and adds one to "no beneficiary
  * named", and an officer who has just enrolled somebody is about to look at
  * both.
  */
-export function useEnrol(sponsorId: string) {
+export function useAssistedJoining(sponsorId: string) {
   const { api } = useApi()
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (body: NewMember) => api!.enrol(sponsorId, body),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.sponsor() }),
-  })
-}
-
-/**
- * Enrol a list.
- *
- * <p>Succeeds with rejections inside it — a file of two hundred with three bad
- * NINs is a success that enrolled a hundred and ninety-seven, not an error. So
- * the screen reads `rejected` on the happy path, and `onError` is for the
- * request never landing.
- */
-export function useEnrolAll(sponsorId: string) {
-  const { api } = useApi()
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (members: NewMember[]) => api!.enrolAll(sponsorId, members),
+    mutationFn: (body: AssistedJoining) => api!.assistedJoining(sponsorId, body),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.sponsor() }),
   })
 }

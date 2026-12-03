@@ -8,9 +8,10 @@
  * possible rather than aspirational.
  */
 import type {
-  AddedDependant, AuditEntry, BenefitSchedule, BeneficiarySet, BulkEnrolment, Claim, ClaimQueueItem,
-  ClaimUpload, ConsoleUser, DebitRun, Dependant, Enrolled, Leaver, Ledger, MemberSummary, MyClaim,
-  NewMember,
+  AddedDependant, AssistedJoining, AuditEntry, BenefitSchedule, BeneficiarySet, Claim,
+  ClaimQueueItem,
+  ClaimUpload, ConsentPreview, Consented, ConsoleUser, DebitRun, Dependant, Enrolled,
+  JoiningChallenge, JoiningResolved, JoiningVerified, Leaver, Ledger, MemberSummary, MyClaim,
   Paid,
   ProtectionCard,
   Reconciliation, RemovedDependant, Remittance, RollFile, Roster, ScheduleBatch, ScheduleRow, Session,
@@ -68,8 +69,8 @@ export function webFile(file: File): UploadFile {
 }
 
 export interface TokenStore {
-  read(): { accessToken: string; refreshToken: string } | null
-  write(tokens: { accessToken: string; refreshToken: string }): void
+  read(): { accessToken: string; refreshToken?: string } | null
+  write(tokens: { accessToken: string; refreshToken?: string }): void
   clear(): void
 }
 
@@ -83,7 +84,7 @@ export interface TokenStore {
  * exactly this reason.
  */
 export function memoryTokenStore(): TokenStore {
-  let held: { accessToken: string; refreshToken: string } | null = null
+  let held: { accessToken: string; refreshToken?: string } | null = null
   return {
     read: () => held,
     write: (tokens) => {
@@ -95,56 +96,24 @@ export function memoryTokenStore(): TokenStore {
   }
 }
 
-/** Where the device-bound refresh token is written. */
-const DEVICE_KEY = 'csp.device'
-
 /**
- * Keeps the refresh token on the device and the access token in memory.
+ * The member's token store.
  *
- * This is the browser stand-in for what the native app does with the Android
- * Keystore. The spec gives the member a *device-bound* refresh token for a
- * reason: someone checking whether last month's deduction landed should not be
- * sent back to an SMS code because they pulled down to refresh. On a phone,
- * losing the session that way is a bug, not a safeguard.
- *
- * The access token stays in memory. It is the one attached to every request and
- * it lives twenty minutes; writing it down buys nothing. The refresh token is in
- * sessionStorage rather than localStorage so it dies with the tab — a handset
- * passed around a family does not carry one person's session into the next
- * person's browsing.
+ * A verification session only, held in memory: the access token is the whole
+ * session, there is no refresh token to persist, and a reload sends the member
+ * back to identify — which is the design (Appendix B.1), not a limitation to
+ * work around. This used to keep a device-bound refresh token in
+ * sessionStorage; that token no longer exists, and neither does the key.
  */
 export function deviceTokenStore(): TokenStore {
   let access = ''
-  const readRefresh = () => {
-    try {
-      return sessionStorage.getItem(DEVICE_KEY) ?? ''
-    } catch {
-      // Private mode, or storage disabled by policy. Degrade to memory-only:
-      // the session still works, it just does not survive a reload.
-      return ''
-    }
-  }
   return {
-    read: () => {
-      const refreshToken = readRefresh()
-      if (!access && !refreshToken) return null
-      return { accessToken: access, refreshToken }
-    },
+    read: () => (access ? { accessToken: access } : null),
     write: (tokens) => {
       access = tokens.accessToken
-      try {
-        sessionStorage.setItem(DEVICE_KEY, tokens.refreshToken)
-      } catch {
-        /* see read() */
-      }
     },
     clear: () => {
       access = ''
-      try {
-        sessionStorage.removeItem(DEVICE_KEY)
-      } catch {
-        /* see read() */
-      }
     },
   }
 }
@@ -160,8 +129,6 @@ export class CspApi {
   private readonly baseUrl: string
   private readonly tokens: TokenStore
   private readonly onSignedOut?: () => void
-  /** One refresh at a time; a burst of 401s must not become a burst of refreshes. */
-  private refreshing: Promise<boolean> | null = null
 
   constructor(options: ClientOptions) {
     this.baseUrl = options.baseUrl.replace(/\/$/, '')
@@ -169,20 +136,77 @@ export class CspApi {
     this.onSignedOut = options.onSignedOut
   }
 
-  // ── Sign in ────────────────────────────────────────────────────────────────
+  // ── Joining and verification ───────────────────────────────────────────────
 
-  /** Members and next of kin. Console roles come through the authorization server instead. */
-  async requestOtp(msisdn: string): Promise<{ challengeId: string; expiresIn: number; devCode?: string }> {
-    return this.call('POST', '/v1/auth/otp', { msisdn }, { anonymous: true })
-  }
-
-  async verifyOtp(challengeId: string, code: string): Promise<Tokens> {
-    const tokens = await this.call<Tokens>(
-      'POST', '/v1/auth/verify', { challengeId, code }, { anonymous: true },
+  /**
+   * A member never signs in. They identify, resolve, verify, and hold a
+   * short-lived session (Appendix B.1) — and the same three steps open a
+   * fresh session for a member who is already enrolled.
+   *
+   * Steps 1 and 2: identify and resolve. A NIN (eleven digits, or a
+   * sixteen-character vNIN token) or a service number. The matched record
+   * comes back for the worker to confirm — or the case goes to the
+   * manual-review queue with a reason, and the worker is told what is
+   * happening instead of being failed on the spot.
+   */
+  async identify(identifier: string): Promise<JoiningResolved> {
+    const value = identifier.trim()
+    const isNin = /^\d{11}$/.test(value) || value.length === 16
+    return this.call(
+      'POST', '/v1/joining/identify',
+      isNin ? { nin: value } : { serviceNo: value },
+      { anonymous: true },
     )
-    this.tokens.write(tokens)
-    return tokens
   }
+
+  /** Step 3, first half: the code goes to the phone on the matched record. */
+  async sendJoiningCode(joiningId: string): Promise<JoiningChallenge> {
+    return this.call('POST', `/v1/joining/${joiningId}/code`, {}, { anonymous: true })
+  }
+
+  /**
+   * Step 3, second half: the code, exchanged for the session.
+   *
+   * The access token is the whole session — minutes, bound to this one
+   * member, no refresh token — so it is written to the store here, and the
+   * shell's session query can run on the next render.
+   */
+  async verifyJoiningCode(joiningId: string, challengeId: string, code: string): Promise<JoiningVerified> {
+    const verified = await this.call<JoiningVerified>(
+      'POST', `/v1/joining/${joiningId}/verify`, { challengeId, code }, { anonymous: true },
+    )
+    this.tokens.write({ accessToken: verified.accessToken })
+    return verified
+  }
+
+  /** Step 4, read: what the consent screen shows — tiers, take-home, the record. */
+  consentPreview(joiningId: string): Promise<ConsentPreview> {
+    return this.call('GET', `/v1/joining/${joiningId}/consent-preview`)
+  }
+
+  /** Step 4, write: the NDPA consent record. Confirming it writes the row. */
+  consent(joiningId: string, tierId: string): Promise<Consented> {
+    return this.call('POST', `/v1/joining/${joiningId}/consent`, { tierId })
+  }
+
+  /** Step 5: enrol, on the back of the consent record just made. */
+  enrolJoining(
+    joiningId: string,
+    tierId: string,
+    consentRecordId: string,
+    beneficiaries: { name: string; relation: string; msisdn?: string; sharePct: number }[] = [],
+  ): Promise<Enrolled> {
+    return this.call(
+      'POST', `/v1/joining/${joiningId}/enrol`, { tierId, consentRecordId, beneficiaries },
+    )
+  }
+
+  /** Decline the invitation. Recorded, not chased. */
+  declineJoining(joiningId: string): Promise<{ status: string }> {
+    return this.call('POST', `/v1/joining/${joiningId}/decline`, {})
+  }
+
+  // ── Next of kin ────────────────────────────────────────────────────────────
 
   /**
    * The other door: somebody claiming on a member who has died.
@@ -207,8 +231,8 @@ export class CspApi {
   }
 
   /** For the console, whose tokens are minted by the authorization server rather than by us. */
-  adopt(accessToken: string, refreshToken = ''): void {
-    this.tokens.write({ accessToken, refreshToken })
+  adopt(accessToken: string): void {
+    this.tokens.write({ accessToken })
   }
 
   signOut(): void {
@@ -216,15 +240,14 @@ export class CspApi {
   }
 
   /**
-   * Whether anything is held that could still be redeemed.
+   * Whether a session is held.
    *
-   * True after a reload on the phone, where the access token is gone but the
-   * device-bound refresh token is not — the shell should show the app and let
-   * the first request refresh, rather than the sign-in screen.
+   * A verification session is not persisted anywhere, so after a reload this
+   * is false and the member identifies again. That is the design — a session
+   * lasts minutes — not a session lost by accident.
    */
   hasSession(): boolean {
-    const held = this.tokens.read()
-    return Boolean(held?.accessToken || held?.refreshToken)
+    return Boolean(this.tokens.read()?.accessToken)
   }
 
   session(): Promise<Session> {
@@ -427,20 +450,21 @@ export class CspApi {
   }
 
   /**
-   * Put one person on the scheme.
+   * HR-assisted joining (§4.3): enrol one worker, in person at their MDA.
+   *
+   * <p>The officer verifies the worker with documents, the consent is
+   * recorded as assisted with the officer's identity on it, and the enrolment
+   * runs on the same consent-gated path as self-service. There is no
+   * officer-only enrolment that skips consent — and no list version: every
+   * worker is verified in person, one at a time.
    *
    * <p>The NIN goes up and never comes back: the server stores a hash to match
    * on and a ciphertext to re-send with, and no response carries it. Nothing on
    * this client should keep it either — it lives in the form state for as long
    * as the officer is typing and goes when the screen is done with it.
    */
-  enrol(sponsorId: string, body: NewMember): Promise<Enrolled> {
-    return this.call('POST', `/v1/sponsors/${sponsorId}/members`, body)
-  }
-
-  /** The same thing for a list, which answers with what it could not do. */
-  enrolAll(sponsorId: string, members: NewMember[]): Promise<BulkEnrolment> {
-    return this.call('POST', `/v1/sponsors/${sponsorId}/members/batch`, { members })
+  assistedJoining(sponsorId: string, body: AssistedJoining): Promise<Enrolled> {
+    return this.call('POST', `/v1/sponsors/${sponsorId}/joining/assisted`, body)
   }
 
   /**
@@ -581,24 +605,12 @@ export class CspApi {
     method: string,
     path: string,
     body?: unknown,
-    options: { anonymous?: boolean; retried?: boolean; raw?: boolean; binary?: boolean } = {},
+    options: { anonymous?: boolean; raw?: boolean; binary?: boolean } = {},
   ): Promise<T> {
     const headers: Record<string, string> = {}
     if (body !== undefined) headers['Content-Type'] = 'application/json'
 
     const held = this.tokens.read()
-
-    // A cold start on the phone carries the device-bound refresh token but no
-    // access token — the access token was only ever in memory. Redeeming it up
-    // front is one round trip; discovering the same thing from a 401 is two.
-    if (!options.anonymous && !options.retried && held && !held.accessToken && held.refreshToken) {
-      if (!(await this.refresh())) {
-        this.tokens.clear()
-        this.onSignedOut?.()
-        throw new ApiError(401, 'unauthenticated', 'Your session has ended. Sign in again.')
-      }
-      return this.call<T>(method, path, body, { ...options, retried: true })
-    }
 
     if (!options.anonymous && held?.accessToken) {
       headers.Authorization = `Bearer ${held.accessToken}`
@@ -609,14 +621,6 @@ export class CspApi {
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
     })
-
-    // An expired access token is recoverable exactly once. Retrying forever
-    // against a dead refresh token would turn one stale session into a loop.
-    if (response.status === 401 && !options.anonymous && !options.retried && held?.refreshToken) {
-      if (await this.refresh()) {
-        return this.call<T>(method, path, body, { ...options, retried: true })
-      }
-    }
 
     if (response.status === 204) return undefined as T
 
@@ -638,9 +642,9 @@ export class CspApi {
      * A response that is not JSON — an export, today.
      *
      * Through the same method rather than its own fetch, because everything
-     * above this line is the part worth sharing: the bearer token, the one
-     * recoverable 401, the single in-flight refresh. A second fetch elsewhere
-     * would be a second place for a session to go stale differently.
+     * above this line is the part worth sharing: the bearer token, and the
+     * single sign-out on a 401. A second fetch elsewhere would be a second
+     * place for a session to go stale differently.
      */
     if (response.ok && options.raw) {
       return { text, headers: response.headers } as T
@@ -659,30 +663,6 @@ export class CspApi {
     }
 
     return payload as T
-  }
-
-  private refresh(): Promise<boolean> {
-    // Collapse concurrent refreshes: a screen that fires four requests on load
-    // would otherwise spend four refresh tokens and win three races.
-    this.refreshing ??= (async () => {
-      try {
-        const held = this.tokens.read()
-        if (!held?.refreshToken) return false
-        const response = await fetch(`${this.baseUrl}/v1/auth/refresh`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ refreshToken: held.refreshToken }),
-        })
-        if (!response.ok) return false
-        this.tokens.write((await response.json()) as Tokens)
-        return true
-      } catch {
-        return false
-      } finally {
-        this.refreshing = null
-      }
-    })()
-    return this.refreshing
   }
 }
 

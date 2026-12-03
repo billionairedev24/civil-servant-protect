@@ -38,7 +38,13 @@ export interface Session {
 
 export interface Tokens {
   accessToken: string
-  refreshToken: string
+  /**
+   * Absent now: a member verification session issues no refresh token
+   * (Appendix B.1 — minutes, bound to one member), and the console adopts
+   * only an access token from the authorization server. The field survives
+   * as optional so a session written before this change still reads.
+   */
+  refreshToken?: string
   expiresIn: number
   role: string
   memberId: string | null
@@ -451,28 +457,99 @@ export interface NewMember {
   beneficiaries?: { name: string; relation: string; msisdn?: string; sharePct: number }[]
 }
 
+/**
+ * What enrolment through the joining flow returns.
+ *
+ * The mandate is the payroll deduction: `contributionMinor` is what leaves
+ * the pay each month from `inForceSince`, authorised by the consent record
+ * that produced `mandateId`. There is no collection rail to choose — a
+ * mandate is always a payroll deduction.
+ */
 export interface Enrolled {
   memberId: string
   cspId: string
   tier: Tier
-  priceMinor: number
+  contributionMinor: number
   inForceSince: string
-  collectionRail: string
+  mandateId: string
   beneficiariesNamed: boolean
 }
 
 /**
- * What a list of new starters did.
+ * The joining flow's wire types (§4.2).
  *
- * Both halves matter. `enrolled` is the good news, and `rejected` carries the
- * spreadsheet line number and the reason — a file of two hundred with three bad
- * NINs enrols a hundred and ninety-seven people and names the three.
+ * `JoiningResolved` is what identify returns: the record the source matched,
+ * the phone the code will go to (masked — the full number is never sent to a
+ * screen), and the member's status, which decides what happens after the code
+ * is verified: an invited member goes on to consent, an enrolled member goes
+ * straight in. `reviewReason` is set only when `needsReview` is true.
  */
-export interface BulkEnrolment {
-  submitted: number
-  enrolled: number
-  members: Enrolled[]
-  rejected: { row: number; name: string; reason: string }[]
+export interface JoiningResolved {
+  joiningId: string
+  memberId: string | null
+  fullName: string
+  mda: string
+  grade: string | null
+  maskedPhone: string | null
+  needsReview: boolean
+  reviewReason: string | null
+  status: string
+  cspId: string | null
+}
+
+export interface JoiningChallenge {
+  challengeId: string
+  expiresIn: number
+  devCode?: string
+}
+
+export interface JoiningVerified {
+  accessToken: string
+  expiresIn: number
+  memberId: string
+  cspId: string
+}
+
+export interface TierOption {
+  tierId: Tier
+  name: string
+  contributionMinor: number
+  benefitMinor: number
+  /** Gross pay less this tier's contribution, when the pay is on record. */
+  takeHomeMinor: number | null
+  recommended: boolean
+}
+
+export interface ConsentPreview {
+  fullName: string
+  mda: string
+  grade: string | null
+  grossPayMonthlyMinor: number | null
+  source: string
+  recommendedTierId: Tier
+  tiers: TierOption[]
+}
+
+export interface Consented {
+  consentRecordId: string
+  tierId: Tier
+  contributionMinor: number
+  benefitMinor: number
+}
+
+/**
+ * HR-assisted joining (§4.3): one worker, verified in person by the officer.
+ *
+ * The worker must already be on the invited roster — the officer gives the NIN
+ * or the service number, not the name and date of birth, because those already
+ * exist on the record. There is deliberately no list version: every worker is
+ * verified in person, one at a time.
+ */
+export interface AssistedJoining {
+  nin?: string
+  serviceNo?: string
+  tier: Tier
+  beneficiaries?: { name: string; relation: string; msisdn?: string; sharePct: number }[]
 }
 
 /**

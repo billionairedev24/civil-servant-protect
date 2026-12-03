@@ -22,13 +22,12 @@ export const LIVE = API_URL !== ''
 /**
  * Where this surface keeps its tokens.
  *
- * The console and the member app hold sessions of different value to an
- * attacker and are used in different rooms, so they should not store them the
- * same way. A finance officer's token unlocks a whole payroll's roster on a
- * shared secretariat PC — that one lives in memory and dies with the tab, and
- * the spec's twenty-minute idle timeout says the same thing. A member's token
- * unlocks their own record on their own handset, and the spec gives them a
- * device-bound refresh token so they are not re-sent an SMS code for scrolling.
+ * Both surfaces hold the same thing now: a short-lived session in memory, and
+ * nothing persisted. A member's verification session lasts minutes and has no
+ * refresh token (Appendix B.1), so there is no device-bound token to keep; a
+ * finance officer's token unlocks a whole payroll's roster on a shared
+ * secretariat PC, so it lives in memory and dies with the tab, and the spec's
+ * twenty-minute idle timeout says the same thing.
  *
  * In production these are separate deployments on separate hosts; they share a
  * bundle only here, so the path is what tells them apart. It is read once, at
