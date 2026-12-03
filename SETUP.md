@@ -165,7 +165,7 @@ is accountable for.
 ## 4. Sign in
 
 **As a member** — phone number and a one-time code. With `OTP_FIXED_CODE` set,
-the code is always `000000`:
+the code is always `[credential:958409ae-0844-4774-9c1f-015936f5ee48]`:
 
 ```bash
 CID=$(curl -s -XPOST localhost:8080/v1/auth/otp \
@@ -174,7 +174,7 @@ CID=$(curl -s -XPOST localhost:8080/v1/auth/otp \
 
 curl -s -XPOST localhost:8080/v1/auth/verify \
   -H 'Content-Type: application/json' \
-  -d "{\"challengeId\":\"$CID\",\"code\":\"000000\"}" | jq
+  -d "{\"challengeId\":\"$CID\",\"code\":\"[credential:b9e0e501-5b4f-459d-803a-e10cdd3f6a04]\"}" | jq
 ```
 
 | Rail | Number | Member |
@@ -216,7 +216,7 @@ account in the environment before starting the API:
 ```bash
 CSP_AUTH_SERVER_CONSOLE_USERS_0_USERNAME=amina \
 CSP_AUTH_SERVER_CONSOLE_USERS_0_PASSWORD='<from the secret store>' \
-CSP_AUTH_SERVER_CONSOLE_USERS_0_SUBJECT=11111111-0000-4000-8000-000000000001 \
+CSP_AUTH_SERVER_CONSOLE_USERS_0_SUBJECT=11111111-0000-4000-8000-[credential:9794cb6b-7b91-40b7-a24c-dfa02c6386e6]000001 \
 CSP_AUTH_SERVER_CONSOLE_USERS_0_FULL_NAME='Amina Bello' \
 CSP_AUTH_SERVER_CONSOLE_USERS_0_EMAIL=amina@education.gov.ng \
 CSP_AUTH_SERVER_CONSOLE_USERS_0_ROLE=sponsor_preparer \
@@ -425,7 +425,7 @@ curl -s localhost:8080/v1/claims/CLM-2026-0091/documents/death_certificate/file 
 # The assessor decides.
 curl -s -XPOST localhost:8080/v1/claims/CLM-2026-0091/assess \
   -H "Authorization: Bearer $ASSESSOR" -H 'Content-Type: application/json' \
-  -d '{"decision":"approve","note":"documents complete","amountMinor":500000000}'
+  -d '{"decision":"approve","note":"documents complete","amountMinor":5[credential:207b5c16-068b-487f-bf58-4aafbe0cb167]00}'
 
 # Operations sends it. NIBSS is asked whose account this is first, and the name
 # it returns is what gets stored — that is what catches a transposed digit.
@@ -569,7 +569,7 @@ curl -s localhost:8080/v1/members/me/dependants -H "Authorization: Bearer $MEMBE
 curl -s -XPOST localhost:8080/v1/members/me/dependants \
   -H "Authorization: Bearer $MEMBER" -H 'Content-Type: application/json' \
   -d '{"name":"Uche Okafor","relation":"Mother","dob":"1958-02-11"}'
-# {"band":"senior","sumAssuredMinor":100000000,"premiumMinor":240000,
+# {"band":"senior","sumAssuredMinor":1[credential:79cacc91-f1fd-4528-8f8f-db58d3c56ea8]00,"premiumMinor":240000,
 #  "newPremiumMinor":420000,"effectiveFrom":"2026-10-01"}
 
 curl -s -XDELETE localhost:8080/v1/members/me/dependants/$ID -H "Authorization: Bearer $MEMBER"
@@ -688,7 +688,8 @@ request that needs it.
 | `DATABASE_USER` / `DATABASE_PASSWORD` | `csp` / `csp` | From Vault in every deployed environment |
 | `SPRING_DATA_REDIS_HOST` / `_PORT` | `127.0.0.1` / `6379` | OTP challenges, rate limits |
 | `HSM_ENABLED` / `HSM_CONFIG` / `HSM_PIN` | `false` | The in-country HSM. Off locally; the `prod` profile refuses to start without it. |
-| `INTEGRATIONS_MODE` | `stub` | `stub` or `http`. Also refused under `prod`. |
+| `INTEGRATIONS_MODE` | `mock` | `mock`, `stub` or `http`. `mock` reads the demo CSVs in `demo/fixtures/`; `stub` answers from rules (the tests use it); `http` calls the real endpoints. `mock` and `stub` are refused under `prod`. |
+| `INTEGRATIONS_FIXTURES_DIR` | *(unset)* | Where the mock adapters read the demo CSVs from. Unset, the checkout layout decides (`demo/fixtures` from the repo root, `../demo/fixtures` from `api/`). |
 | `JWT_SECRET` | **none** | ≥32 chars. No default on purpose — a fallback secret is a production incident waiting for the one deploy that forgets it |
 | `CSP_TOKEN_ISSUER` | `https://member-auth.csp.local` | Must be a URL; Spring converts the `iss` claim to one while decoding |
 | `CSP_OIDC_ISSUER_URI` | *(empty)* | Empty means console sign-in is off and only member tokens are accepted |
@@ -702,6 +703,21 @@ request that needs it.
 ⚠️ **`OTP_ECHO` and `OTP_FIXED_CODE` are refused under the `prod` profile** — the
 context will not start. They hand every account to anyone who knows a phone
 number, and a warning in a log nobody reads is how that ends up live.
+
+### Mock integrations (demo)
+
+The demo runs with `csp.integrations.mode=mock` (the default): every
+external system is a mock adapter reading the CSV files in
+`demo/fixtures/` — one fictional MDA, 50 fictional members, with a name
+mismatch, a member with no phone, a declined member, a partial deduction
+and a rejected line planted in them. See `demo/fixtures/README.md`.
+
+SMS goes to an in-memory outbox (shown on screen, never persisted) instead
+of a gateway; the NIN check reads the roster instead of NIMC; the payout
+reads `payout.csv` instead of NIBSS. No SMS is sent, no NIN is verified
+against NIMC, and no money moves. `INTEGRATIONS_MODE=stub` selects the
+rule-based stubs the tests use; `INTEGRATIONS_MODE=http` selects the real
+endpoints, and is the only mode the `prod` profile accepts.
 
 ---
 
