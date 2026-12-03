@@ -22,8 +22,7 @@ public record CspProperties(
     @NotBlank
         @Size(min = 32, message = "csp.jwt-secret must be at least 32 characters")
         String jwtSecret,
-    Duration accessTokenTtl,
-    Duration refreshTokenTtl,
+    Duration verificationSessionTtl,
     List<String> corsOrigins,
     /**
      * Issuer for the tokens this service mints.
@@ -38,8 +37,12 @@ public record CspProperties(
     Otp otp) {
 
   public CspProperties {
-    accessTokenTtl = accessTokenTtl == null ? Duration.ofMinutes(20) : accessTokenTtl;
-    refreshTokenTtl = refreshTokenTtl == null ? Duration.ofHours(8) : refreshTokenTtl;
+    // A member verification session (Appendix B.1): minutes, bound to one
+    // member, no refresh token. Ten minutes is long enough to read the
+    // consent screen and short enough that a phone left on a desk stops
+    // being a session on its own.
+    verificationSessionTtl =
+        verificationSessionTtl == null ? Duration.ofMinutes(10) : verificationSessionTtl;
     corsOrigins =
         corsOrigins == null || corsOrigins.isEmpty()
             ? List.of("http://localhost:[*]", "http://127.0.0.1:[*]")

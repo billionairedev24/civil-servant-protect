@@ -6,76 +6,59 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
-import ng.csp.api.web.ApiException;
-import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ * Verification, not sign-in.
+ *
+ * <p>Members never sign in: they verify with a one-time code inside the
+ * joining flow ({@code /v1/joining}) and hold a short-lived session bound to
+ * one member, with no refresh token (Appendix B.1). The only verification
+ * door left here is the relative's: somebody claiming on a member who has
+ * died, verified against the member's CSP-ID and a phone number already named
+ * on that member's record. Console roles come through the authorization
+ * server instead — see {@link ng.csp.api.config.SecurityConfig}.
+ */
 @RestController
 @RequestMapping("/v1")
 public class AuthController {
 
   private final AuthService auth;
   private final TokenService tokens;
-  private final JwtDecoder decoder;
 
-  public AuthController(AuthService auth, TokenService tokens, JwtDecoder decoder) {
+  public AuthController(AuthService auth, TokenService tokens) {
     this.auth = auth;
     this.tokens = tokens;
-    this.decoder = decoder;
   }
-
-  public record OtpRequest(@NotBlank @Size(min = 7, max = 20) String msisdn) {}
 
   public record OtpResponse(UUID challengeId, long expiresIn, String devCode) {}
-
-  @PostMapping("/auth/otp")
-  public OtpResponse otp(@Valid @RequestBody OtpRequest body) {
-    var challenge = auth.startChallenge(body.msisdn());
-    return new OtpResponse(challenge.challengeId(), challenge.expiresIn(), challenge.devCode());
-  }
 
   public record VerifyRequest(
       @NotNull UUID challengeId,
       @NotBlank @Pattern(regexp = "^\\d{6}$", message = "The code is six digits") String code) {}
 
-  public record TokenResponse(
-      String accessToken,
-      String refreshToken,
-      long expiresIn,
-      String role,
-      UUID memberId,
-      UUID sponsorId) {}
-
-  @PostMapping("/auth/verify")
-  public TokenResponse verify(@Valid @RequestBody VerifyRequest body) {
-    var session = auth.verify(body.challengeId(), body.code());
-    var issued = tokens.issue(session);
-    return new TokenResponse(
-        issued.accessToken(),
-        issued.refreshToken(),
-        issued.expiresIn(),
-        session.role().wire(),
-        session.memberId(),
-        session.sponsorId());
-  }
+  /**
+   * A verification session: an access token, an expiry, and the member it is
+   * bound to. No refresh token — when it expires, the holder verifies again.
+   */
+  public record VerificationResponse(
+      String accessToken, long expiresIn, String role, UUID memberId, UUID sponsorId) {}
 
   public record KinOtpRequest(
       @NotBlank @Size(min = 6, max = 24) String cspId,
       @NotBlank @Size(min = 7, max = 20) String msisdn) {}
 
   /**
-   * The other door: somebody claiming on a member who has died.
+   * The relative's door: somebody claiming on a member who has died.
    *
-   * <p>Separate from {@code /auth/otp} rather than a flag on it, because it authenticates a
-   * different person against different facts and issues a session that sees different things. A
-   * branch inside one endpoint is how the wrong one gets issued.
+   * <p>Separate from the joining flow rather than a flag on it, because it verifies a different
+   * person against different facts and issues a session that sees different things. A branch
+   * inside one endpoint is how the wrong one gets issued.
    */
   @PostMapping("/auth/kin/otp")
   public OtpResponse kinOtp(@Valid @RequestBody KinOtpRequest body) {
@@ -84,54 +67,15 @@ public class AuthController {
   }
 
   @PostMapping("/auth/kin/verify")
-  public TokenResponse kinVerify(@Valid @RequestBody VerifyRequest body) {
+  public VerificationResponse kinVerify(@Valid @RequestBody VerifyRequest body) {
     var session = auth.verifyKin(body.challengeId(), body.code());
-    var issued = tokens.issue(session);
-    return new TokenResponse(
+    var issued = tokens.issueVerification(session);
+    return new VerificationResponse(
         issued.accessToken(),
-        issued.refreshToken(),
         issued.expiresIn(),
         session.role().wire(),
         session.memberId(),
         session.sponsorId());
-  }
-
-  public record RefreshRequest(@NotBlank String refreshToken) {}
-
-  @PostMapping("/auth/refresh")
-  public TokenResponse refresh(@Valid @RequestBody RefreshRequest body) {
-    Jwt jwt;
-    try {
-      jwt = decoder.decode(body.refreshToken());
-    } catch (Exception e) {
-      throw ApiException.unauthorized("Your session has expired. Sign in again.");
-    }
-    var session = TokenService.sessionOf(jwt, "refresh");
-    if (session == null) {
-      throw ApiException.unauthorized("That token cannot be used to refresh.");
-    }
-    var checked = auth.revalidate(session);
-    var issued = tokens.issue(checked);
-    return new TokenResponse(
-        issued.accessToken(),
-        issued.refreshToken(),
-        issued.expiresIn(),
-        checked.role().wire(),
-        checked.memberId(),
-        checked.sponsorId());
-  }
-
-  public record AttestRequest(
-      @NotBlank @Size(min = 8) String deviceId,
-      @NotBlank @Pattern(regexp = "android|ios") String platform,
-      @NotBlank @Size(min = 32) String publicKey,
-      String label) {}
-
-  /** Phone only. A browser has no device to attest. */
-  @PostMapping("/devices/attest")
-  public Map<String, Boolean> attest(SessionUser session, @Valid @RequestBody AttestRequest body) {
-    auth.attestDevice(session, body.deviceId(), body.platform(), body.publicKey(), body.label());
-    return Map.of("trusted", true, "revocable", true);
   }
 
   public record SessionResponse(
@@ -144,14 +88,28 @@ public class AuthController {
       UUID memberId,
       UUID sponsorId) {}
 
-  /** Who am I — what every surface calls on load to paint its chrome. */
+  /**
+   * Who am I — what every surface calls on load to paint its chrome.
+   *
+   * <p>A member verification session has no user row, so the name comes from
+   * the member record; a console session reads it from the administrator's
+   * row. Either way the permissions are what the shell greys buttons with.
+   */
   @GetMapping("/auth/session")
   public SessionResponse session(SessionUser session) {
-    var profile = auth.profileOf(session.userId()).orElse(new AuthService.Profile(null, null));
+    String name;
+    String email = null;
+    if (session.memberId() != null) {
+      name = auth.memberDisplayName(session.memberId()).orElse(null);
+    } else {
+      var profile = auth.profileOf(session.userId()).orElse(new AuthService.Profile(null, null));
+      name = profile.name();
+      email = profile.email();
+    }
     return new SessionResponse(
         session.userId(),
-        profile.name(),
-        profile.email(),
+        name,
+        email,
         session.role().wire(),
         session.role().label(),
         // The console greys out what a role cannot do rather than hiding it, so

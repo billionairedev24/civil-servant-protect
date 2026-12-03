@@ -8,7 +8,7 @@ import ng.csp.api.crypto.KeyVault;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 
-/** Mints the access and refresh tokens. Verification is Spring Security's resource server. */
+/** Mints member verification sessions. Verification is Spring Security's resource server. */
 @Service
 public class TokenService {
 
@@ -17,17 +17,16 @@ public class TokenService {
   public static final String CLAIM_SPONSOR_ID = "sponsorId";
   public static final String CLAIM_DEVICE_ID = "deviceId";
   /**
-   * Access and refresh tokens are distinguished by a claim and checked on use. A refresh token is
-   * long-lived on purpose, and accepting one wherever an access token is expected quietly turns a
-   * 20-minute window into eight hours.
+   * Tokens are distinguished by a claim and checked on use. The only kind this
+   * service mints is "access" — a verification session, minutes long — and a
+   * token of any other kind presented as one is refused by {@link #sessionOf}.
    */
   public static final String CLAIM_KIND = "kind";
 
 
   private final com.nimbusds.jose.JWSSigner signer;
   private final com.nimbusds.jose.JWSHeader header;
-  private final Duration accessTtl;
-  private final Duration refreshTtl;
+  private final Duration verificationTtl;
   private final String issuer;
 
   /**
@@ -71,16 +70,30 @@ public class TokenService {
     } catch (com.nimbusds.jose.JOSEException e) {
       throw new IllegalStateException("Could not build the token signer", e);
     }
-    this.accessTtl = props.accessTokenTtl();
-    this.refreshTtl = props.refreshTokenTtl();
+    this.verificationTtl = props.verificationSessionTtl();
     this.issuer = props.tokenIssuer();
   }
 
-  public record Tokens(String accessToken, String refreshToken, long expiresIn) {}
+  /**
+   * A member verification session (final design Appendix B.1).
+   *
+   * <p>Minutes, bound to one member, no refresh token. The access token is the
+   * session: when it expires the member verifies again, which is the point —
+   * a member never holds a credential that outlives the few minutes they are
+   * using the scheme. The token kind stays "access" so the resource server
+   * and the role mapping treat it like any other access token; the short TTL
+   * and the absence of a refresh token are what make it a verification
+   * session rather than a sign-in.
+   */
+  public record Verification(String accessToken, long expiresIn, String memberId) {}
 
-  public Tokens issue(SessionUser user) {
-    return new Tokens(
-        mint(user, "access", accessTtl), mint(user, "refresh", refreshTtl), accessTtl.toSeconds());
+  public Verification issueVerification(SessionUser user) {
+    if (user.memberId() == null) {
+      throw new IllegalArgumentException("A verification session is bound to one member.");
+    }
+    return new Verification(
+        mint(user, "access", verificationTtl), verificationTtl.toSeconds(),
+        user.memberId().toString());
   }
 
   private String mint(SessionUser user, String kind, Duration ttl) {

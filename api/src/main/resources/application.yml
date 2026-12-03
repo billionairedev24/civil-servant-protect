@@ -66,8 +66,10 @@ management:
 
 csp:
   jwt-secret: ${JWT_SECRET:}
-  access-token-ttl: ${ACCESS_TOKEN_TTL:20m}
-  refresh-token-ttl: ${REFRESH_TOKEN_TTL:8h}
+  # A member verification session (Appendix B.1): minutes, bound to one
+  # member, no refresh token. The console's own tokens come from the
+  # authorization server and never touch this value.
+  verification-session-ttl: ${VERIFICATION_SESSION_TTL:10m}
   # Origin patterns, not exact origins — see SecurityConfig#corsSource. The
   # default is loopback on any port, which covers `npm run dev` (5173),
   # `npm run preview` (4173) and the browser tests. Deployment replaces it.

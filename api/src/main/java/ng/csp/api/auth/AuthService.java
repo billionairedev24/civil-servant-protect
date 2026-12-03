@@ -15,12 +15,26 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Member sign-in: NIN+DOB lookup, SMS OTP, device-bound refresh token.
+ * Verification, not sign-in (final design Appendix B).
  *
- * <p>This path is only ever for members and next of kin. Console roles authenticate against Keycloak
- * — see {@code SecurityConfig} — because a finance officer has an MDA account and TOTP, while a
- * civil servant on a Tecno in a village has a phone number and nothing else. Trying to serve both
- * with one mechanism makes one of them worse.
+ * <p>Two populations, two models. Members never have accounts: they verify
+ * with a one-time code to the phone on record and hold a short-lived session
+ * bound to one member (see {@link ng.csp.api.enrolment.JoiningService} and
+ * {@link TokenService#issueVerification}). There is no member sign-in here
+ * any more — no {@code /auth/otp}, no refresh token, no device attestation,
+ * no users row for a member.
+ *
+ * <p>What is left here is the other door: a relative claiming on a member who
+ * has died, verified against the member's CSP-ID and a phone number already
+ * named on that member's record. That session is a verification session too
+ * — bound to the member, minutes long, no account created for the relative.
+ *
+ * <p>Console roles authenticate against the authorization server — see
+ * {@link ng.csp.api.config.SecurityConfig} — because a finance officer has an
+ * MDA account and TOTP, while a civil servant on a Tecno in a village has a
+ * phone number and nothing else. {@link #resolveOidcUser} is the join between
+ * that server's identity and our audit trail, and it is the only thing here
+ * that still writes a {@code users} row: administrators, and only them.
  */
 @Service
 public class AuthService {
@@ -43,62 +57,18 @@ public class AuthService {
   public record Challenge(UUID challengeId, long expiresIn, String devCode) {}
 
   /**
-   * Start a sign-in.
+   * The code, the attempt count and the lock — shared by every door that
+   * verifies a one-time code.
    *
-   * <p>Answers identically whether or not the number is known. Telling an unknown caller "no such
-   * member" turns this endpoint into a way to find out who is enrolled, which for an insurance
-   * scheme covering named civil servants is a privacy leak.
+   * <p>One implementation, because two implementations of "how many wrong
+   * codes before we lock" is one implementation and one bypass. Consumes the
+   * challenge on success, so there is nothing left to replay.
    */
-  public Challenge startChallenge(String rawMsisdn) {
-    var msisdn = Msisdn.normalise(rawMsisdn);
-
-    if (otp.isLocked(msisdn)) {
-      throw ApiException.tooManyRequests(
-          "Too many wrong codes. Try again in %d minutes.".formatted(OtpStore.LOCK.toMinutes()));
-    }
-
-    var code = props.otp().fixedCode() != null ? props.otp().fixedCode() : randomCode();
-    var id = otp.create(msisdn, code);
-
-    /*
-     * The code goes out only to a number we know.
-     *
-     * The response above is identical either way — see this method's contract —
-     * so an unknown caller learns nothing, and we do not pay to text a stranger
-     * or let someone use this endpoint as a free SMS gun pointed at a number
-     * they do not own.
-     *
-     * A failure here does not fail the sign-in. The challenge is already in
-     * Redis, `OTP_ECHO` may be on for a demo, and a member who never receives
-     * the SMS is better served by "resend" than by a 500 — the attempt is in
-     * the replay log either way, which is where an operator would look.
-     */
-    if (isKnown(msisdn)) {
-      try {
-        comms.sendOtp(msisdn, code, id.toString());
-      } catch (ReplayLog.AlreadyDone e) {
-        log.info("otp for challenge {} was already sent", id);
-      } catch (RuntimeException e) {
-        log.warn("could not send the sign-in code for challenge {}: {}", id, e.getMessage());
-      }
-    }
-
-    return new Challenge(
-        id, OtpStore.CHALLENGE_TTL.toSeconds(), props.otp().echo() ? code : null);
-  }
-
-  /**
-   * The code, the attempt count and the lock — shared by both sign-in doors.
-   *
-   * <p>Lifted out of {@code verify} when the next-of-kin flow arrived rather than copied, because
-   * two implementations of "how many wrong codes before we lock" is one implementation and one
-   * bypass.
-   */
-  private OtpStore.Challenge checkCode(UUID challengeId, String code) {
+  public OtpStore.Challenge verifyChallenge(UUID challengeId, String code) {
     var challenge =
         otp.find(challengeId)
             .orElseThrow(
-                () -> ApiException.unauthorized("That sign-in has expired. Ask for a new code."));
+                () -> ApiException.unauthorized("That code has expired. Ask for a new one."));
 
     if (!OtpStore.matches(challenge.codeHash(), code)) {
       var attempts = otp.recordFailure(challengeId);
@@ -117,39 +87,8 @@ public class AuthService {
     return challenge;
   }
 
-  /** Exchange a code for a session. */
-  @Transactional
-  public SessionUser verify(UUID challengeId, String code) {
-    var challenge = checkCode(challengeId, code);
-    var user =
-        db.sql(
-                """
-                SELECT id, role, member_id, sponsor_id
-                  FROM users
-                 WHERE msisdn = :m AND disabled_at IS NULL
-                   AND role IN ('member', 'next_of_kin')
-                """)
-            .param("m", challenge.msisdn())
-            .query(
-                (rs, n) ->
-                    new SessionUser(
-                        rs.getObject("id", UUID.class),
-                        Role.fromWire(rs.getString("role")),
-                        rs.getObject("member_id", UUID.class),
-                        rs.getObject("sponsor_id", UUID.class),
-                        null))
-            .optional()
-            // The number passed the code check but belongs to nobody, or belongs
-            // to a console account that must come through Keycloak. Same generic
-            // answer either way, for the same reason as above.
-            .orElseThrow(() -> ApiException.unauthorized("We could not sign you in with that number."));
-
-    touch(user.userId());
-    return user;
-  }
-
   /**
-   * Start a sign-in for somebody claiming on a member who has died.
+   * Start a verification for somebody claiming on a member who has died.
    *
    * <p>Two facts together: the member's CSP-ID, which is printed on their card and is guessable —
    * they run in sequence — and a phone number that is already on that member's record as a
@@ -157,9 +96,9 @@ public class AuthService {
    * works through CSP-IDs against a number they control finds nothing, because the number has to be
    * on the record they are guessing at.
    *
-   * <p>Answers identically whether or not the pair matched, for the same reason the member flow
+   * <p>Answers identically whether or not the pair matched, for the same reason a member lookup
    * does: a different answer turns this into a way to ask whether a given person is enrolled, or
-   * who is named on their policy.
+   * who is named on their record.
    */
   public Challenge startKinChallenge(String cspId, String rawMsisdn) {
     var msisdn = Msisdn.normalise(rawMsisdn);
@@ -208,124 +147,56 @@ public class AuthService {
   }
 
   /**
-   * Exchange a code for a next-of-kin session.
+   * Exchange a code for a next-of-kin verification session.
    *
    * <p>The member was pinned when the challenge was made. Re-deriving it here from the phone number
-   * would pick one of possibly several records, and picking the wrong one means opening a claim
-   * against a living person.
+   * would pick one of possibly several records, and picking the wrong one means opening a benefit
+   * request against a living person.
+   *
+   * <p>No account is created for the relative. A relative is very often a member themselves — two
+   * civil servants married to each other name each other — and members do not have accounts any
+   * more. The session is bound to the member they are claiming on, lasts minutes, and that is
+   * all it is: the user id on it is the member's id, so nothing downstream can mistake it for an
+   * administrator's identity.
    */
   @Transactional
   public SessionUser verifyKin(UUID challengeId, String code) {
-    var challenge = checkCode(challengeId, code);
+    var challenge = verifyChallenge(challengeId, code);
 
     var about = challenge.aboutMemberId();
     if (about == null) {
       // The code was right and the pair never matched — the challenge was made
       // for a CSP-ID and number that do not go together. Same wording as a
       // member whose number is unknown.
-      throw ApiException.unauthorized("We could not sign you in with those details.");
+      throw ApiException.unauthorized("We could not verify you with those details.");
     }
 
-    /*
-     * One account per (relative, member), created the first time they claim.
-     *
-     * Not provisioned at enrolment: most beneficiaries never make a claim, and
-     * an account nobody has ever used is a credential sitting in a table.
-     *
-     * The number is deliberately *not* written to `users.msisdn`, which is
-     * UNIQUE. A relative is very often a member themselves — two civil servants
-     * married to each other name each other, which is the common case rather
-     * than the odd one — so their number already has a row. Writing it again
-     * would collide on the first claim of that kind, and if the constraint were
-     * ever relaxed the member sign-in would find two rows for one number and
-     * fail on a number that had worked for years. The identity here is the
-     * subject: this person, claiming on this member.
-     */
-    var user =
+    var named =
         RlsScope.runUnscoped(
             () ->
                 db.sql(
                         """
-                        INSERT INTO users (oidc_subject, full_name, role, member_id)
-                        SELECT :sub, b.full_name, CAST('next_of_kin' AS user_role), :about
-                          FROM beneficiaries b
-                         WHERE b.member_id = :about AND b.msisdn = :m
-                         LIMIT 1
-                        ON CONFLICT (oidc_subject) DO UPDATE SET last_seen_at = now()
-                        RETURNING id
+                        SELECT count(*)::int FROM beneficiaries
+                         WHERE member_id = :about AND msisdn = :m
                         """)
-                    .param("sub", "kin:%s:%s".formatted(about, challenge.msisdn()))
                     .param("about", about)
                     .param("m", challenge.msisdn())
-                    .query(UUID.class)
-                    .optional()
-                    .orElseThrow(
-                        () ->
-                            ApiException.unauthorized(
-                                "We could not sign you in with those details.")));
+                    .query(Integer.class)
+                    .single());
+    if (named == 0) {
+      throw ApiException.unauthorized("We could not verify you with those details.");
+    }
 
-    return new SessionUser(user, Role.NEXT_OF_KIN, about, null, null);
+    return new SessionUser(about, Role.NEXT_OF_KIN, about, null, null);
   }
 
   /**
-   * Re-check a session before reissuing tokens.
+   * Resolve an authorization-server subject to our user row, creating it on first sign-in.
    *
-   * <p>This is where a revoked handset is turned away — not at the next screen, so a stolen phone
-   * stops working within one token lifetime rather than on whatever screen happens to look.
-   */
-  public SessionUser revalidate(SessionUser session) {
-    var live =
-        db.sql("SELECT 1 FROM users WHERE id = :id AND disabled_at IS NULL")
-            .param("id", session.userId())
-            .query(Integer.class)
-            .optional();
-    if (live.isEmpty()) {
-      throw ApiException.unauthorized("That account is no longer active.");
-    }
-    if (session.deviceId() != null) {
-      var device =
-          db.sql(
-                  """
-                  SELECT 1 FROM devices
-                   WHERE user_id = :u AND device_id = :d AND revoked_at IS NULL
-                  """)
-              .param("u", session.userId())
-              .param("d", session.deviceId())
-              .query(Integer.class)
-              .optional();
-      if (device.isEmpty()) {
-        throw ApiException.unauthorized("This device has been signed out.");
-      }
-    }
-    return session;
-  }
-
-  public void attestDevice(
-      SessionUser session, String deviceId, String platform, String publicKey, String label) {
-    if (session.memberId() == null) {
-      throw ApiException.badRequest("Only a member app attests a device.");
-    }
-    db.sql(
-            """
-            INSERT INTO devices (user_id, device_id, platform, public_key, label)
-            VALUES (:u, :d, :p, :k, :l)
-            ON CONFLICT (user_id, device_id)
-            DO UPDATE SET public_key = EXCLUDED.public_key, revoked_at = NULL
-            """)
-        .param("u", session.userId())
-        .param("d", deviceId)
-        .param("p", platform)
-        .param("k", publicKey)
-        .param("l", label)
-        .update();
-  }
-
-  /**
-   * Resolve a Keycloak subject to our user row, creating it on first sign-in.
-   *
-   * <p>Keycloak owns who a console user is and what realm roles they hold; this table owns the
-   * mapping to a sponsor and the audit identity. Provisioning on first sign-in means an officer
-   * added to the realm can work immediately, without a second admin step nobody remembers.
+   * <p>The authorization server owns who a console user is and what roles they hold; this table
+   * owns the mapping to a sponsor and the audit identity. Provisioning on first sign-in means an
+   * officer added to the server can work immediately, without a second admin step nobody
+   * remembers. Only console roles ever reach this: members and relatives hold no accounts.
    */
   @Transactional
   public SessionUser resolveOidcUser(String subject, String name, String email, Role role, UUID sponsorId) {
@@ -370,6 +241,13 @@ public class AuthService {
 
   public record Profile(String name, String email) {}
 
+  /**
+   * The console profile: name and email off the administrator's user row.
+   *
+   * <p>Member verification sessions have no user row, so this answers empty
+   * for them — the session endpoint reads the member's name from the member
+   * record instead.
+   */
   public Optional<Profile> profileOf(UUID userId) {
     return db.sql("SELECT full_name, email FROM users WHERE id = :id")
         .param("id", userId)
@@ -377,16 +255,12 @@ public class AuthService {
         .optional();
   }
 
-  private boolean isKnown(String msisdn) {
-    return db.sql("SELECT 1 FROM users WHERE msisdn = :m AND disabled_at IS NULL")
-        .param("m", msisdn)
-        .query(Integer.class)
-        .optional()
-        .isPresent();
-  }
-
-  private void touch(UUID userId) {
-    db.sql("UPDATE users SET last_seen_at = now() WHERE id = :id").param("id", userId).update();
+  /** The member's display name, for a verification session that has no user row. */
+  public Optional<String> memberDisplayName(UUID memberId) {
+    return db.sql("SELECT display_name FROM members WHERE id = :id")
+        .param("id", memberId)
+        .query(String.class)
+        .optional();
   }
 
   private String randomCode() {
