@@ -2,7 +2,7 @@ export type PhoneScreen =
   | 'splash' | 'auth' | 'resolve' | 'otp' | 'consent' | 'enrolled'
   | 'home' | 'pay' | 'contrib' | 'id' | 'benefits' | 'benes' | 'family' | 'more'
   | 'beneconf' | 'whychanged'
-  | 'accident' | 'claim' | 'track'
+  | 'claim' | 'track'
 
 /** Left-rail index. Order and grouping are the design's. */
 export const NAV: readonly { id: PhoneScreen; label: string; group: string }[] = [
@@ -18,9 +18,8 @@ export const NAV: readonly { id: PhoneScreen; label: string; group: string }[] =
   { id: 'id', label: 'Protection card', group: 'APP' },
   { id: 'benefits', label: 'Cover + tiers', group: 'APP' },
   { id: 'benes', label: 'Who gets paid', group: 'APP' },
-  { id: 'accident', label: 'Report accident', group: 'CLAIM' },
-  { id: 'claim', label: 'Make a claim', group: 'CLAIM' },
-  { id: 'track', label: 'Track claim', group: 'CLAIM' },
+  { id: 'claim', label: 'Report a death', group: 'BENEFIT CASE' },
+  { id: 'track', label: 'Track benefit case', group: 'BENEFIT CASE' },
   { id: 'family', label: 'Family cover', group: 'APP' },
   { id: 'more', label: 'Profile', group: 'APP' },
   { id: 'beneconf', label: 'Confirm beneficiaries', group: 'APP' },

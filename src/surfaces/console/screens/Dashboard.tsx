@@ -26,7 +26,7 @@ export function ConsoleDashboard() {
   const scheduled = dash.cycle?.scheduledCount ?? 0
   // Of what was scheduled, how much came back accounted for. Derived rather
   // than stated: an officer who is told "99.6%" and separately "57 exceptions"
-  // should be able to check that those are the same claim.
+  // should be able to check that those are the same benefit case.
   const returnedPct =
     scheduled === 0 ? '—' : `${(((scheduled - dash.exceptions.total) / scheduled) * 100).toFixed(1)}%`
 

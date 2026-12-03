@@ -34,7 +34,7 @@ export function WebDashboard() {
   const attn = sponsorLate
     ? {
         title: `Your sponsor has not sent ${period} yet`,
-        body: `${sponsor.org} has not returned the ${period} schedule. Your cover stays in force through the 60-day grace period.`,
+        body: `${sponsor.org} has not returned the ${period} schedule. Your membership stays in force through the 60-day grace period.`,
         cta: 'What this means',
         to: 'contrib' as const,
       }
@@ -71,7 +71,7 @@ export function WebDashboard() {
             {t.greeting}, {summary.member.name.split(' ')[0]}
           </PageTitle>
           <PageSub>
-            {titleCase(summary.cover.tier)} plan · in force since {dayFirst(summary.cover.inForceSince)} ·{' '}
+            {titleCase(summary.benefit.tier)} plan · member since {dayFirst(summary.benefit.memberSince)} ·{' '}
             {sponsor.short}
           </PageSub>
           {failed && <NotLive what="Your account" />}
@@ -116,7 +116,7 @@ export function WebDashboard() {
           <Kicker size={9.5} color="rgba(241,246,243,.85)">{t.if_you_die}</Kicker>
           <div style={{ fontSize: 40, fontWeight: 700, letterSpacing: '-.03em', marginTop: 8 }}>₦5,000,000</div>
           <div style={{ fontSize: 13.5, lineHeight: 1.5, color: 'rgba(241,246,243,.82)', marginTop: 6 }}>
-            {t.paid_to} {payeeNames(t.and)}. {t.accident_amount} ₦10,000,000.
+            {t.paid_to} {payeeNames(t.and)}.
           </div>
           <button
             type="button"
@@ -139,7 +139,7 @@ export function WebDashboard() {
           <div style={{ fontSize: 13.5, lineHeight: 1.5, color: C.mut, marginTop: 7 }}>
             {payroll
               ? `₦2,500 leaves your salary before it reaches you. ${sponsor.org} sends the schedule to us each month.`
-              : '₦2,500 on the 28th from GTBank ••4471. Retried twice before your cover is touched.'}
+              : '₦2,500 on the 28th from GTBank ••4471. Retried twice before your membership is touched.'}
           </div>
           <div style={{ flex: 1 }} />
           <Mono
@@ -221,7 +221,7 @@ export function WebDashboard() {
             style={{ marginTop: 14, alignSelf: 'flex-start', height: 38, padding: '0 17px', fontSize: 13.5 }}
             onClick={() => go('track')}
           >
-            Open claim
+            Open benefit case
           </button>
         </Panel>
       </div>
@@ -260,7 +260,7 @@ export function WebBenefits() {
    * the API's tiers at the API's prices. Nothing here is a figure this screen
    * knows: what a tier pays out is what a family will be told they are owed,
    * and a client holding its own copy is a client that is wrong the day the
-   * policy wording changes.
+   * benefit wording changes.
    */
   const rows = schedule.tiers[0]?.benefits ?? []
 
@@ -287,7 +287,7 @@ export function WebBenefits() {
                   {plan.name}
                 </span>
                 <Mono size={10} color={C.faint} style={{ display: 'block', marginTop: 1 }}>
-                  {naira(plan.priceMinor)}
+                  {naira(plan.contributionMinor)}
                 </Mono>
               </div>
             ))}
@@ -410,7 +410,7 @@ export function WebCard() {
           <div style={{ display: 'flex', gap: 26, marginTop: 22, paddingTop: 16, borderTop: '1px solid rgba(247,246,242,.16)' }}>
             {[
               [t.csp_id, card.cspId],
-              [t.in_force, dayFirst(card.inForceSince)],
+              [t.in_force, dayFirst(card.memberSince)],
               ['TIER', titleCase(card.tier) || TIER_NAMES[tier]],
             ].map(([k, v]) => (
               <div key={k}>
@@ -468,7 +468,7 @@ const FIELD: React.CSSProperties = {
 export function WebFamily() {
   const { t, sponsor } = useWeb()
   const payroll = sponsor.payroll
-  const template = '1.5fr 1fr 1fr 1fr 96px'
+  const template = '1.5fr 1fr 96px'
 
   const { data: family, failed } = useLive(useDependants(DEPENDANTS), DEPENDANTS)
   const { data: summary } = useLive(useSummary(MEMBER_SUMMARY), MEMBER_SUMMARY)
@@ -478,12 +478,11 @@ export function WebFamily() {
   const [person, setPerson] = useState({ name: '', relation: '', dob: '' })
 
   /*
-   * Everyone, and whether they are still covered. A removed dependant is not
-   * deleted — the row is what says they were covered from March to September —
-   * so the screen shows them greyed rather than pretending they never were.
+   * Everyone, and whether they are still on the record. A removed dependant
+   * is not deleted — the row is what says they were on the record from March
+   * to September — so the screen shows them greyed rather than pretending
+   * they never were.
    */
-  const covered = family.dependants.filter((d) => d.active)
-  const topUpMinor = covered.reduce((sum, d) => sum + d.premiumMinor, 0)
 
   return (
     <div className="rise page">
@@ -498,8 +497,6 @@ export function WebFamily() {
             columns={[
               { label: 'PERSON' },
               { label: 'RELATION' },
-              { label: 'COVER', align: 'right' },
-              { label: 'MONTHLY', align: 'right' },
               { label: '', align: 'right' },
             ]}
           />
@@ -516,12 +513,6 @@ export function WebFamily() {
                 <span style={{ display: 'block', fontSize: 12, color: C.faint }}>{dayFirst(d.dob)}</span>
               </div>
               <div style={{ padding: '13px 16px', fontSize: 13.5, color: C.mut }}>{d.relation}</div>
-              <div style={{ padding: '13px 16px', fontSize: 13.5, textAlign: 'right', fontFamily: MONO }}>
-                {d.active ? naira(d.sumAssuredMinor) : 'Removed'}
-              </div>
-              <div style={{ padding: '13px 16px', fontSize: 13.5, textAlign: 'right', fontFamily: MONO }}>
-                {d.active ? `${naira(d.premiumMinor)}/mo` : '—'}
-              </div>
               <div style={{ padding: '13px 16px', textAlign: 'right' }}>
                 {d.active && (
                   <button
@@ -551,13 +542,12 @@ export function WebFamily() {
           <div style={{ fontSize: 13, lineHeight: 1.5, color: C.mut, marginTop: 3 }}>
             {payroll
               ? t.new_total_sub
-              : `${naira(summary.cover.premiumMinor)} own cover + ${naira(topUpMinor)} family top-up, on the same mandate.`}
+              : `${naira(summary.benefit.contributionMinor)} a month, on the same mandate.`}
           </div>
         </div>
-        {/* One figure, and the server's arithmetic: the member's own premium
-            plus what the top-up costs. A screen that adds prices up itself is a
-            screen that can be confidently wrong about money. */}
-        <Mono size={26} weight={500}>{naira(summary.cover.premiumMinor + topUpMinor)}</Mono>
+        {/* One figure: the member's own monthly contribution. Dependants are
+            people on the record, not priced lines, so there is nothing to add. */}
+        <Mono size={26} weight={500}>{naira(summary.benefit.contributionMinor)}</Mono>
       </div>
 
       {remove.data && (
@@ -569,9 +559,7 @@ export function WebFamily() {
             fontSize: 13, lineHeight: 1.5, color: C.mut,
           }}
         >
-          {remove.data.name} is covered to {dayFirst(remove.data.coveredUntil)} — the month is paid
-          for. From {dayFirst(remove.data.effectiveFrom)} the family top-up is{' '}
-          {naira(remove.data.newPremiumMinor)} a month.
+          {remove.data.name} comes off your record from {dayFirst(remove.data.effectiveFrom)}.
         </div>
       )}
 
@@ -629,12 +617,10 @@ export function WebFamily() {
             </label>
           </div>
 
-          {/* What it costs is the server's answer, not this screen's. The age
-              band decides it, and a price a client works out is a price an old
-              app gets wrong. */}
+          {/* Dependants are people on the record, not priced lines — adding one
+              changes nothing about what the member pays. */}
           <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint, marginTop: 10 }}>
-            The price depends on their age band. We quote it when you add them — nothing is charged
-            until the first of next month.
+            Adding someone to your record is free. Nothing is charged for it.
           </div>
 
           <button
@@ -649,7 +635,7 @@ export function WebFamily() {
               )
             }
           >
-            {add.isPending ? 'Getting the price…' : 'Add to my cover'}
+            {add.isPending ? 'Adding…' : 'Add to my family'}
           </button>
 
           {add.data && (
@@ -661,26 +647,11 @@ export function WebFamily() {
                 fontSize: 13, lineHeight: 1.5, color: C.mut,
               }}
             >
-              Added at the {add.data.band} rate: {naira(add.data.sumAssuredMinor)} of cover for{' '}
-              {naira(add.data.premiumMinor)} a month. From {dayFirst(add.data.effectiveFrom)} the
-              family top-up is {naira(add.data.newPremiumMinor)}.
+              Added. {add.data.name} is on your record from {dayFirst(add.data.effectiveFrom)}.
             </div>
           )}
         </div>
       )}
-
-      {/* The employer pays for the member's own cover, never the family top-up —
-          and must never learn who the top-up covers. */}
-      <div
-        style={{
-          marginTop: 14, padding: '14px 16px', borderRadius: 10, background: C.ochreBg,
-          border: `1px solid ${C.ochreBorder}`, fontSize: 13, lineHeight: 1.55, color: C.ochre,
-        }}
-      >
-        {payroll
-          ? `Family top-up is your own money, not the sponsor's. It rides on the same payroll line, so ${sponsor.org} sees one total — never who it covers.`
-          : 'Family top-up is added to your existing mandate. One debit, one reference, so a failed collection never partially covers your household.'}
-      </div>
     </div>
   )
 }

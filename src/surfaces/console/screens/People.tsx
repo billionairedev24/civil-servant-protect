@@ -8,16 +8,16 @@ import { C } from '../../../theme/tokens'
 import { tone } from '../data'
 import { useConsole } from '../state'
 import {
-  LEAVERS_FIXTURE, ROSTER_FIXTURE, SPONSOR_CLAIMS, SPONSOR_DASHBOARD,
+  LEAVERS_FIXTURE, ROSTER_FIXTURE, SPONSOR_BENEFIT_CASES, SPONSOR_DASHBOARD,
 } from '../../../api/fixtures'
 import {
-  useAssistedJoining, useLeave, useLeavers, useRoster, useSponsorClaims, useSponsorDashboard,
+  useAssistedJoining, useLeave, useLeavers, useRoster, useSponsorBenefitCases, useSponsorDashboard,
 } from '../../../api/queries'
 import { NotLive, dayFirst, naira, titleCase, useLive } from '../../../api/live'
 import { useApi } from '../../../api/provider'
 import { useAuth } from '../../../api/auth'
 import { initialsOf } from '../../../data/member'
-import type { Enrolled, Leaver, RosterMember, SponsorClaim } from '../../../api/types'
+import type { Enrolled, Leaver, RosterMember, SponsorBenefitCase } from '../../../api/types'
 
 /**
  * What a member's month looks like, as a row.
@@ -255,9 +255,9 @@ const BLANK = { nin: '', serviceNo: '' }
  * Why somebody came off the payroll.
  *
  * Four, and no fifth. Death is not on this list and must not be added to it:
- * that is a claim, with an assessor, and recording it as a reason for leaving a
- * payroll would let an officer close the record of somebody whose family is owed
- * five million naira. The server refuses it too.
+ * that is a benefit case, with a benefit officer, and recording it as a reason
+ * for leaving a payroll would let an officer close the record of somebody
+ * whose family is owed five million naira. The server refuses it too.
  */
 const LEAVE_REASONS = [
   { code: 'retired', label: 'Retired' },
@@ -531,11 +531,11 @@ export function ConsoleMembers() {
                   )
                 })}
               </div>
-              {/* A death is a claim. Said here, on the screen where somebody
+              {/* A death is a benefit case. Said here, on the screen where somebody
                   would otherwise look for it, rather than only in the 400. */}
               <span style={{ fontSize: 11.5, lineHeight: 1.45, color: C.faint }}>
-                Someone who has died is not removed here — their cover pays out. Start a claim
-                instead.
+                Someone who has died is not removed here — the family benefit pays out. Start a
+                benefit case instead.
               </span>
             </div>
 
@@ -663,7 +663,7 @@ function EnrolledNote({ enrolled }: { enrolled: Enrolled }) {
       </div>
       <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.mut, marginTop: 6 }}>
         {titleCase(enrolled.tier)} plan, {naira(enrolled.contributionMinor)} a month from{' '}
-        {dayFirst(enrolled.inForceSince)}, collected by payroll deduction.
+        {dayFirst(enrolled.memberSince)}, collected by payroll deduction.
         {enrolled.beneficiariesNamed ? '' : ' They still need to name who should be paid.'}
       </div>
     </div>
@@ -701,30 +701,30 @@ function LeftNote({ leaver }: { leaver: Leaver }) {
 }
 
 /**
- * Claims, as much of them as a sponsor is allowed to see. The one thing only
- * the employer can give is confirmation of service on a date — and that single
- * answer is what turns a stuck claim into a payment.
+ * Benefit cases, as much of them as a sponsor is allowed to see. The one thing
+ * only the employer can give is confirmation of service on a date — and that
+ * single answer is what turns a stuck benefit case into a payment.
  */
-export function ConsoleClaims() {
+export function ConsoleBenefitCases() {
   const { data: dash } = useLive(useSponsorDashboard(SPONSOR_DASHBOARD), SPONSOR_DASHBOARD)
-  const { data: claims, failed } = useLive(
-    useSponsorClaims(dash.sponsor.id, SPONSOR_CLAIMS),
-    SPONSOR_CLAIMS,
+  const { data: cases, failed } = useLive(
+    useSponsorBenefitCases(dash.sponsor.id, SPONSOR_BENEFIT_CASES),
+    SPONSOR_BENEFIT_CASES,
   )
 
   const stats = [
-    { v: String(claims.open), k: 'Open on your members', alert: false },
-    { v: String(claims.paidThisYear), k: 'Paid this year', alert: false, green: true },
+    { v: String(cases.open), k: 'Open on your members', alert: false },
+    { v: String(cases.paidThisYear), k: 'Paid this year', alert: false, green: true },
     // Aggregate only. What any one family received is not the employer's to know.
-    { v: millions(claims.paidThisYearMinor), k: 'Paid to families this year', alert: false, green: true },
+    { v: millions(cases.paidThisYearMinor), k: 'Paid to families this year', alert: false, green: true },
   ]
 
   return (
     <>
-      <PageTitle>Claims</PageTitle>
+      <PageTitle>Benefit cases</PageTitle>
       <PageSub style={{ lineHeight: 1.55, maxWidth: 660 }}>
-        Claims are between the member's family and the insurer. You see enough to confirm cover was in force and to
-        support the family — nothing more.
+        Benefit cases are between the member's family and the Benefit Fund. You see enough to confirm membership was
+        in force and to support the family — nothing more.
       </PageSub>
 
       <div
@@ -754,12 +754,12 @@ export function ConsoleClaims() {
         ))}
       </div>
 
-      {failed && <NotLive what="These claims" />}
+      {failed && <NotLive what="These benefit cases" />}
 
-      <Kicker size={9.5} style={{ marginTop: 24 }}>OPEN CLAIMS ON YOUR MEMBERS</Kicker>
+      <Kicker size={9.5} style={{ marginTop: 24 }}>OPEN BENEFIT CASES ON YOUR MEMBERS</Kicker>
       <div style={{ marginTop: 9, display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {claims.claims.map((cl) => {
-          const look = claimLook(cl)
+        {cases.cases.map((cl) => {
+          const look = caseLook(cl)
           const skin = tone(look.tone)
           return (
             <div key={cl.ref} style={{ padding: 15, border: `1px solid ${skin.bc}`, borderRadius: 11, background: C.white }}>
@@ -767,17 +767,14 @@ export function ConsoleClaims() {
                 <Mono size={11.5} color={C.faint} style={{ minWidth: 110 }}>{cl.ref}</Mono>
                 <span style={{ flex: 1, minWidth: 150 }}>
                   <span style={{ display: 'block', fontSize: 14, fontWeight: 600 }}>
-                    {/* "Late" only where the member has died. Writing it on an
-                        accident claim tells an HR officer their colleague is
-                        dead when they are in hospital. */}
-                    {cl.type === 'death' ? `Late ${cl.memberName}` : cl.memberName}
+                    Late {cl.memberName}
                   </span>
                   <span style={{ display: 'block', fontSize: 12, color: C.faint, marginTop: 1 }}>
-                    {look.kind} · opened {dayFirst(cl.openedAt)}
+                    {look.kind} · reported {dayFirst(cl.reportedAt)}
                   </span>
                 </span>
-                {/* No amount. See SponsorClaim — what a family is paid is
-                    between them and the insurer. */}
+                {/* No amount. See SponsorBenefitCase — what a family is paid is
+                    between them and the Benefit Fund. */}
                 <span
                   style={{
                     flex: 'none', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600,
@@ -802,7 +799,7 @@ export function ConsoleClaims() {
                       Confirm {cl.memberName.split(' ')[0]} was in service on the date of the incident
                     </div>
                     <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.mut, marginTop: 2 }}>
-                      The insurer needs one line from the employer. Nothing medical is asked of you.
+                      The Benefit Fund needs one line from the employer. Nothing medical is asked of you.
                     </div>
                   </div>
                   <button type="button" className="btn btn-outline" style={{ flex: 'none', height: 38, padding: '0 15px', fontSize: 13 }}>
@@ -817,45 +814,40 @@ export function ConsoleClaims() {
 
       <div style={{ marginTop: 14, fontSize: 12.5, lineHeight: 1.55, color: C.faint, maxWidth: 640 }}>
         Employer confirmation is the one thing only you can give: whether the person was in service on the date of the
-        incident. That single answer is what turns a stuck claim into a payment.
+        incident. That single answer is what turns a stuck benefit case into a payment.
       </div>
     </>
   )
 }
 
 /**
- * A claim's row, from the little a sponsor is given.
+ * A benefit case's row, from the little a sponsor is given.
  *
- * The state words are the employer's view of it, not the insurer's: `assessing`
- * means "with the insurer" to somebody who cannot see the assessment, and
- * `documents_pending` on a claim waiting for *them* means "awaiting you".
+ * The status words are the employer's view of it, not the Fund's: `verifying`
+ * means "with the Benefit Fund" to somebody who cannot see the verification,
+ * and `reported` on a case waiting for *them* means "awaiting you".
  */
-function claimLook(cl: SponsorClaim): {
+function caseLook(cl: SponsorBenefitCase): {
   kind: string
   state: string
   tone: 'green' | 'ochre' | 'clay' | 'neutral'
   icon: string
 } {
-  const kind =
-    cl.type === 'death'
-      ? 'Death benefit · family claiming'
-      : cl.type === 'accident'
-        ? 'Accident · hospital cash'
-        : 'Disability · income support'
+  const kind = 'Death benefit · family claiming'
 
   if (cl.awaitingSponsor) {
     return { kind, state: 'Awaiting you', tone: 'ochre', icon: 'ph-fill ph-hand-waving' }
   }
-  if (cl.state === 'approved') {
+  if (cl.status === 'approved') {
     return { kind, state: 'Approved', tone: 'green', icon: 'ph-fill ph-check-circle' }
   }
-  if (cl.state === 'declined') {
+  if (cl.status === 'declined') {
     return { kind, state: 'Declined', tone: 'clay', icon: 'ph ph-x-circle' }
   }
-  return { kind, state: 'With the insurer', tone: 'neutral', icon: 'ph-fill ph-circle-notch' }
+  return { kind, state: 'With the Benefit Fund', tone: 'neutral', icon: 'ph-fill ph-circle-notch' }
 }
 
-/** "₦18.4m" — the scale a sponsor reads a year's claims at. */
+/** "₦18.4m" — the scale a sponsor reads a year's benefit cases at. */
 function millions(minor: number): string {
   const naira = minor / 100
   if (naira >= 1_000_000) return `₦${(naira / 1_000_000).toFixed(1)}m`

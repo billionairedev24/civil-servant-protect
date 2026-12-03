@@ -243,7 +243,7 @@ export function WebSignIn() {
             This page used to carry a "Continue with Google" button — a
             design-bundle control wearing Google's logo that opened a
             self-service enrolment flow no member account has ever had — and this
-            one, which promised a claim with no account and reached nothing. The
+            one, which promised a benefit case with no account and reached nothing. The
             first is gone. The second is below, backed by `/v1/auth/kin/*`: the
             member cannot sign in to report their own death, so their family
             needs a way in that is not the member's.
@@ -572,7 +572,7 @@ export function WebSignIn() {
           </div>
           <div style={{ fontSize: 15, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>
             {titleCase(enrolled.tier)} plan, {naira(enrolled.contributionMinor)} a month from{' '}
-            {dayFirst(enrolled.inForceSince)}, collected by payroll deduction. Your first
+            {dayFirst(enrolled.memberSince)}, collected by payroll deduction. Your first
             contribution is deducted with next month’s pay.
           </div>
           <div style={{ marginTop: 22, padding: '14px 15px', border: `1px solid ${C.line3}`, borderRadius: 11, background: C.white }}>
@@ -622,7 +622,7 @@ export function WebSignIn() {
 }
 
 /**
- * Claiming for somebody who has died.
+ * Reporting a death for somebody who has died.
  *
  * The door the sign-in page used to offer and nothing served. It is real now:
  * the member's CSP-ID and a number already named on their record, checked
@@ -631,7 +631,7 @@ export function WebSignIn() {
  * whether a given person is enrolled.
  *
  * What it leads to is deliberately narrow. A relative signs in to report the
- * death and follow the claim; they do not get the member's ledger, cover,
+ * death and follow the benefit case; they do not get the member's ledger, membership,
  * dependants or the other beneficiaries' shares, and that is enforced by the
  * row-level scope rather than by which screens this app happens to render.
  */

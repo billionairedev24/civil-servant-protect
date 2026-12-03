@@ -23,16 +23,16 @@ export const CONSOLE_NAV: readonly ConsoleNavItem[] = [
   { id: 'remit', label: 'Remittances', group: 'COLLECT', icon: 'ph ph-receipt' },
   { id: 'roster', label: 'Members', group: 'PEOPLE', icon: 'ph ph-users-three' },
   { id: 'members', label: 'Add / remove', group: 'PEOPLE', icon: 'ph ph-user-plus' },
-  { id: 'claims', label: 'Claims', group: 'PEOPLE', icon: 'ph ph-first-aid-kit', badge: 'claims' },
+  { id: 'claims', label: 'Benefit cases', group: 'PEOPLE', icon: 'ph ph-first-aid-kit', badge: 'claims' },
   /*
    * The insurer's side of the same word.
    *
    * `claims` is an employer looking at their own staff with the amount, the
-   * cause and the documents all withheld; this is an assessor reading every
-   * sponsor's claims and deciding them. Two roles, two tables — the nav only
-   * offers this one to an account that holds CLAIM_READ_ANY.
+   * cause and the documents all withheld; this is a benefit officer reading
+   * every sponsor's cases and deciding them. Two roles, two tables — the nav
+   * only offers this one to an account that holds BENEFIT_CASE_READ_ANY.
    */
-  { id: 'assessing', label: 'Assess claims', group: 'PEOPLE', icon: 'ph ph-gavel', needs: 'CLAIM_READ_ANY' },
+  { id: 'assessing', label: 'Decide benefit cases', group: 'PEOPLE', icon: 'ph ph-gavel', needs: 'BENEFIT_CASE_READ_ANY' },
   { id: 'settings', label: 'Settings and roles', group: 'ADMIN', icon: 'ph ph-sliders-horizontal' },
   { id: 'reports', label: 'Reports', group: 'ADMIN', icon: 'ph ph-chart-bar' },
 ]

@@ -14,7 +14,7 @@ import {
   BeneConfirmScreen, BeneficiariesScreen, BenefitsScreen, FamilyScreen, ProtectionCardScreen,
 } from './screens/Cover'
 import { ContributionsScreen, PayScreen, WhyChangedScreen } from './screens/Pay'
-import { AccidentScreen, ClaimScreen, TrackScreen } from './screens/Claims'
+import { BenefitCaseScreen, BenefitCaseTrackScreen } from './screens/Claims'
 import { ProfileScreen } from './screens/Other'
 
 const SCREENS: Record<PhoneScreen, () => JSX.Element> = {
@@ -34,9 +34,8 @@ const SCREENS: Record<PhoneScreen, () => JSX.Element> = {
   more: ProfileScreen,
   beneconf: BeneConfirmScreen,
   whychanged: WhyChangedScreen,
-  accident: AccidentScreen,
-  claim: ClaimScreen,
-  track: TrackScreen,
+  claim: BenefitCaseScreen,
+  track: BenefitCaseTrackScreen,
 }
 
 /**

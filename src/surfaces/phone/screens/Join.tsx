@@ -737,7 +737,7 @@ export function EnrolledScreen() {
         </div>
         <div style={{ fontSize: 15, lineHeight: 1.55, color: C.mut }}>
           {titleCase(enrolled.tier)} plan, {naira(enrolled.contributionMinor)} a month from{' '}
-          {dayFirst(enrolled.inForceSince)}, collected by payroll deduction. Your first
+          {dayFirst(enrolled.memberSince)}, collected by payroll deduction. Your first
           contribution is deducted with next month’s pay.
         </div>
         <div style={{ padding: '14px 15px', border: `1px solid ${C.line3}`, borderRadius: 11, background: C.white }}>

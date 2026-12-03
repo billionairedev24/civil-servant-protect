@@ -35,7 +35,7 @@ export function MoreScreen({
     <Screen>
       <Title>{summary.member.name}</Title>
       <Sub>
-        {summary.member.cspId} · {naira(summary.cover.premiumMinor)} a month
+        {summary.member.cspId} · {naira(summary.benefit.contributionMinor)} a month
       </Sub>
 
       {/* `more_i[4]` is "Switch to HR officer view" — a control for reviewing the

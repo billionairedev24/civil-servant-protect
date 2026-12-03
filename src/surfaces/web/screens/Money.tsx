@@ -184,7 +184,7 @@ export function WebContributions() {
 
 /**
  * Beneficiaries manager, with the 100% validator made explicit. Stale or
- * unbalanced nominations are what turn a 20-day claim into a 12-month dispute.
+ * unbalanced nominations are what turn a 20-day benefit case into a 12-month dispute.
  */
 export function WebBeneficiaries() {
   const { t, go } = useWeb()

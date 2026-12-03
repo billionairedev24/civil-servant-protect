@@ -14,7 +14,7 @@ import { Button, Card, Kicker, Pick, Screen, Sub, Title } from '../ui'
  * What a member opens the app to find out.
  *
  * Three things, in the order they are asked: did my deduction go through, what
- * does my family get, and where is my claim. Everything else is a tap away.
+ * does my family get, and where is my benefit case. Everything else is a tap away.
  */
 export function HomeScreen({
   go,
@@ -27,7 +27,7 @@ export function HomeScreen({
    * The remembered card first, then the fixture, then the network.
    *
    * A member on the road opening this at a hospital gate has no signal and
-   * needs the cover figure now. `useLive` already falls back to the fixture
+   * needs the benefit figure now. `useLive` already falls back to the fixture
    * while a request is in flight — but a fixture is somebody else's money, so
    * what this device last saw for *this* member is the better stand-in when
    * there is one.
@@ -37,13 +37,13 @@ export function HomeScreen({
 
   useEffect(() => {
     // Only what came from the server. Writing the fixture into MMKV would put
-    // invented cover on a real handset, which is the worst version of this bug.
+    // invented benefit on a real handset, which is the worst version of this bug.
     if (live && !failed) rememberCard(summary)
   }, [live, failed, summary])
 
   /* 'confirmed' is the only state that means the money arrived. The others are
      a file that has not come back, a bank that has not answered, a deduction
-     that is late, or cover in its grace period — and none of them should read
+     that is late, or membership in its grace period — and none of them should read
      as "paid" on the screen a member opens to check exactly that. */
   const deducted = summary.collection.state === 'confirmed'
 
@@ -66,7 +66,7 @@ export function HomeScreen({
           rather than from anything written here. */}
       <View style={s.cover}>
         <Text style={s.coverKicker}>{t.if_you_die}</Text>
-        <Text style={s.coverAmount}>{naira(summary.cover.sumAssuredMinor)}</Text>
+        <Text style={s.coverAmount}>{naira(summary.benefit.benefitAmountMinor)}</Text>
         <Text style={s.coverPaidTo}>
           {t.paid_to} <Text style={{ fontWeight: '700' }}>{payeeNames(t.and)}</Text>
         </Text>

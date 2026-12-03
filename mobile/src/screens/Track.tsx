@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native'
-import { CLAIM_FIXTURE, MY_CLAIMS } from '../../../src/api/fixtures'
-import { useClaim, useMyClaims } from '../../../src/api/queries'
+import { BENEFIT_CASE_FIXTURE, MY_BENEFIT_CASES } from '../../../src/api/fixtures'
+import { useBenefitCase, useMyBenefitCases } from '../../../src/api/queries'
 import { useLive } from '../../../src/api/live'
 import { dayFirst, naira } from '../../../src/api/format'
 import { docName } from '../../../src/components/docs'
@@ -9,48 +9,48 @@ import { useT } from '../../../src/i18n'
 import { Card, Kicker, Screen, Sub, Title } from '../ui'
 
 /**
- * Where a claim has got to.
+ * Where a benefit case has got to.
  *
  * Two reads, in order, exactly as the web does it: the app cannot ask for a
- * claim it does not know the reference of — somebody who opened one on another
+ * case it does not know the reference of — somebody who opened one on another
  * phone, or last month, has nothing in this session to look it up with — so the
- * list comes first and the newest claim is the one being tracked.
+ * list comes first and the newest case is the one being tracked.
  *
- * The timeline is the claim's own audit trail rather than a five-step picture
+ * The timeline is the case's own audit trail rather than a five-step picture
  * drawn beside it. That trail is the product's whole differentiator: every
  * stage time-stamped, and none of them editable afterwards.
  */
-export function TrackScreen() {
+export function BenefitCaseTrackScreen() {
   const t = useT()
-  const { data: mine, provisional } = useLive(useMyClaims(MY_CLAIMS), MY_CLAIMS)
+  const { data: mine, provisional } = useLive(useMyBenefitCases(MY_BENEFIT_CASES), MY_BENEFIT_CASES)
   // Not while the list is still the fixture standing in: a reference taken from
-  // a fixture is a reference to a claim this member does not have, and the 404
-  // reads as "your claim could not be loaded" when nothing was ever wrong.
-  const ref = provisional ? '' : (mine.claims[0]?.ref ?? '')
-  const { data: claim, failed } = useLive(useClaim(ref, CLAIM_FIXTURE), CLAIM_FIXTURE)
+  // a fixture is a reference to a case this member does not have, and the 404
+  // reads as "your benefit case could not be loaded" when nothing was ever wrong.
+  const ref = provisional ? '' : (mine.cases[0]?.ref ?? '')
+  const { data: benefitCase, failed } = useLive(useBenefitCase(ref, BENEFIT_CASE_FIXTURE), BENEFIT_CASE_FIXTURE)
 
   return (
     <Screen>
-      <Text style={s.ref}>{claim.ref}</Text>
-      <Title>{naira(claim.amountMinor)}</Title>
+      <Text style={s.ref}>{benefitCase.ref}</Text>
+      <Title>{naira(benefitCase.amountMinor)}</Title>
       <Sub>{t.claim_status_sub}</Sub>
 
       {failed && (
         <Card tone="ochre">
           <Text style={{ color: C.ochreInk, fontSize: 13.5, lineHeight: 20 }}>
-            This claim could not be loaded, so what is shown is not live. Nothing here has changed.
+            This benefit case could not be loaded, so what is shown is not live. Nothing here has changed.
           </Text>
         </Card>
       )}
 
       <Kicker>WHAT HAS HAPPENED</Kicker>
       <View style={{ marginTop: 10 }}>
-        {claim.stages.map((stage, i) => (
+        {benefitCase.stages.map((stage, i) => (
           <View key={`${stage.key}-${i}`} style={s.stage}>
             <View style={[s.dot, stage.state === 'done' && { backgroundColor: C.g }]} />
             <View style={{ flex: 1 }}>
               {/* The translated stage titles stay — a bereaved family should
-                  read "We are checking them", not `assessing` — but which one
+                  read "We are checking them", not `verifying` — but which one
                   is current, and when each happened, comes from the record. */}
               <Text style={s.stageTitle}>{t.stages[i] ?? stage.key.replace(/_/g, ' ')}</Text>
               <Text style={s.stageWhen}>
@@ -64,7 +64,7 @@ export function TrackScreen() {
 
       <Kicker>THE PAPERS</Kicker>
       <Card style={{ paddingVertical: 4 }}>
-        {claim.documents.map((doc) => (
+        {benefitCase.documents.map((doc) => (
           <View key={doc.key} style={s.docRow}>
             <Text style={s.docName}>{docName(doc.key)}</Text>
             <Text style={[s.docState, { color: doc.state === 'received' ? C.g : C.ochre }]}>

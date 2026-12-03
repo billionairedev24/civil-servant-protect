@@ -15,7 +15,7 @@ import { WebStateProvider, useWeb } from './state'
 import { WebNextOfKin, WebSignIn } from './screens/Public'
 import { WebBenefits, WebCard, WebDashboard, WebFamily } from './screens/Cover'
 import { WebBeneficiaries, WebContributions } from './screens/Money'
-import { WebClaim, WebTrack } from './screens/Claims'
+import { WebBenefitCase, WebBenefitCaseTrack } from './screens/Claims'
 import { WebProfile } from './screens/Profile'
 
 const SCREENS: Record<WebScreen, () => JSX.Element> = {
@@ -27,8 +27,8 @@ const SCREENS: Record<WebScreen, () => JSX.Element> = {
   family: WebFamily,
   contrib: WebContributions,
   benes: WebBeneficiaries,
-  claim: WebClaim,
-  track: WebTrack,
+  claim: WebBenefitCase,
+  track: WebBenefitCaseTrack,
   profile: WebProfile,
 }
 
@@ -53,7 +53,7 @@ export function MemberWebApp({
   setSponsor: (id: SponsorId) => void
   demo: { late: boolean; offline: boolean; sun: boolean }
 }) {
-  // Every page is a real address — /dashboard, /contributions, /claims/new —
+  // Every page is a real address — /dashboard, /contributions, /benefit-cases/new —
   // so a member can bookmark one, and the browser's Back button means what it
   // says. The demo's language and rail ride along in the query string.
   const { pathname } = useLocation()
@@ -74,8 +74,8 @@ export function MemberWebApp({
    * them.
    *
    * Asking for the dashboard with a kin session would render a screen whose
-   * every request comes back empty — the row-level scope reaches the claim and
-   * nothing else — so it goes to the claim instead of showing somebody a page
+   * every request comes back empty — the row-level scope reaches the case and
+   * nothing else — so it goes to the case instead of showing somebody a page
    * of dashes on the worst day of their life.
    */
   const asKin = session?.role === 'next_of_kin'
@@ -92,7 +92,7 @@ export function MemberWebApp({
    * to a colleague, and a deleted page keeps being circulated.
    */
   if (URLS[asked] !== (pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname)
-      && !pathname.startsWith('/claims/')) {
+      && !pathname.startsWith('/benefit-cases/')) {
     return <Navigate to={{ pathname: URLS[asked], search: window.location.search }} replace />
   }
 
@@ -136,7 +136,7 @@ function PublicPage() {
    */
   const points = [
     { icon: 'ph ph-buildings', text: 'Your contribution is deducted by whoever pays your salary. This app never asks you to pay twice.' },
-    { icon: 'ph ph-printer', text: 'Print your protection card, statements and claim papers at A4.' },
+    { icon: 'ph ph-printer', text: 'Print your protection card, statements and benefit papers at A4.' },
     { icon: 'ph ph-timer', text: 'Sessions last ten minutes. Verify again with a code when yours ends.' },
   ]
 

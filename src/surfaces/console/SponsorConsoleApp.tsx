@@ -4,8 +4,8 @@ import { ConsoleSignIn } from './SignIn'
 import { Icon } from '../../components/Icon'
 import { Mono } from '../../components/primitives'
 import { initialsOf } from '../../data/member'
-import { SPONSOR_CLAIMS, SPONSOR_DASHBOARD } from '../../api/fixtures'
-import { useSponsorClaims, useSponsorDashboard } from '../../api/queries'
+import { SPONSOR_BENEFIT_CASES, SPONSOR_DASHBOARD } from '../../api/fixtures'
+import { useSponsorBenefitCases, useSponsorDashboard } from '../../api/queries'
 import { useLive } from '../../api/live'
 import { BP, useMediaQuery } from '../../components/useMediaQuery'
 import type { SponsorId } from '../../data/sponsors'
@@ -17,7 +17,7 @@ import { ConsoleStateProvider, useConsole } from './state'
 import { ConsoleDashboard } from './screens/Dashboard'
 import { ConsoleSchedule } from './screens/Schedule'
 import { ConsoleException, ConsoleRecon } from './screens/Recon'
-import { ConsoleClaims, ConsoleMembers, ConsoleRoster } from './screens/People'
+import { ConsoleBenefitCases, ConsoleMembers, ConsoleRoster } from './screens/People'
 import { ConsoleDebit, ConsoleRemit } from './screens/Money'
 import { ConsoleReports, ConsoleSettings } from './screens/Admin'
 import { ConsoleAssessing } from './screens/Assessing'
@@ -31,7 +31,7 @@ const SCREENS: Record<ConsoleScreen, () => JSX.Element> = {
   remit: ConsoleRemit,
   roster: ConsoleRoster,
   members: ConsoleMembers,
-  claims: ConsoleClaims,
+  claims: ConsoleBenefitCases,
   assessing: ConsoleAssessing,
   settings: ConsoleSettings,
   reports: ConsoleReports,
@@ -114,8 +114,8 @@ function Shell() {
 function SideNav() {
   const { screen, sponsor, go } = useConsole()
   /* An item the session may not use is not shown at all, rather than shown and
-     refused. A sponsor's finance officer has no business knowing there is an
-     assessor's queue, and an assessor is not one of their staff. */
+     refused. A sponsor's finance officer has no business knowing there is a
+     benefit officer's queue, and a benefit officer is not one of their staff. */
   const { can } = useAuth()
   const officer = useOfficer()
   /* The queue counts in the rail, from the same read the dashboard uses — a
@@ -123,8 +123,8 @@ function SideNav() {
      because it is the number an officer glances at rather than reads. */
   const { data: dash } = useLive(useSponsorDashboard(SPONSOR_DASHBOARD), SPONSOR_DASHBOARD)
   const { data: claims } = useLive(
-    useSponsorClaims(dash.sponsor.id, SPONSOR_CLAIMS),
-    SPONSOR_CLAIMS,
+    useSponsorBenefitCases(dash.sponsor.id, SPONSOR_BENEFIT_CASES),
+    SPONSOR_BENEFIT_CASES,
   )
 
   /* Both counts, from the same reads the screens use. A badge that disagreed

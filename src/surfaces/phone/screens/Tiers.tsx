@@ -26,16 +26,15 @@ export function TierList({ selected, onSelect }: { selected: number; onSelect: (
    * inches under a table that said ₦2m. Those strings are gone; a summary of
    * figures has to be made of the figures.
    *
-   * One benefit, not three. Death, accident and disability carry the same
-   * amount on every tier, so listing all three was one number said three times
-   * — and the labels are sentences, written to stand on their own line in five
-   * languages rather than to be strung together with a dot between them.
+   * One benefit. The family benefit, from that plan's own figures — and the
+   * label is a sentence, written to stand on its own line in five languages
+   * rather than to be strung together with a dot between them.
    */
   const headline = (code: string) => {
     const plan = schedule.tiers.find((p) => p.code === code)
-    const death = plan?.benefits.find((b) => b.key === 'death')
-    if (!death?.valueMinor) return ''
-    return `${naira(death.valueMinor)} · ${t.sched[BENEFIT_LABEL_INDEX.death]}`
+    const benefit = plan?.benefits.find((b) => b.key === 'family_benefit')
+    if (!benefit?.valueMinor) return ''
+    return `${naira(benefit.valueMinor)} · ${t.sched[BENEFIT_LABEL_INDEX.family_benefit]}`
   }
 
   return (
@@ -58,7 +57,7 @@ export function TierList({ selected, onSelect }: { selected: number; onSelect: (
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
               <span style={{ fontSize: 17, fontWeight: 700 }}>{name}</span>
               <span style={{ fontSize: 17, fontWeight: 700, color: on ? C.gd : C.ink }}>
-                {plan ? naira(plan.priceMinor) : TIER_PRICES[i]}
+                {plan ? naira(plan.contributionMinor) : TIER_PRICES[i]}
               </span>
             </div>
             <div style={{ fontSize: 13, lineHeight: 1.45, color: C.mut, marginTop: 5 }}>

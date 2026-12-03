@@ -125,7 +125,7 @@ export function PayScreen() {
  * and not editable by us. A month only turns full green once that record
  * confirms it — the remittance file on a payroll rail, the bank on self-pay;
  * card recoveries are a lighter green; the current month says it is waiting
- * rather than claiming a payment nobody has seen.
+ * rather than promising a payment nobody has seen.
  *
  * The prose has to follow the rail. A self-paying member has no payroll office
  * and no file, so telling them a month is "waiting for the file" is telling

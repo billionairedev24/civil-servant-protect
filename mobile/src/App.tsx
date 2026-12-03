@@ -12,8 +12,8 @@ import { Button, FixtureBadge, Screen, Sub, Title } from './ui'
 import { JoinScreen } from './screens/Join'
 import { HomeScreen } from './screens/Home'
 import { CardScreen } from './screens/Card'
-import { ClaimScreen } from './screens/Claim'
-import { TrackScreen } from './screens/Track'
+import { BenefitCaseScreen } from './screens/BenefitCase'
+import { BenefitCaseTrackScreen } from './screens/Track'
 import { CoverScreen } from './screens/Cover'
 import { BeneficiariesScreen } from './screens/Beneficiaries'
 import { ContributionsScreen } from './screens/Contributions'
@@ -24,7 +24,7 @@ import { MoreScreen } from './screens/More'
  * The phone app.
  *
  * Everything below `ApiProvider` is the code the web runs: the same client, the
- * same query hooks, the same i18n table, the same claim wizard. What this file
+ * same query hooks, the same i18n table, the same benefit-case wizard. What this file
  * supplies is the three things a handset answers differently — where the API is,
  * where a session is kept, and the lock on the front door.
  */
@@ -108,8 +108,8 @@ function Shell() {
             {screen === 'home' && <HomeScreen go={setScreen} />}
             {screen === 'card' && <CardScreen />}
             {screen === 'cover' && <CoverScreen />}
-            {screen === 'claim' && <ClaimScreen onDone={() => setScreen('track')} />}
-            {screen === 'track' && <TrackScreen />}
+            {screen === 'claim' && <BenefitCaseScreen onDone={() => setScreen('track')} />}
+            {screen === 'track' && <BenefitCaseTrackScreen />}
             {screen === 'benes' && <BeneficiariesScreen />}
             {screen === 'contrib' && <ContributionsScreen />}
             {screen === 'family' && <FamilyScreen />}

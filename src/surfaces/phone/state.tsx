@@ -9,12 +9,9 @@ interface PhoneStateShape {
   otp: string
   otpError: boolean
   enrolStep: number
-  accStep: number
   clStep: number
   tier: number
-  /** Selected option index per accident-report step. */
-  acc: number[]
-  /** Selected option index per claim-wizard choice step. */
+  /** Selected option index per benefit-case-wizard choice step. */
   cl: number[]
   offline: boolean
   /** How many beneficiaries are named (2 or 3). */
@@ -39,10 +36,8 @@ const INITIAL: PhoneStateShape = {
   otp: '',
   otpError: false,
   enrolStep: 0,
-  accStep: 0,
   clStep: 0,
   tier: 1,
-  acc: [0, 0, 0, 0],
   cl: [0, 0],
   offline: false,
   benes: 2,

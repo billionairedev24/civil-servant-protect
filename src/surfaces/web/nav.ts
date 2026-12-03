@@ -14,15 +14,15 @@ export interface WebNavItem {
 
 export const WNAV: readonly WebNavItem[] = [
   { id: 'signin', label: 'Join or verify', group: 'ACCESS', icon: 'ph ph-sign-in' },
-  { id: 'kin', label: 'Claim for someone who died', group: 'ACCESS', icon: 'ph ph-hand-heart' },
+  { id: 'kin', label: 'Report a death', group: 'ACCESS', icon: 'ph ph-hand-heart' },
   { id: 'home', label: 'Dashboard', group: 'COVER', icon: 'ph ph-squares-four' },
   { id: 'benefits', label: 'Cover detail', group: 'COVER', icon: 'ph ph-shield-check' },
   { id: 'card', label: 'Protection card', group: 'COVER', icon: 'ph ph-identification-card' },
   { id: 'family', label: 'Family cover', group: 'COVER', icon: 'ph ph-house-line' },
   { id: 'contrib', label: 'Contributions', group: 'MONEY', icon: 'ph ph-receipt' },
   { id: 'benes', label: 'Beneficiaries', group: 'PEOPLE', icon: 'ph ph-users-three' },
-  { id: 'claim', label: 'Make a claim', group: 'CLAIMS', icon: 'ph ph-first-aid-kit' },
-  { id: 'track', label: 'Track claim', group: 'CLAIMS', icon: 'ph ph-git-commit' },
+  { id: 'claim', label: 'Report a death', group: 'BENEFIT CASES', icon: 'ph ph-first-aid-kit' },
+  { id: 'track', label: 'Track benefit case', group: 'BENEFIT CASES', icon: 'ph ph-git-commit' },
   { id: 'profile', label: 'Profile + settings', group: 'ADMIN', icon: 'ph ph-user-gear' },
 ]
 
@@ -44,8 +44,8 @@ export const URLS: Record<WebScreen, string> = {
   family: '/family',
   contrib: '/contributions',
   benes: '/beneficiaries',
-  claim: '/claims/new',
-  track: '/claims/CLM-2026-0091',
+  claim: '/benefit-cases/new',
+  track: '/benefit-cases/BEN-2026-0091',
   profile: '/settings',
 }
 
@@ -75,14 +75,14 @@ export const PUBLIC_WEB_SCREENS: readonly WebScreen[] = ['signin', 'kin']
 
 /**
  * Which screen a URL resolves to. Exact first, then the two paths that carry a
- * record id — a claim reference is part of the address, so `/claims/<anything>`
+ * record id — a case reference is part of the address, so `/benefit-cases/<anything>`
  * has to land on the tracker rather than 404 onto the dashboard.
  */
 export function webScreenForPath(pathname: string): WebScreen {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname
   const exact = (Object.keys(URLS) as WebScreen[]).find((id) => URLS[id] === path)
   if (exact) return exact
-  if (path.startsWith('/claims/')) return 'track'
+  if (path.startsWith('/benefit-cases/')) return 'track'
   return 'home'
 }
 

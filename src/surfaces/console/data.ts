@@ -154,30 +154,26 @@ export const LEAVERS = [
 ] as const
 
 /**
- * Claims as a sponsor may see them. Cause of death, medical documents, hospital
- * names and beneficiary bank details are never shown — members are told this at
- * enrolment, and it is why they trust the scheme with a NIN.
+ * Benefit cases as a sponsor may see them. Cause of death, medical documents,
+ * hospital names and beneficiary bank details are never shown — members are
+ * told this at enrolment, and it is why they trust the scheme with a NIN.
  */
-export const CONSOLE_CLAIMS = [
+export const CONSOLE_BENEFIT_CASES = [
   {
-    ref: 'CLM-2026-0084', member: 'Late Adaeze N. Okafor', kind: 'Death benefit · family claiming',
+    ref: 'BEN-2026-0084', member: 'Late Adaeze N. Okafor', kind: 'Death benefit · family claiming',
     amount: '₦5,000,000', state: 'Awaiting you', icon: 'ph-fill ph-hand-waving', tone: 'ochre',
     askTitle: 'Confirm she was in service on 14.08.2026',
-    askSub: 'The insurer needs one line from the employer. Nothing medical is asked of you.',
+    askSub: 'The Benefit Fund needs one line from the employer. Nothing medical is asked of you.',
     askCta: 'Confirm service',
   },
   {
-    ref: 'CLM-2026-0079', member: 'Musa Ibrahim', kind: 'Accident · hospital cash',
-    amount: '₦150,000', state: 'Assessing', icon: 'ph-fill ph-circle-notch', tone: 'neutral',
-  },
-  {
-    ref: 'CLM-2026-0071', member: 'Folake Adeyemi', kind: 'Permanent disability',
+    ref: 'BEN-2026-0071', member: 'Late Folake Adeyemi', kind: 'Death benefit · family claiming',
     amount: '₦2,500,000', state: 'Paid 18.08', icon: 'ph-fill ph-check-circle', tone: 'green',
   },
   {
-    ref: 'CLM-2026-0066', member: 'Late Sadiq Aliyu', kind: 'Death benefit · cover lapsed',
+    ref: 'BEN-2026-0066', member: 'Late Sadiq Aliyu', kind: 'Death benefit · membership lapsed',
     amount: '—', state: 'Declined', icon: 'ph-fill ph-x-circle', tone: 'clay',
-    askTitle: 'Cover had lapsed 11 days before the date of death',
+    askTitle: 'Membership had lapsed 11 days before the date of death',
     askSub: 'August and September deductions never reached us. The family has been told, and can appeal within 30 days.',
     askCta: 'See the record',
   },
@@ -188,7 +184,7 @@ export const REPORTS = [
   { kind: 'schedule', title: 'Deduction schedule', sub: 'What you asked payroll to deduct, per member, for the period.', icon: 'ph ph-list-numbers', tone: 'neutral' },
   { kind: 'remittances', title: 'Remittance reconciliation', sub: 'Credits received against the file, with every variance and how it was resolved. This is the one auditors ask for.', icon: 'ph ph-git-diff', tone: 'green' },
   { kind: 'movement', title: 'Membership movement', sub: 'Starters and leavers in the period, with the dates that decide what is owed.', icon: 'ph ph-users-three', tone: 'neutral' },
-  { kind: 'claims', title: 'Claims summary', sub: 'Counts and outcomes. No amount, no cause of death, no medical detail.', icon: 'ph ph-first-aid-kit', tone: 'neutral' },
+  { kind: 'benefit-cases', title: 'Benefit cases summary', sub: 'Counts and outcomes. No amount, no cause of death, no medical detail.', icon: 'ph ph-first-aid-kit', tone: 'neutral' },
   { kind: 'lapse-risk', title: 'Lapse risk', sub: 'Members inside the 60-day grace window, ordered by days remaining. Nobody asks for this until a family is refused.', icon: 'ph ph-warning-diamond', tone: 'clay' },
 ] as const
 

@@ -31,11 +31,11 @@ export const SURFACES = [
   {
     name: 'Member · web', icon: 'ph ph-monitor', meta: '≥1024 designed · degrades to 360',
     body: 'Same twelve jobs on a wider canvas: full tables, scanned uploads, printing and PDFs. Often a shared office or business-centre machine, so every session is short and code-verified.',
-    owner: 'Owns: paperwork, printing, the whole ledger, next-of-kin claims from a laptop.',
+    owner: 'Owns: paperwork, printing, the whole ledger, next-of-kin benefit cases from a laptop.',
   },
   {
     name: 'Sponsor · console', icon: 'ph ph-buildings', meta: 'Desktop-first · phone layout for HR officers',
-    body: "Eleven screens driven by the sponsor's collection rail: schedules, return files, reconciliation, exceptions, debit runs, roster. Never sees beneficiaries or claim contents.",
+    body: "Eleven screens driven by the sponsor's collection rail: schedules, return files, reconciliation, exceptions, debit runs, roster. Never sees beneficiaries or benefit-case contents.",
     owner: 'Owns: the payroll record, schedules, exception resolution.',
   },
 ] as const
@@ -45,7 +45,7 @@ export const BUILD_ORDER = [
   { n: '2', title: 'Auth on all three surfaces', body: 'One OTP service, three session policies. Do the web idle-timeout rules now, not later — they change the UI.' },
   { n: '3', title: 'Contribution ledger, read-only', body: 'Append-only from day one. It is the spine of trust and the thing members check most.' },
   { n: '4', title: 'Console schedule + reconciliation', body: 'The exception queue is the product for sponsors. Build the payroll rails first, self-pay debit runs second.' },
-  { n: '5', title: 'Beneficiaries, then claims', body: 'Claims are worthless if the beneficiary set is stale, so ship the 100% rule and the 12-month re-confirmation before the claim wizard.' },
+  { n: '5', title: 'Beneficiaries, then benefit cases', body: 'Benefit cases are worthless if the beneficiary set is stale, so ship the 100% rule and the 12-month re-confirmation before the benefit-case wizard.' },
 ] as const
 
 /** yes | partial | no (deliberately absent) | n/a (not possible here) */
@@ -64,12 +64,11 @@ export const MATRIX: readonly [string, Capability, Capability, Capability, strin
   ['Edit beneficiaries and shares', 'yes', 'yes', 'no', 'Members only. The console may never touch this.'],
   ['Upload scanned documents to 10 MB', 'no', 'yes', 'yes', 'Camera photos on phone; scanner files on web.'],
   ['Photograph papers at the scene', 'yes', 'no', 'no', 'Camera plus offline queue.'],
-  ['File a claim', 'yes', 'yes', 'no', 'Console can see a claim, never create one.'],
-  ['Report an accident offline', 'yes', 'no', 'no', 'Queues locally and sends itself on signal.'],
-  ['Track claim stages', 'yes', 'yes', 'yes', 'Same audit log, three lenses.'],
-  ['Message the assessor', 'yes', 'yes', 'no', 'Sponsor is deliberately outside the claim conversation.'],
+  ['Report a death', 'yes', 'yes', 'no', 'Console can see a benefit case, never create one.'],
+  ['Track benefit case stages', 'yes', 'yes', 'yes', 'Same audit log, three lenses.'],
+  ['Message the benefit officer', 'yes', 'yes', 'no', 'Sponsor is deliberately outside the benefit-case conversation.'],
   ['Add family cover', 'yes', 'yes', 'no', "Member's own money, member's own decision."],
-  ['Next-of-kin claim without an account', 'yes', 'yes', 'no', 'Web accepts scans; phone accepts photos.'],
+  ['Next-of-kin benefit case without an account', 'yes', 'yes', 'no', 'Web accepts scans; phone accepts photos.'],
   ['Upload a monthly schedule', 'no', 'no', 'yes', 'Sponsor-only, and desktop-only in practice.'],
   ['Resolve a reconciliation exception', 'no', 'no', 'yes', 'Officer work on a file of hundreds of rows.'],
   ['Change payroll record fields', 'no', 'no', 'yes', 'The record belongs to the sponsor.'],
@@ -137,13 +136,13 @@ export const CONTRACTS: readonly { name: string; icon: string; meta: string; row
       {
         screen: 'Family cover', surfaces: 'phone · web',
         endpoint: 'GET/POST /v1/members/me/dependants',
-        fields: '{ dependants[{id,name,dob,relation,sumAssuredMinor,premiumMinor,evidence[]}] } → { newPremiumMinor, effectiveFrom }',
-        note: "Premium is quoted by the server for the member's age band; the client never multiplies. Adding a dependant on a payroll rail raises the sponsor's line total without disclosing who it covers.",
+        fields: '{ dependants[{id,name,dob,relation,active}] } → { name, effectiveFrom }',
+        note: "Dependants are people on the record, not priced lines — the family benefit is set by the member's tier. Adding a dependant does not change the sponsor's line total.",
       },
     ],
   },
   {
-    name: 'Beneficiaries and claims', icon: 'ph ph-first-aid-kit', meta: 'member-write, sponsor-blind',
+    name: 'Beneficiaries and benefit cases', icon: 'ph ph-first-aid-kit', meta: 'member-write, sponsor-blind',
     rows: [
       {
         screen: 'Beneficiaries', surfaces: 'phone · web',
@@ -152,15 +151,15 @@ export const CONTRACTS: readonly { name: string; icon: string; meta: string; row
         note: 'PUT replaces the whole set in one transaction, so a half-saved split cannot exist. Every change writes an append-only diff the member can see and the sponsor cannot.',
       },
       {
-        screen: 'Make a claim', surfaces: 'phone · web',
-        endpoint: 'POST /v1/claims · POST /v1/claims/{id}/documents',
-        fields: '{ type, subjectMemberId, claimantRelation, answers{} } → { claimRef, requiredDocs[] } · multipart ≤10 MB, pdf|jpg|png',
-        note: 'requiredDocs is derived from the claim type server-side — the client must not hard-code the four-document list. Funeral advance is a separate child claim opened automatically.',
+        screen: 'Report a death', surfaces: 'phone · web',
+        endpoint: 'POST /v1/benefit-cases · POST /v1/benefit-cases/{ref}/documents',
+        fields: '{ reporterRelation, beneficiaryId? } → { caseRef, requiredDocs[] } · multipart ≤10 MB, pdf|jpg|png',
+        note: 'requiredDocs is the death-benefit list server-side — the client must not hard-code the four-document list. One benefit, paid once.',
       },
       {
-        screen: 'Track claim', surfaces: 'phone · web · console',
-        endpoint: 'GET /v1/claims/{ref}',
-        fields: '{ ref, type, stages[{key,state,at,actor,note}], documents[{key,state}], assessor{name,office}, payout{accountMask,expectedAt} }',
+        screen: 'Track benefit case', surfaces: 'phone · web · console',
+        endpoint: 'GET /v1/benefit-cases/{ref}',
+        fields: '{ ref, status, stages[{key,state,at,actor,note}], documents[{key,state}], benefitOfficer{name,office}, payout{accountMask,expectedAt} }',
         note: 'stages[] is the audit log itself, not a summary of it — time-stamped, append-only, readable over USSD by the same reference.',
       },
     ],
@@ -197,11 +196,11 @@ export const KEY_ROWS: readonly [string, string, KeyState][] = [
   ['Sign in', 'signin_title · signin_sub · google · phone_btn · bene_title · hr_title · ussd_note', 'live'],
   ['Phone + OTP', 'phone_title · phone_label · send_code · otp_title · otp_sub · resend · wrong_code · voice_fallback', 'live'],
   ['Enrolment', 'step · e0_* · e1_* · e2_* · add_person · tier_d[] · done_title · your_id', 'live'],
-  ['Dashboard', 'greeting · if_you_die · paid_to · accident_amount · see_cover · attention · offline_note', 'live'],
+  ['Dashboard', 'greeting · if_you_die · paid_to · see_cover · attention · offline_note', 'live'],
   ['Cover detail', 'cover_title · cover_sub · sched[] · tier_d[] · change_plan · plan_note · disclaimer · upgrade', 'live'],
   ['Protection card', 'card_title · card_sub · csp_id · in_force · scan_note · save_phone · share_hr · device*', 'live'],
   ['Beneficiaries', 'benes_title · benes_sub · shares_title · confirm_correct · ask_again · add_person', 'live'],
-  ['Claim + track', 'cl_q[] · cl_h[] · cl_o[] · cl_cta[] · docs_n[] · sum_k[] · stages[] · stage_when[] · now_* · audit_note', 'live'],
+  ['Benefit case + track', 'cl_q[] · cl_h[] · cl_o[] · cl_cta[] · docs_n[] · sum_k[] · stages[] · stage_when[] · now_* · audit_note', 'live'],
   ['Contributions', 'paid_title · paid_sub · across_months · recent · deduction · download', 'live'],
   ['Family cover', 'fam_title · fam_sub · fam_n[] · add_family · new_total*', 'live'],
   ['Next-of-kin', 'bene_page_title · bene_page_sub · their_id · your_number · no_id_note · start_funeral · funeral_target', 'live'],
@@ -232,7 +231,7 @@ export const RULES: readonly { name: string; icon: string; rows: { rule: string;
     name: 'Identity and enrolment', icon: 'ph ph-identification-card',
     rows: [
       { rule: 'MSISDN must match the payroll record for a payroll-rail member', msg: 'That number is not the one on your payroll record. Ask your HR officer to update it, or sign in with the old number.', sev: 'block' },
-      { rule: 'NIN and BVN must both verify before cover starts', msg: 'We could not confirm your NIN. Your cover cannot start until it matches — this protects your family at claim time.', sev: 'block' },
+      { rule: 'NIN and BVN must both verify before membership starts', msg: 'We could not confirm your NIN. Your membership cannot start until it matches — this protects your family at benefit-case time.', sev: 'block' },
       { rule: 'A member may hold exactly one active cover per sponsor', msg: 'You are already covered through this sponsor. To change tier, use Move to another plan.', sev: 'block' },
       { rule: 'Self-pay mandate must clear a ₦100 verification debit', msg: 'We will take ₦100 to confirm the account and return it within 24 hours.', sev: 'info' },
     ],
@@ -241,19 +240,17 @@ export const RULES: readonly { name: string; icon: string; rows: { rule: string;
     name: 'Beneficiaries', icon: 'ph ph-users-three',
     rows: [
       { rule: 'Shares must total exactly 100%', msg: 'The shares add up to {total}%. Adjust them to 100% before saving.', sev: 'block' },
-      { rule: 'At least two named beneficiaries', msg: 'Name at least two people, so one unreachable name never holds up a claim.', sev: 'block' },
+      { rule: 'At least two named beneficiaries', msg: 'Name at least two people, so one unreachable name never holds up a benefit case.', sev: 'block' },
       { rule: 'A minor needs a birth certificate and an adult trustee', msg: 'Amaka is under 18. Name an adult who will receive on her behalf, and add her birth certificate.', sev: 'block' },
       { rule: 'Re-confirmation prompt after 12 months', msg: 'Last confirmed 14 months ago. Check these names are still right.', sev: 'nudge' },
     ],
   },
   {
-    name: 'Claims and documents', icon: 'ph ph-first-aid-kit',
+    name: 'Benefit cases and documents', icon: 'ph ph-first-aid-kit',
     rows: [
-      { rule: 'Death claim requires a death certificate or a hospital letter', msg: 'We need one of these two papers to open the claim. The rest can follow.', sev: 'block' },
-      { rule: 'Files: pdf, jpg, png only, 10 MB each, 12 per claim', msg: 'That file is {size}. Photograph it instead, or ask someone to scan it smaller.', sev: 'block' },
+      { rule: 'Death benefit case requires a death certificate or a hospital letter', msg: 'We need one of these two papers to open the benefit case. The rest can follow.', sev: 'block' },
+      { rule: 'Files: pdf, jpg, png only, 10 MB each, 12 per benefit case', msg: 'That file is {size}. Photograph it instead, or ask someone to scan it smaller.', sev: 'block' },
       { rule: 'Blurry or unreadable scan is flagged, never rejected outright', msg: 'A person will read this. If they cannot, we will call you — do not re-upload unless we ask.', sev: 'info' },
-      { rule: 'Funeral advance opens automatically alongside a death claim', msg: '₦250,000 funeral money is already moving, separately from the ₦5,000,000.', sev: 'info' },
-      { rule: 'Offline accident report queues and is never lost', msg: 'Saved on this phone. It sends itself when you get network.', sev: 'info' },
     ],
   },
   {
@@ -270,7 +267,7 @@ export const RULES: readonly { name: string; icon: string; rows: { rule: string;
     rows: [
       { rule: '20-minute idle timeout, 8-hour absolute session', msg: 'You were signed out because this machine was idle. Sign in again to continue.', sev: 'block' },
       { rule: "No 'remember me' on web, ever", msg: 'We do not keep you signed in on a browser. These machines are shared.', sev: 'info' },
-      { rule: 'Card, ledger and claim PDFs are single-use signed URLs, 10 minutes', msg: 'This download link has expired. Open it again from your account.', sev: 'block' },
+      { rule: 'Card, ledger and benefit-case PDFs are single-use signed URLs, 10 minutes', msg: 'This download link has expired. Open it again from your account.', sev: 'block' },
       { rule: 'NIN, BVN and account numbers are masked until an explicit reveal', msg: 'Show full number', sev: 'info' },
     ],
   },
@@ -283,8 +280,8 @@ export const STATES: readonly string[][] = [
   ['Protection card', 'Card frame with the QR box reserved', 'n/a', 'Card still shows; print and PDF disabled with a reason', "Phone card is valid offline for 90 days; web shows 'connect to print'"],
   ['Contributions', 'Eight skeleton rows at row height', "'No contributions yet — your first is expected {date}'", 'Keep the rows, banner the staleness, disable download', 'Phone shows last 6 months offline; web needs the network for the full ledger'],
   ['Beneficiaries', 'Rows plus a disabled share total', "'No one named yet' with the two-person rule stated up front", 'Editing is blocked offline — a half-saved split must not exist', 'Phone queues nothing here by design; web disables Save'],
-  ['Make a claim', 'Step bar renders immediately, options in', 'n/a', 'Phone: the whole draft persists locally and sends itself. Web: the draft is server-side per step', 'This is the one flow where the two surfaces genuinely differ'],
-  ['Track claim', 'Stage rail with muted stages', 'n/a', 'Last-known stages with the time they were fetched', 'Same audit log; USSD reads it aloud by reference'],
+  ['Report a death', 'Step bar renders immediately, options in', 'n/a', 'Phone: the whole draft persists locally and sends itself. Web: the draft is server-side per step', 'This is the one flow where the two surfaces genuinely differ'],
+  ['Track benefit case', 'Stage rail with muted stages', 'n/a', 'Last-known stages with the time they were fetched', 'Same audit log; USSD reads it aloud by reference'],
   ['Family cover', 'Row skeletons, total hidden until quoted', "'No dependants added'", 'Quote requires the network; the form holds its input', 'Never estimate a premium client-side while offline'],
   ['Next-of-kin portal', 'Form renders instantly, no session to wait for', 'n/a', 'Hard requirement: this flow needs the network', 'Web accepts scans to 10 MB, phone accepts camera photos'],
 ]
@@ -311,7 +308,7 @@ export const BREAKPOINTS = [
     rules: [
       'Nav rail becomes a top row of icon tabs.',
       'All tables become stacked cards, one record per card.',
-      'Print and PDF actions stay — this is often where a claim gets printed.',
+      'Print and PDF actions stay — this is often where a benefit case gets printed.',
     ],
   },
   {
@@ -330,7 +327,7 @@ export const MINIMUMS = [
   { icon: 'ph ph-eye', title: '4.5:1 text contrast', body: 'The green on cream palette is tested; do not tint text below #5C6560 on white.' },
   { icon: 'ph ph-keyboard', title: 'Full keyboard path', body: 'Every console and web flow completable without a mouse; visible 2px focus ring.' },
   { icon: 'ph ph-translate', title: 'Copy expands 40%', body: 'Hausa and Yorùbá run longer than English — no fixed-height buttons or single-line assumptions.' },
-  { icon: 'ph ph-printer', title: 'A4 first, Letter safe', body: 'Nigeria prints A4. Card, statement and claim summary must fit both without reflow.' },
+  { icon: 'ph ph-printer', title: 'A4 first, Letter safe', body: 'Nigeria prints A4. Card, statement and benefit-case summary must fit both without reflow.' },
 ] as const
 
 export const RAIL_HEAD = ['ASPECT', 'FEDERAL · IPPIS', 'STATE PAYROLL', 'PRIVATE EMPLOYER', 'SELF-PAY'] as const
@@ -350,7 +347,7 @@ export const RAILS: readonly string[][] = [
 export const OPEN_QUESTIONS = [
   { warn: true, title: 'Sunlight mode is a simulation, not a palette', body: 'It currently filters contrast. It needs its own token set — a real high-contrast ramp — decided after translation review, because longer strings change the layout it has to survive.' },
   { warn: true, title: 'Four member screens are English-only', body: 'Beneficiary re-confirmation, employer onboarding, contribution change and sunlight mode are not yet wired through csp-i18n.js.' },
-  { warn: false, title: 'Native-speaker translation review', body: 'Blocking for a pilot. Insurance vocabulary first, then the claim flow, then console exception reasons members see.' },
+  { warn: false, title: 'Native-speaker translation review', body: 'Blocking for a pilot. Benefit vocabulary first, then the benefit-case flow, then console exception reasons members see.' },
   { warn: false, title: 'Low-end Android diacritic testing', body: 'Yorùbá and Igbo marks on stock system fonts at small sizes.' },
   { warn: false, title: 'Payroll API vs CSV for private employers', body: 'The console assumes both. Which one ships first decides whether the reconciliation loop is same-day or monthly.' },
 ] as const

@@ -371,7 +371,7 @@ export function JoinScreen({ onIn }: { onIn: () => void }) {
               {titleCase(enrolled.tier)} plan · {naira(enrolled.contributionMinor)} a month
             </Text>
             <Text style={{ fontSize: 14, lineHeight: 20, color: C.mut, marginTop: 4 }}>
-              From {dayFirst(enrolled.inForceSince)}, collected by payroll deduction. Your first
+              From {dayFirst(enrolled.memberSince)}, collected by payroll deduction. Your first
               contribution is deducted with next month’s pay.
             </Text>
             <Text style={[s.label, { marginTop: 14 }]}>Your CSP-ID</Text>

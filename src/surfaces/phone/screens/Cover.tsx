@@ -81,7 +81,7 @@ export function ProtectionCardScreen() {
           <div>
             <Mono size={8.5} style={{ letterSpacing: '.12em', opacity: 0.6 }}>{t.in_force}</Mono>
             <Mono size={16} weight={500} style={{ display: 'block', marginTop: 3 }}>
-              {dayFirst(card.inForceSince)}
+              {dayFirst(card.memberSince)}
             </Mono>
           </div>
         </div>
@@ -253,7 +253,7 @@ export function BeneficiariesScreen() {
                 <div style={{ fontSize: 16, fontWeight: 600 }}>{b.name}</div>
                 <div style={{ fontSize: 13, color: C.mut, marginTop: 2 }}>
                   {/* No number on file is its own fact — this screen exists so a
-                      claims officer can reach these people, and an em dash says
+                      benefit officer can reach these people, and an em dash says
                       "we cannot" where a blank says nothing. */}
                   {b.relation} · {b.msisdn ?? EN_ONLY.benes_no_number}
                 </div>
@@ -313,7 +313,7 @@ export function BeneConfirmScreen() {
   const { data: nominated, failed } = useLive(useBeneficiaries(BENEFICIARY_SET), BENEFICIARY_SET)
   const confirm = useConfirmBeneficiaries()
 
-  /* Only the payees. Someone named with no share is not who a claim pays, and
+  /* Only the payees. Someone named with no share is not who a benefit case pays, and
      this screen's whole question is "are these still the right people to send
      the money to" — see PAYEES in src/data/member. */
   const rows = nominated.people
@@ -321,7 +321,7 @@ export function BeneConfirmScreen() {
     .map((b) => ({
       b,
       // A beneficiary we cannot telephone is the practical failure this annual
-      // check exists to find — a claims officer with no number has to trace a
+      // check exists to find — a benefit officer with no number has to trace a
       // grieving family through an HR office.
       ok: b.msisdn !== null,
       note: b.msisdn !== null ? EN_ONLY.beneconf_named_since : EN_ONLY.beneconf_unreachable,
@@ -444,9 +444,6 @@ export function FamilyScreen() {
   const { data: family, failed } = useLive(useDependants(DEPENDANTS), DEPENDANTS)
   const { data: summary } = useLive(useSummary(MEMBER_SUMMARY), MEMBER_SUMMARY)
 
-  const covered = family.dependants.filter((d) => d.active)
-  const topUpMinor = covered.reduce((sum, d) => sum + d.premiumMinor, 0)
-
   return (
     <Screen scroll>
       <ScreenTitle style={{ paddingTop: 12 }}>{t.fam_title}</ScreenTitle>
@@ -472,19 +469,13 @@ export function FamilyScreen() {
                 <div style={{ fontSize: 13, color: C.mut, marginTop: 1 }}>{d.relation}</div>
               </div>
             </div>
-            <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: 16, fontWeight: 700, color: d.active ? C.g : C.faint }}>
-                {d.active ? naira(d.sumAssuredMinor) : 'Removed'}
-              </div>
-              <div style={{ fontSize: 12.5, color: C.faint, marginTop: 1 }}>
-                {d.active ? `${naira(d.premiumMinor)}/mo` : '—'}
-              </div>
+            <div style={{ fontSize: 13, color: d.active ? C.g : C.faint, fontWeight: 600 }}>
+              {d.active ? 'On the record' : 'Removed'}
             </div>
           </div>
         ))}
-        {/* Adding somebody is a priced decision with a date of birth and a
-            quote behind it, so it happens on the web app where there is room
-            to show the band and the new total. The phone lists and reassures. */}
+        {/* Adding somebody happens on the web app where there is room to show
+            the record. The phone lists and reassures. */}
         <button type="button" className="btn btn-md btn-tinted">
           <Icon name="ph ph-plus" size={16} />
           {t.add_family}
@@ -495,7 +486,7 @@ export function FamilyScreen() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
           <span style={{ fontSize: 14, color: C.mut }}>{t.new_total}</span>
           <span style={{ fontSize: 23, fontWeight: 700 }}>
-            {naira(summary.cover.premiumMinor + topUpMinor)}
+            {naira(summary.benefit.contributionMinor)}
           </span>
         </div>
         <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint, marginTop: 5 }}>{t.new_total_sub}</div>
@@ -520,7 +511,7 @@ function shareSummary(people: { name: string; sharePct: number }[]): string {
   if (unpaid.length > 1) {
     return fill(EN_ONLY.benes_unshared_many, { names: unpaid.map((b) => b.name).join(', ') })
   }
-  if (paid.length === 0) return 'Nobody is named yet. A claim cannot be paid until someone is.'
+  if (paid.length === 0) return 'Nobody is named yet. A benefit case cannot be paid until someone is.'
   // "60% + 40% = 100%". A total that is not 100 is worth showing as the sum it
   // actually is, because that is the number the member has to change.
   return `${paid.map((b) => `${b.sharePct}%`).join(' + ')} = ${total}%.`

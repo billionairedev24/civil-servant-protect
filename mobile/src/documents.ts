@@ -13,7 +13,7 @@ const MAX_BYTES = 10 * 1024 * 1024
  * who already photographed it, or was sent it on WhatsApp.
  *
  * Quality is capped rather than maximised. A 12-megapixel photograph of an A4
- * sheet is four megabytes of paper texture; an assessor needs to read the
+ * sheet is four megabytes of paper texture; a benefit officer needs to read the
  * writing, and the member is paying for every byte of it.
  */
 export async function pickDocument(): Promise<UploadFile | null> {

@@ -48,7 +48,7 @@ export function deviceTokenStore(): TokenStore {
  * The card, kept for when there is no network.
  *
  * Only what the card shows: the name, the CSP-ID, the cover and who it pays.
- * Not the ledger, not the claim — a stale contribution figure is a wrong
+ * Not the ledger, not the benefit case — a stale contribution figure is a wrong
  * figure, and this is a cache rather than a copy of the record.
  */
 export function rememberCard(summary: MemberSummary): void {

@@ -22,7 +22,7 @@ export const HOST = '127.0.0.1'
 export const PHONE_ROUTES = [
   'splash', 'auth', 'phone', 'otp', 'biometric',
   'home', 'pay', 'contrib', 'id', 'benefits', 'benes', 'family', 'more',
-  'beneconf', 'whychanged', 'accident', 'claim', 'track',
+  'beneconf', 'whychanged', 'claim', 'track',
 ].map((id) => ({ id, url: `/m/${id}` }))
 
 /** Member app — web. Mirrors URLS in src/surfaces/web/nav.ts. */
@@ -35,8 +35,8 @@ export const WEB_ROUTES = [
   { id: 'family', url: '/family' },
   { id: 'contrib', url: '/contributions' },
   { id: 'benes', url: '/beneficiaries' },
-  { id: 'claim', url: '/claims/new' },
-  { id: 'track', url: '/claims/CLM-2026-0091' },
+  { id: 'claim', url: '/benefit-cases/new' },
+  { id: 'track', url: '/benefit-cases/BEN-2026-0091' },
   { id: 'profile', url: '/settings' },
 ]
 

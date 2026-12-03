@@ -1,47 +1,47 @@
 import { Icon } from '../../../components/Icon'
 import { Kicker, Mono } from '../../../components/primitives'
-import { CLAIM } from '../../../data/member'
-import { CLAIM_FIXTURE, MY_CLAIMS } from '../../../api/fixtures'
-import { useClaim, useMyClaims } from '../../../api/queries'
-import { useClaimWizard } from '../../../api/claim'
+import { BENEFIT_CASE } from '../../../data/member'
+import { BENEFIT_CASE_FIXTURE, MY_BENEFIT_CASES } from '../../../api/fixtures'
+import { useBenefitCase, useMyBenefitCases } from '../../../api/queries'
+import { useBenefitCaseWizard } from '../../../api/benefit-case'
 import { webFile } from '../../../api/client'
 import { DocumentPicker, docName } from '../../../components/DocumentPicker'
 import { EN_ONLY, fill } from '../../../i18n'
 import { NotLive, dayFirst, useLive } from '../../../api/live'
 import { C, MONO } from '../../../theme/tokens'
-import { WEB_CLAIM_SUMMARY } from '../data'
+import { WEB_BENEFIT_CASE_SUMMARY } from '../data'
 import { PageTitle, Panel } from '../../../components/surface'
 import { useWeb } from '../state'
 
 const CL_ICONS = [
-  ['ph ph-flower-lotus', 'ph ph-first-aid', 'ph ph-wheelchair'],
+  ['ph ph-flower-lotus'],
   ['ph ph-user', 'ph ph-heart', 'ph ph-flower-lotus'],
 ]
 
 /**
- * Claim wizard. Same five steps as the phone, but the document step takes real
- * scans up to 10 MB rather than camera photos — both land in the same store
- * with the same OCR pass.
+ * Benefit-case wizard. Same five steps as the phone, but the document step
+ * takes real scans up to 10 MB rather than camera photos — both land in the
+ * same store with the same OCR pass.
  */
-export function WebClaim() {
+export function WebBenefitCase() {
   const { t, clStep, cl, set, go } = useWeb()
-  const claim = useClaimWizard()
+  const benefitCase = useBenefitCaseWizard()
 
-  // The server's list for this claim type, not the mockup's four papers. Empty
-  // on fixtures, where no claim was opened and the demo runs as it always has.
-  const docs = claim.ref ? claim.requiredDocs : []
-  const busy = claim.opening || Object.values(claim.docState).includes('sending')
+  // The server's list for this case, not the mockup's four papers. Empty on
+  // fixtures, where no case was opened and the demo runs as it always has.
+  const docs = benefitCase.ref ? benefitCase.requiredDocs : []
+  const busy = benefitCase.opening || Object.values(benefitCase.docState).includes('sending')
 
   const next = async () => {
-    // The claim is created on the way out of "who for": the server decides
-    // which papers it wants, and it needs both answers to decide.
+    // The case is created on the way out of "who for": the server decides
+    // which papers it wants, and it needs the reporter's relation to decide.
     if (clStep === 1) {
-      const opened = await claim.open(cl[0], cl[1])
-      if (claim.error && !opened) return
+      const opened = await benefitCase.open(cl[1])
+      if (benefitCase.error && !opened) return
     }
     if (clStep < 4) return set({ clStep: clStep + 1 })
     set({ clStep: 0 })
-    claim.reset()
+    benefitCase.reset()
     go('track')
   }
 
@@ -66,7 +66,7 @@ export function WebClaim() {
       <div style={{ marginTop: 20 }}>
         <PageTitle>{t.cl_q[clStep]}</PageTitle>
       </div>
-      {/* See the note on the phone screen: `cl_h[4]` carries the mockup's claim
+      {/* See the note on the phone screen: `cl_h[4]` carries the mockup's case
           number, which would print above the member's real one. */}
       {clStep < 4 && (
         <div style={{ fontSize: 14, lineHeight: 1.5, color: C.mut, marginTop: 5 }}>{t.cl_h[clStep]}</div>
@@ -106,7 +106,7 @@ export function WebClaim() {
           <div className="cards" style={{ marginTop: 18 }}>
             {docs.length > 0
               ? docs.map((key) => {
-                  const state = claim.docState[key] ?? 'waiting'
+                  const state = benefitCase.docState[key] ?? 'waiting'
                   const done = state === 'received'
                   const failed = state === 'failed'
                   return (
@@ -154,7 +154,7 @@ export function WebClaim() {
                           docKey={key}
                           state={state}
                           compact
-                          onPick={(file) => void claim.send(key, webFile(file))}
+                          onPick={(file) => void benefitCase.send(key, webFile(file))}
                         />
                       </div>
                     </div>
@@ -194,14 +194,14 @@ export function WebClaim() {
             <div
               style={{
                 marginTop: 12, fontSize: 14, fontWeight: 600,
-                color: claim.outstanding === 0 ? C.g : C.ochre,
+                color: benefitCase.outstanding === 0 ? C.g : C.ochre,
               }}
             >
-              {claim.outstanding === 0
+              {benefitCase.outstanding === 0
                 ? EN_ONLY.doc_all_in
-                : claim.outstanding === 1
+                : benefitCase.outstanding === 1
                   ? EN_ONLY.doc_outstanding_one
-                  : fill(EN_ONLY.doc_outstanding_many, { n: String(claim.outstanding) })}
+                  : fill(EN_ONLY.doc_outstanding_many, { n: String(benefitCase.outstanding) })}
             </div>
           )}
 
@@ -230,16 +230,10 @@ export function WebClaim() {
                   }}
                 >
                   <span style={{ fontSize: 13.5, color: C.mut }}>{k}</span>
-                  <span style={{ fontSize: 14, fontWeight: 600, textAlign: 'right' }}>{WEB_CLAIM_SUMMARY[i]}</span>
+                  <span style={{ fontSize: 14, fontWeight: 600, textAlign: 'right' }}>{WEB_BENEFIT_CASE_SUMMARY[i]}</span>
                 </div>
               ))}
             </div>
-          </div>
-          <div
-            style={{ marginTop: 12, padding: '15px 17px', borderRadius: 11, background: C.gTint, border: '1px solid #D8E6DE' }}
-          >
-            <div style={{ fontSize: 14.5, fontWeight: 600, color: C.gd }}>{t.funeral_first}</div>
-            <div style={{ fontSize: 13, lineHeight: 1.5, color: C.g, marginTop: 3 }}>{t.funeral_first_sub}</div>
           </div>
         </>
       )}
@@ -248,13 +242,8 @@ export function WebClaim() {
         <div style={{ marginTop: 18, padding: 24, borderRadius: 13, background: C.g, color: C.gTint, maxWidth: 560 }}>
           <Icon name="ph-fill ph-check-circle" size={34} />
           <div style={{ fontSize: 19, fontWeight: 600, marginTop: 12 }}>
-            {t.claim_ref} {claim.ref ?? CLAIM.newRef}
+            {t.claim_ref} {benefitCase.ref ?? BENEFIT_CASE.newRef}
           </div>
-          {claim.funeralAdvanceRef && (
-            <div style={{ fontSize: 14, marginTop: 4, color: 'rgba(241,246,243,.9)' }}>
-              {t.funeral_first} {claim.funeralAdvanceRef}
-            </div>
-          )}
           <div style={{ fontSize: 13.5, lineHeight: 1.55, color: 'rgba(241,246,243,.85)', marginTop: 6 }}>
             {t.assessor_note}
           </div>
@@ -276,16 +265,16 @@ export function WebClaim() {
           type="button"
           className="btn btn-primary"
           style={{ height: 46, padding: '0 24px', fontSize: 15, opacity: busy ? 0.7 : 1 }}
-          // Held until every paper is in: a claim finished with documents
-          // outstanding sits at documents_pending and nobody is told why.
-          disabled={busy || (clStep === 2 && docs.length > 0 && claim.outstanding > 0)}
+          // Held until every paper is in: a case finished with documents
+          // outstanding sits at reported and nobody is told why.
+          disabled={busy || (clStep === 2 && docs.length > 0 && benefitCase.outstanding > 0)}
           onClick={() => void next()}
         >
-          {claim.opening ? EN_ONLY.claim_opening : t.cl_cta[clStep]}
+          {benefitCase.opening ? EN_ONLY.benefit_case_opening : t.cl_cta[clStep]}
         </button>
       </div>
 
-      {claim.error && (
+      {benefitCase.error && (
         <div
           style={{
             marginTop: 12, maxWidth: 560, padding: '13px 15px', borderRadius: 10,
@@ -293,31 +282,31 @@ export function WebClaim() {
             fontSize: 13.5, lineHeight: 1.5, color: C.clayInk,
           }}
         >
-          {claim.error}
+          {benefitCase.error}
         </div>
       )}
     </div>
   )
 }
 
-/** Track claim. The audit trail, which is the product's real differentiator. */
-export function WebTrack() {
+/** Track benefit case. The audit trail, which is the product's real differentiator. */
+export function WebBenefitCaseTrack() {
   const { t, sponsor, lang } = useWeb()
 
   /* Same two reads as the phone's tracking screen: the list, then the detail.
      A member cannot be asked for a reference they were never given. */
-  const { data: mine, failed: listFailed, provisional } = useLive(useMyClaims(MY_CLAIMS), MY_CLAIMS)
-  const ref = provisional ? '' : (mine.claims[0]?.ref ?? '')
-  const { data: claim, failed: detailFailed } = useLive(useClaim(ref, CLAIM_FIXTURE), CLAIM_FIXTURE)
+  const { data: mine, failed: listFailed, provisional } = useLive(useMyBenefitCases(MY_BENEFIT_CASES), MY_BENEFIT_CASES)
+  const ref = provisional ? '' : (mine.cases[0]?.ref ?? '')
+  const { data: benefitCase, failed: detailFailed } = useLive(useBenefitCase(ref, BENEFIT_CASE_FIXTURE), BENEFIT_CASE_FIXTURE)
   const failed = listFailed || detailFailed
 
   const langName = { en: 'English', ha: 'Hausa', yo: 'Yorùbá', ig: 'Igbo', pcm: 'Pidgin' }[lang]
-  const assessor = claim.assessor
+  const benefitOfficer = benefitCase.benefitOfficer
 
   const notes = [
     `Filed from this browser at ${sponsor.short}.`,
     'Death certificate and ID read and accepted.',
-    assessor ? `${assessor.name}, ${assessor.office}, is reading them now.` : 'Being read now.',
+    benefitOfficer ? `${benefitOfficer.name}, ${benefitOfficer.office}, is reading them now.` : 'Being read now.',
     `You are told by SMS and here, in ${langName}.`,
     'Paid to the account on your record, not to the sponsor.',
   ]
@@ -326,14 +315,12 @@ export function WebTrack() {
     <div className="rise page">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 20 }}>
         <div>
-          <Kicker>
-            {claim.ref} · {t.funeral_benefit}
-          </Kicker>
+          <Kicker>{benefitCase.ref}</Kicker>
           <div style={{ marginTop: 6 }}>
             <PageTitle>{t.claim_status}</PageTitle>
           </div>
           <div style={{ fontSize: 14, color: C.mut, marginTop: 4 }}>{t.claim_status_sub}</div>
-          {failed && <NotLive what="This claim" />}
+          {failed && <NotLive what="This benefit case" />}
         </div>
         <button type="button" className="btn btn-secondary" style={{ height: 42, padding: '0 18px', fontSize: 14, gap: 8 }}>
           <Icon name="ph ph-chat-circle-text" size={16} color={C.g} />
@@ -345,8 +332,8 @@ export function WebTrack() {
         <Panel pad={20}>
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             {t.stages.map((title, i) => {
-              // The claim's own audit log, one stage per translated title.
-              const stage = claim.stages[i] ?? null
+              // The case's own audit log, one stage per translated title.
+              const stage = benefitCase.stages[i] ?? null
               const st = (stage?.state ?? 'todo') as 'done' | 'now' | 'todo'
               return (
                 <div key={title} style={{ display: 'flex', gap: 13 }}>
@@ -390,18 +377,13 @@ export function WebTrack() {
           </div>
 
           <Panel pad={17}>
-            <div style={{ fontSize: 14.5, fontWeight: 600 }}>{t.separate_title}</div>
-            <div style={{ fontSize: 13, lineHeight: 1.5, color: C.mut, marginTop: 4 }}>{t.separate_sub}</div>
-          </Panel>
-
-          <Panel pad={17}>
             <Kicker size={9.5}>DOCUMENTS</Kicker>
-            {/* The claim's own documents and their real states. This panel used
+            {/* The case's own documents and their real states. This panel used
                 to list the mockup's four papers and call the first three
-                ACCEPTED whatever the claim said — including on a claim still
+                ACCEPTED whatever the case said — including on a case still
                 waiting for all of them. */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: 9 }}>
-              {claim.documents.map((doc) => {
+              {benefitCase.documents.map((doc) => {
                 const received = doc.state === 'received'
                 return (
                   <div

@@ -8,7 +8,7 @@ import { useT } from '../../../src/i18n'
 import { Card, Kicker, RecordRow, Screen, Sub, Title } from '../ui'
 
 /**
- * What this member's plan actually pays, on each thing that can happen.
+ * What this member's plan actually pays.
  *
  * Every figure from the API's benefit schedule, matched to this member's tier.
  * None of it is written here — the app and the API disagreeing about what a
@@ -21,13 +21,13 @@ export function CoverScreen() {
   const { data: summary } = useLive(useSummary(MEMBER_SUMMARY), MEMBER_SUMMARY)
   const { data: schedule } = useLive(useSchedule(BENEFIT_SCHEDULE), BENEFIT_SCHEDULE)
 
-  const plan = schedule.tiers.find((tier) => tier.code === summary.cover.tier) ?? schedule.tiers[0]
+  const plan = schedule.tiers.find((tier) => tier.code === summary.benefit.tier) ?? schedule.tiers[0]
 
   return (
     <Screen>
-      <Title>{titleCase(summary.cover.tier)}</Title>
+      <Title>{titleCase(summary.benefit.tier)}</Title>
       <Sub>
-        {naira(summary.cover.premiumMinor)} a month, taken with your salary by {summary.sponsor.shortName}.
+        {naira(summary.benefit.contributionMinor)} a month, taken with your salary by {summary.sponsor.shortName}.
       </Sub>
 
       <Kicker>WHAT IT PAYS</Kicker>
@@ -55,7 +55,7 @@ export function CoverScreen() {
         <Text style={{ fontSize: 12.5, lineHeight: 19, color: C.faint }}>
           {/* Said plainly, because "—" against a benefit is a promise of
               nothing and zero is a promise to pay nothing — and the two are
-              different at a claim. */}
+              different at a benefit case. */}
           A dash means this plan does not include that benefit at all.
         </Text>
       </View>

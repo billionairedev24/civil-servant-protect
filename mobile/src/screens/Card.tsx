@@ -13,7 +13,7 @@ import { Card, Kicker, RecordRow, Screen, Sub, Title } from '../ui'
  * The protection card, which has to work with no network.
  *
  * This is the screen the whole offline story is for. Somebody is at a hospital
- * gate, or in front of an HR officer, and has to show that cover is in force —
+ * gate, or in front of an HR officer, and has to show that membership is in force —
  * on a handset with one bar and no data left. So it renders from what MMKV
  * remembers, synchronously, and the network refreshes it afterwards if there is
  * any.
@@ -74,28 +74,28 @@ export function CardScreen() {
 
         <View style={s.pair}>
           <View>
-            <Text style={s.smallKey}>COVER</Text>
-            <Text style={s.smallValue}>{naira(summary.cover.sumAssuredMinor)}</Text>
+            <Text style={s.smallKey}>FAMILY BENEFIT</Text>
+            <Text style={s.smallValue}>{naira(summary.benefit.benefitAmountMinor)}</Text>
           </View>
           <View>
-            <Text style={s.smallKey}>IN FORCE SINCE</Text>
-            <Text style={s.smallValue}>{dayFirst(summary.cover.inForceSince)}</Text>
+            <Text style={s.smallKey}>MEMBER SINCE</Text>
+            <Text style={s.smallValue}>{dayFirst(summary.benefit.memberSince)}</Text>
           </View>
         </View>
       </View>
 
       <Kicker>THE DETAIL</Kicker>
       <Card style={{ paddingVertical: 2 }}>
-        <RecordRow k="Plan" v={titleCase(summary.cover.tier)} />
+        <RecordRow k="Plan" v={titleCase(summary.benefit.tier)} />
         <RecordRow k="Employer" v={summary.sponsor.shortName} />
         <RecordRow k="Collected by" v={summary.sponsor.rail} />
-        <RecordRow k="Monthly" v={naira(summary.cover.premiumMinor)} last />
+        <RecordRow k="Monthly" v={naira(summary.benefit.contributionMinor)} last />
       </Card>
 
       {stale && (
         <Card tone="ochre" style={{ marginTop: 14 }}>
           <Text style={{ color: C.ochreInk, fontSize: 13.5, lineHeight: 20 }}>
-            No connection, so this is what your phone last saw. Your cover has not changed because
+            No connection, so this is what your phone last saw. Your membership has not changed because
             this screen could not reach us.
           </Text>
         </Card>
