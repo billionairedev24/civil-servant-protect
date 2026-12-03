@@ -49,12 +49,6 @@ public class DemoSeed implements CommandLineRunner {
   private static final String SUBJECT_IBRAHIM = "11111111-0000-4000-8000-000000000004";
   private static final String SUBJECT_ASSESSOR = "11111111-0000-4000-8000-000000000005";
   private static final String SUBJECT_OPS = "11111111-0000-4000-8000-000000000006";
-  /*
-   * The officer for the roster MDA (see seedWorksRoster). Same shape as the
-   * others: the subject is the only thing joining this row to the
-   * environment-configured console account, which the operator supplies.
-   */
-  private static final String SUBJECT_WORKS = "11111111-0000-4000-8000-000000000007";
 
   /*
    * Chiamaka Ngozi Eze — the declined case in demo/fixtures/README.md. The
@@ -65,47 +59,34 @@ public class DemoSeed implements CommandLineRunner {
   private static final long PREMIUM = Money.PREMIUM_STANDARD;
 
   /**
-   * A sponsor, and the size of the ministry behind it.
+   * The one sponsor: a single federal MDA (§1, §12.1).
    *
-   * <p>The four counts are why this record grew. The screens tell a story — 8,440 members, 8,412 on
-   * the September file, ₦20,952,500 received against ₦21,030,000 scheduled — and the seed used to
-   * assert those figures on the cycle while creating four members. Nothing showed it until a screen
-   * counted the money from the ledger instead of printing the story, and then the console read
-   * "₦0 received of ₦21,030,000" on a fresh demo.
-   *
-   * <p>So the rows exist now. {@code roster} people, {@code scheduled} of them on the file — the
-   * difference being starters enrolled after the cut-off — {@code credited} of those paid, and the
-   * gap between the last two is the variance somebody has to explain. Every screen that counts gets
-   * the same answer because it is counting the same rows.
+   * <p>Federal Ministry of Works — the demo MDA in {@code demo/fixtures/roster.csv}, fifty
+   * fictional members across grades GL01–GL17. The counts are the roster's own arithmetic:
+   * 50 people, 47 of them on the deduction file — the declined member, the member with no
+   * phone, and the name-mismatch member in the review queue hold no mandate yet — 45 of
+   * those credited, the gap being the partial and rejected lines in the remittance file.
+   * Every screen that counts gets the same answer because it is counting the same rows.
    */
   private record SponsorSeed(
-      String key, String type, String name, String shortName, String tag,
+      String type, String name, String shortName, String tag,
       String method, String code, String label, int day,
-      int roster, int scheduled, int credited, int withoutBeneficiary) {}
+      int roster, int scheduled, int credited) {}
 
-  private static final List<SponsorSeed> SPONSORS =
-      List.of(
-          new SponsorSeed("federal", "federal", "Fed. Min. of Education", "IPPIS", "FEDERAL",
-              "payroll", "CSP-114", "IPPIS deduction code CSP-114 · OAGF approved", 28,
-              8_440, 8_412, 8_381, 203),
-          new SponsorSeed("state", "state", "Lagos State Head of Service", "Lagos State payroll", "STATE",
-              "payroll", "CSP-LA-07", "Schedule CSP-LA-07 · Lagos State Treasury", 26,
-              6_180, 6_154, 6_129, 147),
-          new SponsorSeed("employer", "employer", "Nightingale Hospital, Ikeja", "Employer payroll", "EMPLOYER",
-              "payroll", "CSP-EM-2214", "Schedule CSP-EM-2214 · monthly CSV", 25,
-              412, 410, 408, 9),
-          new SponsorSeed("self", "self", "Self-paying members", "Payroll", "SELF",
-              "payroll", "CSP-900", "Schedule CSP-900 · monthly payroll file", 28,
-              1_240, 1_240, 1_189, 31));
+  private static final SponsorSeed SPONSOR =
+      new SponsorSeed("federal", "Federal Ministry of Works", "IPPIS", "FEDERAL",
+          "payroll", "CSP-114", "IPPIS deduction code CSP-114 · OAGF approved", 28,
+          50, 47, 45);
 
-  private record MemberSeed(String key, String csp, String svc, String name, String full, String msisdn) {}
+  /** The roster row the canonical demo member is: Adaeze Nkiru Okafor, service 5512001. */
+  private static final String ADAEZE_SERVICE_NO = "5512001";
 
-  private static final List<MemberSeed> MEMBERS =
-      List.of(
-          new MemberSeed("federal", "CSP-114-88214", "4471208", "Adaeze Okafor", "Adaeze Nkiru Okafor", "+2348030000214"),
-          new MemberSeed("state", "CSP-207-41192", "LA-88231", "Folake Adeyemi", "Folake Bisi Adeyemi", "+2348030000215"),
-          new MemberSeed("employer", "CSP-322-77410", "NH-0912", "Musa Ibrahim", "Musa Sani Ibrahim", "+2348030000216"),
-          new MemberSeed("self", "CSP-900-10233", null, "Chidi Eze", "Chidi Okonkwo Eze", "+2348030000217"));
+  /** The roster row whose NIN spells the name differently: Mohammed/Muhammad. */
+  private static final String MISMATCH_SERVICE_NO = "5512007";
+
+  /** Enrolled members with no beneficiary named — the chase list on the console. */
+  private static final List<String> WITHOUT_BENEFICIARY_SERVICE_NOS =
+      List.of("5512048", "5512049", "5512050");
 
   private final JdbcClient db;
   private final Nin nin;
@@ -131,70 +112,73 @@ public class DemoSeed implements CommandLineRunner {
       db.sql("TRUNCATE TABLE " + table + " CASCADE").update();
     }
 
-    var sponsorIds = new java.util.HashMap<String, UUID>();
-    for (var s : SPONSORS) {
-      var id =
-          db.sql(
-                  """
-                  INSERT INTO sponsors
-                    (type, name, short_name, tag, method, rail_code, rail_label, collection_day)
-                  VALUES (CAST(:t AS sponsor_type), :n, :sn, :tag,
-                          CAST(:m AS collection_method), :code, :label, :day)
-                  RETURNING id
-                  """)
-              .param("t", s.type()).param("n", s.name()).param("sn", s.shortName())
-              .param("tag", s.tag()).param("m", s.method()).param("code", s.code())
-              .param("label", s.label()).param("day", s.day())
-              .query(UUID.class)
-              .single();
-      sponsorIds.put(s.key(), id);
-    }
+    var sponsorId =
+        db.sql(
+                """
+                INSERT INTO sponsors
+                  (type, name, short_name, tag, method, rail_code, rail_label, collection_day)
+                VALUES (CAST(:t AS sponsor_type), :n, :sn, :tag,
+                        CAST(:m AS collection_method), :code, :label, :day)
+                RETURNING id
+                """)
+            .param("t", SPONSOR.type()).param("n", SPONSOR.name()).param("sn", SPONSOR.shortName())
+            .param("tag", SPONSOR.tag()).param("m", SPONSOR.method()).param("code", SPONSOR.code())
+            .param("label", SPONSOR.label()).param("day", SPONSOR.day())
+            .query(UUID.class)
+            .single();
 
     var periods = periods(14);
     var inForce = periods.getFirst();
 
+    /*
+     * The fifty fictional members (§12.1), straight from the roster file the
+     * mock IPPIS adapter reads — so the joining flow resolves the same people
+     * the seed created, by the same service numbers and the same NIN
+     * references. The planted cases carry their own states: the declined
+     * member is recorded declined, not chased; the member with no phone and
+     * the name-mismatch member stay invited, with no CSP-ID and no tier yet —
+     * both are issued at enrolment. The other forty-seven are enrolled, and
+     * the first of them is the canonical demo member, Adaeze Okafor.
+     *
+     * Members hold no accounts, so there is no users row for any of these —
+     * a member verifies with a one-time code to the phone on record and holds
+     * a session for minutes.
+     */
     var memberIds = new java.util.HashMap<String, UUID>();
-    for (var m : MEMBERS) {
+    for (var row : new DemoFixtures(resolveFixturesDir()).roster()) {
+      var declined = DECLINED_SERVICE_NO.equals(row.serviceNo());
+      var mismatch = MISMATCH_SERVICE_NO.equals(row.serviceNo());
+      var enrolled = !declined && !mismatch && row.phone() != null;
+      var status = declined ? "declined" : enrolled ? "enrolled" : "invited";
+      // CSP-114-88214 for Adaeze, CSP-114-<last five of the service number>
+      // for the rest — the members table constrains the shape.
+      var cspId =
+          enrolled
+              ? ADAEZE_SERVICE_NO.equals(row.serviceNo())
+                  ? "CSP-114-88214"
+                  : "CSP-114-" + row.serviceNo().substring(row.serviceNo().length() - 5)
+              : null;
       var id =
           db.sql(
                   """
                   INSERT INTO members
                     (csp_id, sponsor_id, service_no, full_name, display_name, date_of_birth,
-                     grade, msisdn, bank_mask, tier, member_since, status, enrolled_at, mda)
-                  VALUES (:csp, :sp, :svc, :full, :name, DATE '1987-11-04',
-                          'GL 12', :msisdn, 'GTBank ••4471', 'standard', :since,
-                          'enrolled', :since, :mda)
+                     grade, msisdn, tier, member_since, status, enrolled_at, mda, nin_hmac)
+                  VALUES (:csp, :sp, :svc, :full, :name, :dob,
+                          :grade, :msisdn, 'standard', :since,
+                          CAST(:status AS member_status), :since, :mda, :hmac)
                   RETURNING id
                   """)
-              .param("csp", m.csp()).param("sp", sponsorIds.get(m.key())).param("svc", m.svc())
-              .param("full", m.full()).param("name", m.name()).param("msisdn", m.msisdn())
-              .param("since", inForce)
-              .param("mda", SPONSORS.stream().filter(s -> s.key().equals(m.key())).findFirst().orElseThrow().name())
+              .param("csp", cspId).param("sp", sponsorId).param("svc", row.serviceNo())
+              .param("full", row.fullName()).param("name", displayName(row.fullName()))
+              .param("dob", row.dob()).param("grade", row.grade()).param("msisdn", row.phone())
+              .param("since", enrolled ? inForce : null)
+              .param("status", status).param("mda", row.mda())
+              .param("hmac", nin.hmac(row.ninRef()))
               .query(UUID.class)
               .single();
-      memberIds.put(m.key(), id);
+      memberIds.put(row.serviceNo(), id);
     }
-
-    /*
-     * The invitation states the joining flow is for (§12.1 planted cases).
-     *
-     * Members hold no accounts, so there is no users row for any of these —
-     * a member verifies with a one-time code to the phone on record and holds
-     * a session for minutes. The invited worker has no CSP-ID and no tier
-     * yet: both are issued at enrolment. The declined worker was invited and
-     * said no — recorded, not chased, free to join at a later window. The
-     * third has no phone on record, so the code has nowhere to go and they
-     * join with HR in person instead.
-     */
-    seedInvited(
-        sponsorIds.get("federal"), "Fed. Min. of Education",
-        "5512401", "Blessing Uche Umoh", "Blessing Adaeze Umoh", "+2348030000218", "invited");
-    seedInvited(
-        sponsorIds.get("federal"), "Fed. Min. of Education",
-        "5512402", "Yusuf Garba Lawal", "Yusuf Garba Lawal", "+2348030000219", "declined");
-    seedInvited(
-        sponsorIds.get("federal"), "Fed. Min. of Education",
-        "5512403", "Funke Adeola", "Funke Adeola", null, "invited");
 
     /*
      * The console roles, so a demo can sign in as each and see the difference
@@ -220,10 +204,10 @@ public class DemoSeed implements CommandLineRunner {
     record Staff(String subject, String name, String email, String role, Integer lastSeenDaysAgo) {}
     for (var s :
         List.of(
-            new Staff(SUBJECT_AMINA, "Amina Bello", "a.bello@education.gov.ng", "sponsor_preparer", 0),
-            new Staff(SUBJECT_MUSA, "Musa Danjuma", "m.danjuma@education.gov.ng", "sponsor_approver", 2),
-            new Staff(SUBJECT_NGOZI, "Ngozi Eze", "n.eze@education.gov.ng", "sponsor_viewer", 23),
-            new Staff(SUBJECT_IBRAHIM, "Ibrahim Sule", "i.sule@education.gov.ng", "sponsor_admin", null))) {
+            new Staff(SUBJECT_AMINA, "Amina Bello", "a.bello@works.gov.ng", "sponsor_preparer", 0),
+            new Staff(SUBJECT_MUSA, "Musa Danjuma", "m.danjuma@works.gov.ng", "sponsor_approver", 2),
+            new Staff(SUBJECT_NGOZI, "Ngozi Eze", "n.eze@works.gov.ng", "sponsor_viewer", 23),
+            new Staff(SUBJECT_IBRAHIM, "Ibrahim Sule", "i.sule@works.gov.ng", "sponsor_admin", null))) {
       db.sql(
               """
               INSERT INTO users (oidc_subject, full_name, email, role, sponsor_id, last_seen_at)
@@ -232,7 +216,7 @@ public class DemoSeed implements CommandLineRunner {
                            ELSE now() - make_interval(days => CAST(:days AS int)) END)
               """)
           .param("s", s.subject()).param("n", s.name()).param("e", s.email())
-          .param("r", s.role()).param("sp", sponsorIds.get("federal"))
+          .param("r", s.role()).param("sp", sponsorId)
           .param("days", s.lastSeenDaysAgo())
           .update();
     }
@@ -248,23 +232,19 @@ public class DemoSeed implements CommandLineRunner {
         .param("ops", SUBJECT_OPS)
         .update();
 
-    var adaeze = memberIds.get("federal");
+    var adaeze = memberIds.get(ADAEZE_SERVICE_NO);
     seedBeneficiaries(adaeze);
-    seedLedger(sponsorIds, memberIds, periods);
+    seedOtherBeneficiaries(sponsorId);
+    seedLedger(sponsorId, periods);
     seedBenefitCase(adaeze);
 
-    // The roster MDA's invitations, in mock mode only (see seedWorksRoster).
-    if ("mock".equals(props.integrations().mode())) {
-      seedWorksRoster();
-    }
-
-    log.info("seeded {} sponsors, {} members", SPONSORS.size(), MEMBERS.size());
+    log.info("seeded 1 sponsor, {} members", memberIds.size());
     log.info("  member app — verify with a one-time code to the phone on record:");
-    log.info("    +234 803 000 0214   Adaeze Okafor (federal rail)");
-    log.info("  joining — invited and ready to join:");
-    log.info("    Blessing Uche Umoh, service 5512401 (invited)");
-    log.info("    Yusuf Garba Lawal, service 5512402 (declined — recorded, not chased)");
-    log.info("    Funke Adeola, service 5512403 (invited, no phone on record — HR-assisted)");
+    log.info("    +234 803 100 0001   Adaeze Okafor (federal payroll)");
+    log.info("  joining — the planted cases (demo/fixtures/README.md):");
+    log.info("    Mohammed Abdullahi Bello, service 5512007 (invited — name mismatch goes to review)");
+    log.info("    Chiamaka Ngozi Eze, service 5512019 (declined — recorded, not chased)");
+    log.info("    Hauwa Abdullahi Musa, service 5512031 (invited, no phone on record — HR-assisted)");
     log.info("  console — sign in with an environment-configured account (see SETUP.md):");
     log.info("    Amina Bello    preparer");
     log.info("    Musa Danjuma   approver");
@@ -272,115 +252,6 @@ public class DemoSeed implements CommandLineRunner {
     log.info("    Ibrahim Sule   admin");
     log.info("    A. Bello       benefit officer");
     log.info("    CSP Operations csp_admin");
-  }
-
-  /**
-   * One invited worker, in whatever state the demo needs them.
-   *
-   * <p>No CSP-ID, no tier, no member-since date: those are issued at enrolment.
-   * A declined worker keeps the invitation outcome on the record; a worker
-   * with no phone keeps a null phone, which is what sends them to HR-assisted
-   * joining instead of a code that has nowhere to go.
-   */
-  private void seedInvited(
-      UUID sponsorId, String mda, String serviceNo, String name, String fullName,
-      String msisdn, String status) {
-    db.sql(
-            """
-            INSERT INTO members
-              (sponsor_id, service_no, full_name, display_name, date_of_birth,
-               grade, msisdn, mda, status)
-            VALUES (:sp, :svc, :full, :name, DATE '1990-04-12',
-                    'GL 10', :msisdn, :mda, CAST(:status AS member_status))
-            """)
-        .param("sp", sponsorId).param("svc", serviceNo).param("full", fullName)
-        .param("name", name).param("msisdn", msisdn).param("mda", mda)
-        .param("status", status)
-        .update();
-  }
-
-  /**
-   * Invite the demo roster, in mock mode only.
-   *
-   * <p>The mock IPPIS adapter resolves workers from {@code demo/fixtures/roster.csv}
-   * — one fictional MDA, Federal Ministry of Works, fifty fictional members.
-   * The joining flow then looks for the invitation behind the payroll record,
-   * and without one every identify ends in the review queue as "not_invited".
-   * So the roster is loaded as invitations, the way a real MDA roster file is
-   * loaded: one invited member row per roster row, with the NIN reference
-   * tokenised to the HMAC the members table matches on — never stored in the
-   * clear, and the value itself is a fictional test reference.
-   *
-   * <p>The MDA is none of the seeded sponsors, so it gets its own sponsor row
-   * and its own officer: assisted enrolment and the review queue are scoped
-   * to the officer's sponsor, and no seeded officer could act on Works
-   * members otherwise. The officer row carries only the subject, like the
-   * others — the operator configures the matching console account. The three
-   * planted cases from the fixtures README come along as seeded: the declined
-   * member is recorded declined, the member with no phone keeps a null phone
-   * (HR-assisted), and the name-mismatch member is invited — the mismatch is
-   * detected at identify time, by the verifier's score, not at seed time.
-   *
-   * <p>Mock mode only, so the stub-mode demo keeps the four sponsors and the
-   * figures the Wave A screens count on. It activates once mock mode itself
-   * is wired — the mode value and the fixtures directory on
-   * {@code CspProperties} are Phase 0's, and until they land the seed runs
-   * exactly as before.
-   */
-  private void seedWorksRoster() {
-    var worksId =
-        db.sql(
-                """
-                INSERT INTO sponsors
-                  (type, name, short_name, tag, method, rail_code, rail_label, collection_day)
-                VALUES (CAST('federal' AS sponsor_type), 'Federal Ministry of Works', 'IPPIS',
-                        'FEDERAL', CAST('payroll' AS collection_method), 'CSP-WKS-01',
-                        'IPPIS deduction code CSP-WKS-01 · OAGF approved', 28)
-                RETURNING id
-                """)
-            .query(UUID.class)
-            .single();
-    db.sql(
-            """
-            INSERT INTO users (oidc_subject, full_name, email, role, sponsor_id)
-            VALUES (:s, 'Hadiza Lawal', 'h.lawal@works.gov.ng', 'sponsor_preparer', :sp)
-            """)
-        .param("s", SUBJECT_WORKS)
-        .param("sp", worksId)
-        .update();
-
-    var fixtures = new DemoFixtures(resolveFixturesDir());
-    var invited = 0;
-    for (var row : fixtures.roster()) {
-      var declined = DECLINED_SERVICE_NO.equals(row.serviceNo());
-      db.sql(
-              """
-              INSERT INTO members
-                (sponsor_id, service_no, full_name, display_name, date_of_birth,
-                 grade, msisdn, mda, status, nin_hmac)
-              VALUES (:sp, :svc, :full, :full, :dob, :grade, :msisdn, :mda,
-                      CAST(:status AS member_status), :hmac)
-              """)
-          .param("sp", worksId)
-          .param("svc", row.serviceNo())
-          .param("full", row.fullName())
-          .param("dob", row.dob())
-          .param("grade", row.grade())
-          .param("msisdn", row.phone())
-          .param("mda", row.mda())
-          .param("status", declined ? "declined" : "invited")
-          .param("hmac", nin.hmac(row.ninRef()))
-          .update();
-      if (!declined) {
-        invited++;
-      }
-    }
-    log.info("  roster — Federal Ministry of Works (mock mode): {} invited, 1 declined",
-        invited);
-    log.info("    Chiamaka Ngozi Eze, service 5512019 (declined — recorded, not chased)");
-    log.info("    Hauwa Abdullahi Musa, service 5512031 (invited, no phone — HR-assisted)");
-    log.info("    Mohammed Abdullahi Bello, service 5512007 (invited — name mismatch goes to review)");
-    log.info("    console — Hadiza Lawal, preparer for Federal Ministry of Works");
   }
 
   /**
@@ -411,8 +282,8 @@ public class DemoSeed implements CommandLineRunner {
    * fact and not a property of the member. The screens say "NIN on file" or "Birth cert. on file"
    * off the back of it, and seeding nobody a NIN made an adult look like a child.
    *
-   * <p>The number itself is stored the only two ways it may be: an HMAC to match on and AES-GCM
-   * ciphertext to re-transmit. Never in the clear, and never returned by the API.
+   * <p>The number itself is stored the only way it may be: an HMAC to match on. Never in the
+   * clear, and never returned by the API.
    */
   private void seedBeneficiaries(UUID memberId) {
     record Bene(String name, String relation, String msisdn, String nin, int share) {}
@@ -426,13 +297,12 @@ public class DemoSeed implements CommandLineRunner {
       db.sql(
               """
               INSERT INTO beneficiaries
-                (member_id, full_name, relation, msisdn, nin_hmac, nin_ciphertext, share_pct, position)
-              VALUES (:m, :n, :r, :msisdn, :ninHmac, :ninCipher, :s, :pos)
+                (member_id, full_name, relation, msisdn, nin_hmac, share_pct, position)
+              VALUES (:m, :n, :r, :msisdn, :ninHmac, :s, :pos)
               """)
           .param("m", memberId).param("n", p.name()).param("r", p.relation())
           .param("msisdn", p.msisdn())
           .param("ninHmac", p.nin() == null ? null : nin.hmac(p.nin()))
-          .param("ninCipher", p.nin() == null ? null : nin.encrypt(p.nin()))
           .param("s", p.share()).param("pos", i)
           .update();
     }
@@ -456,216 +326,84 @@ public class DemoSeed implements CommandLineRunner {
         .update();
   }
 
-  private void seedLedger(
-      java.util.Map<String, UUID> sponsorIds, java.util.Map<String, UUID> memberIds, List<LocalDate> periods) {
-
+  /**
+   * The ledger for fifty members: every closed month confirmed for everyone
+   * on the file, except one month two people short — the variance somebody
+   * has to explain — and the current month reconciling, 45 credited of 47.
+   *
+   * <p>The counts are the sponsor's own: {@code scheduled} on the file,
+   * {@code credited} paid. No synthetic cohort any more: the rows are the
+   * members, so a screen counting the money counts the roster.
+   */
+  private void seedLedger(UUID sponsorId, List<LocalDate> periods) {
     var closed = periods.subList(0, periods.size() - 1);
     var current = periods.getLast();
+    var source = "payroll";
 
-    for (var m : MEMBERS) {
-      var sponsor = SPONSORS.stream().filter(s -> s.key().equals(m.key())).findFirst().orElseThrow();
-      var sponsorId = sponsorIds.get(m.key());
-      var memberId = memberIds.get(m.key());
-      var source = "payroll";
-
-      for (var period : closed) {
-        db.sql("SELECT csp.ensure_contribution_partition(:p)").param("p", period).query(String.class).single();
-        var cycleId =
-            db.sql(
-                    """
-                    INSERT INTO collection_cycles
-                      (sponsor_id, period, state, rail_ref, scheduled_count, scheduled_minor,
-                       sent_at, returned_at, closed_at)
-                    VALUES (:s, :p, 'closed', :ref, :count, :minor, now(), now(), now())
-                    ON CONFLICT (sponsor_id, period) DO UPDATE SET state = 'closed'
-                    RETURNING id
-                    """)
-                .param("s", sponsorId).param("p", period)
-                .param("ref", "%s/%02d".formatted(sponsor.code(), period.getMonthValue()))
-                .param("count", sponsor.scheduled())
-                .param("minor", PREMIUM * sponsor.scheduled())
-                .query(UUID.class)
-                .single();
-        db.sql(
-                """
-                INSERT INTO contributions
-                  (member_id, cycle_id, period, amount_minor, source, status, rail_ref, received_at)
-                VALUES (:m, :c, :p, :amt, CAST(:src AS contribution_source), 'confirmed', :ref, now())
-                """)
-            .param("m", memberId).param("c", cycleId).param("p", period)
-            .param("amt", PREMIUM).param("src", source).param("ref", sponsor.code())
-            .update();
-      }
-
-      // The open cycle, with exceptions on it — what the console shows.
-      db.sql("SELECT csp.ensure_contribution_partition(:p)").param("p", current).query(String.class).single();
-      var openCycle =
-          db.sql(
-                  """
-                  INSERT INTO collection_cycles
-                    (sponsor_id, period, state, rail_ref, scheduled_count, scheduled_minor,
-                     sent_at, returned_at)
-                  VALUES (:s, :p, 'reconciling', :ref, 8412, :minor,
-                          now() - interval '26 days', now() - interval '2 days')
-                  ON CONFLICT (sponsor_id, period) DO UPDATE SET state = 'reconciling'
-                  RETURNING id
-                  """)
-              .param("s", sponsorId).param("p", current)
-              .param("ref", "%s/%02d".formatted(sponsor.code(), current.getMonthValue()))
-              .param("minor", PREMIUM * 8412)
-              .query(UUID.class)
-              .single();
-      db.sql(
-              """
-              INSERT INTO contributions
-                (member_id, cycle_id, period, amount_minor, source, status, rail_ref)
-              VALUES (:m, :c, :p, :amt, CAST(:src AS contribution_source), 'expected', :ref)
-              """)
-          .param("m", memberId).param("c", openCycle).param("p", current)
-          .param("amt", PREMIUM).param("src", source).param("ref", sponsor.code())
-          .update();
-
-      // The cohort first: the exceptions below are raised against its members,
-      // and a query for "the people who did not pay" run before they exist
-      // finds the one named member and stops there.
-      seedCohort(sponsor, sponsorId, openCycle, current, closed, source);
-      seedExceptions(sponsor, sponsorId, openCycle, memberId);
-    }
-  }
-
-  /**
-   * The rest of the ministry: everyone who is not one of the four named demo members.
-   *
-   * <p>Generated in SQL rather than row by row from Java, because sixteen thousand members is four
-   * statements there and sixteen thousand round trips here — and a seed that takes a minute is a
-   * seed people stop running.
-   *
-   * <p>These people have no {@code users} row: they are on the payroll and have never opened the
-   * app, which is realistic and is also the state the roster's "no beneficiary" chase list is about.
-   * They have no NIN either — {@code nin_hmac} is nullable and its unique index ignores nulls — so
-   * the seed never writes a fake national identity number, not even a harmless-looking one.
-   */
-  private void seedCohort(
-      SponsorSeed sponsor, UUID sponsorId, UUID cycleId, LocalDate current,
-      List<LocalDate> closed, String source) {
-    var extra = sponsor.roster() - 1; // The named demo member is already there.
-    if (extra <= 0) {
-      return;
-    }
-
-    /*
-     * The csp_id pattern is CSP-nnn-nnnnn, so a rail's own code cannot always be
-     * the middle group — CSP-LA-07 is not three digits. A per-sponsor number
-     * keeps them unique and the shape legal.
-     */
-    var prefix = 100 + SPONSORS.indexOf(sponsor);
-
-    db.sql(
-            """
-            INSERT INTO members
-              (csp_id, sponsor_id, service_no, full_name, display_name, date_of_birth,
-               grade, msisdn, tier, member_since, status, enrolled_at, mda)
-            SELECT format('CSP-%s-%s', :prefix, lpad(i::text, 5, '0')),
-                   :s,
-                   format('%s%s', :prefix, lpad(i::text, 6, '0')),
-                   format('Member %s %s', :prefix, i),
-                   format('Member %s', i),
-                   DATE '1985-01-01' + ((i * 37) % 5000),
-                   'GL ' || (6 + (i % 9)),
-                   format('+234700%s', lpad(((:prefix * 100000) + i)::text, 7, '0')),
-                   'standard',
-                   :since,
-                   'enrolled',
-                   :since,
-                   :mda
-              FROM generate_series(1, :n) AS i
-            """)
-        .param("prefix", prefix)
-        .param("s", sponsorId)
-        .param("n", extra)
-        .param("since", current.minusMonths(13))
-        .param("mda", sponsor.name())
-        .update();
-
-    /*
-     * Who has named somebody, and who has not.
-     *
-     * The ones without are the point. "203 with no beneficiary named" is a
-     * number an officer works through, so it has to be rows they could open
-     * rather than a figure printed on a dashboard.
-     */
-    db.sql(
-            """
-            INSERT INTO beneficiaries (member_id, full_name, relation, share_pct, position)
-            SELECT m.id, 'Next of kin for ' || m.display_name, 'Spouse', 100, 1
-              FROM members m
-             WHERE m.sponsor_id = :s
-               AND m.csp_id LIKE format('CSP-%s-%%', :prefix)
-               AND m.csp_id > format('CSP-%s-%s', :prefix, lpad(:without::text, 5, '0'))
-            """)
-        .param("s", sponsorId)
-        .param("prefix", prefix)
-        .param("without", sponsor.withoutBeneficiary())
-        .update();
-
-    /*
-     * The months already closed.
-     *
-     * Everybody on the file paid, which is what "closed" means — a cycle is
-     * only closed once its exceptions are resolved. Without these rows the
-     * remittance history read ₦2,500 a month for a ministry of eight thousand,
-     * because the screen counts what was credited and the seed had credited one
-     * person.
-     */
-    /*
-     * One month five people short, four months back.
-     *
-     * Not decoration. A history where every month reconciles to the penny
-     * teaches an officer that the variance column is always zero, and the one
-     * month it is not is the month they will skim past. The screen's job is to
-     * make ₦12,500 missing visible a year later.
-     */
     // Counted back from the current month, because `closed` runs oldest first
     // and an index from the front lands somewhere nobody chose.
     var shortMonth = closed.size() > 4 ? closed.get(closed.size() - 4) : null;
 
     for (var period : closed) {
-      var missing = period.equals(shortMonth) ? 5 : 0;
+      var missing = period.equals(shortMonth) ? 2 : 0;
+      db.sql("SELECT csp.ensure_contribution_partition(:p)").param("p", period).query(String.class).single();
+      var cycleId =
+          db.sql(
+                  """
+                  INSERT INTO collection_cycles
+                    (sponsor_id, period, state, rail_ref, scheduled_count, scheduled_minor,
+                     sent_at, returned_at, closed_at)
+                  VALUES (:s, :p, 'closed', :ref, :count, :minor, now(), now(), now())
+                  ON CONFLICT (sponsor_id, period) DO UPDATE SET state = 'closed'
+                  RETURNING id
+                  """)
+              .param("s", sponsorId).param("p", period)
+              .param("ref", "%s/%02d".formatted(SPONSOR.code(), period.getMonthValue()))
+              .param("count", SPONSOR.scheduled())
+              .param("minor", PREMIUM * SPONSOR.scheduled())
+              .query(UUID.class)
+              .single();
       db.sql(
               """
               INSERT INTO contributions
                 (member_id, cycle_id, period, amount_minor, source, status, rail_ref, received_at)
-              SELECT seated.id, c.id, :p, :amt, CAST(:src AS contribution_source), 'confirmed',
+              SELECT seated.id, :c, :p, :amt, CAST(:src AS contribution_source), 'confirmed',
                      :ref, c.closed_at
                 FROM collection_cycles c
                 CROSS JOIN LATERAL (
                   SELECT m.id
                     FROM members m
-                   WHERE m.sponsor_id = :s
-                     AND m.csp_id LIKE format('CSP-%s-%%', :prefix)
+                   WHERE m.sponsor_id = :s AND m.status = 'enrolled'
                    ORDER BY m.csp_id
-                   LIMIT :scheduled
+                   LIMIT :n
                 ) seated
-               WHERE c.sponsor_id = :s AND c.period = :p
+               WHERE c.id = :c
               """)
-          .param("p", period)
-          .param("amt", PREMIUM)
-          .param("src", source)
-          .param("ref", sponsor.code())
-          .param("s", sponsorId)
-          .param("prefix", prefix)
-          .param("scheduled", sponsor.scheduled() - 1 - missing)
+          .param("c", cycleId).param("p", period)
+          .param("amt", PREMIUM).param("src", source).param("ref", SPONSOR.code())
+          .param("s", sponsorId).param("n", SPONSOR.scheduled() - missing)
           .update();
     }
 
-    /*
-     * This month's collection, for everybody on the file.
-     *
-     * Confirmed for those who paid, expected for the rest, so "8,381 credited of
-     * 8,412 scheduled" is arithmetic over rows rather than a sentence. The few
-     * beyond `scheduled` are starters enrolled after the cut-off: on the roster,
-     * not on this file, which is exactly the case an officer asks about.
-     */
+    // The open cycle, with exceptions on it — what the console shows.
+    db.sql("SELECT csp.ensure_contribution_partition(:p)").param("p", current).query(String.class).single();
+    var openCycle =
+        db.sql(
+                """
+                INSERT INTO collection_cycles
+                  (sponsor_id, period, state, rail_ref, scheduled_count, scheduled_minor,
+                   sent_at, returned_at)
+                VALUES (:s, :p, 'reconciling', :ref, :count, :minor,
+                        now() - interval '26 days', now() - interval '2 days')
+                ON CONFLICT (sponsor_id, period) DO UPDATE SET state = 'reconciling'
+                RETURNING id
+                """)
+            .param("s", sponsorId).param("p", current)
+            .param("ref", "%s/%02d".formatted(SPONSOR.code(), current.getMonthValue()))
+            .param("count", SPONSOR.scheduled())
+            .param("minor", PREMIUM * SPONSOR.scheduled())
+            .query(UUID.class)
+            .single();
     db.sql(
             """
             INSERT INTO contributions
@@ -678,22 +416,30 @@ public class DemoSeed implements CommandLineRunner {
               FROM (
                 SELECT m.id, row_number() OVER (ORDER BY m.csp_id) AS seat
                   FROM members m
-                 WHERE m.sponsor_id = :s
-                   AND m.csp_id LIKE format('CSP-%s-%%', :prefix)
+                 WHERE m.sponsor_id = :s AND m.status = 'enrolled'
                  ORDER BY m.csp_id
                  LIMIT :scheduled
               ) seated
             """)
-        .param("c", cycleId)
-        .param("p", current)
-        .param("amt", PREMIUM)
-        .param("src", source)
-        .param("ref", sponsor.code())
+        .param("c", openCycle).param("p", current)
+        .param("amt", PREMIUM).param("src", source).param("ref", SPONSOR.code())
         .param("s", sponsorId)
-        .param("prefix", prefix)
-        .param("credited", sponsor.credited())
-        .param("scheduled", sponsor.scheduled() - 1)
+        .param("credited", SPONSOR.credited())
+        .param("scheduled", SPONSOR.scheduled())
         .update();
+
+    seedExceptions(sponsorId, openCycle, memberIdsByService(sponsorId).get(ADAEZE_SERVICE_NO));
+  }
+
+  /** Member ids by service number, for the exception rows below. */
+  private java.util.Map<String, UUID> memberIdsByService(UUID sponsorId) {
+    var ids = new java.util.HashMap<String, UUID>();
+    db.sql("SELECT id, service_no FROM members WHERE sponsor_id = :s")
+        .param("s", sponsorId)
+        .query((rs, n) -> java.util.Map.entry(rs.getObject("id", UUID.class), rs.getString("service_no")))
+        .list()
+        .forEach(e -> ids.put(e.getValue(), e.getKey()));
+    return ids;
   }
 
   /**
@@ -701,12 +447,11 @@ public class DemoSeed implements CommandLineRunner {
    * never happened, an amount short. There is no bank-refusal kind any more — the only
    * collection is payroll, so the only exceptions are the file's.
    */
-  private void seedExceptions(
-      SponsorSeed sponsor, UUID sponsorId, UUID cycleId, UUID memberId) {
+  private void seedExceptions(UUID sponsorId, UUID cycleId, UUID memberId) {
     record Exc(String kind, String name, String svc, String resp, long expected, long received, boolean linked) {}
     var rows =
         List.of(
-            new Exc("unmatched", "ADAEZE N OKAFOR", "4471209", null, PREMIUM, PREMIUM, false),
+            new Exc("unmatched", "ADAEZE N OKAFOR", "5512099", null, PREMIUM, PREMIUM, false),
             new Exc("no_deduction", null, null, null, PREMIUM, 0, true),
             new Exc("wrong_amount", null, null, null, PREMIUM, Money.naira(1_500), true));
 
@@ -721,37 +466,6 @@ public class DemoSeed implements CommandLineRunner {
           .param("c", cycleId).param("m", e.linked() ? memberId : null).param("k", e.kind())
           .param("n", e.name()).param("svc", e.svc()).param("resp", e.resp())
           .param("exp", e.expected()).param("rec", e.received())
-          .update();
-    }
-
-    /*
-     * The rest of them, so the count on the dashboard is a set of rows.
-     *
-     * As many as did not pay: 8,412 on the file and 8,381 credited is 31 rows
-     * needing a decision, and ₦77,500 unallocated until they get one. The three
-     * above carry the detail a reviewer reads — a name spelled differently, a
-     * deduction that never happened, an amount short — and these carry the
-     * arithmetic. A dashboard counting 57 over a ledger holding 3 is a number
-     * somebody would act on and could not work through.
-     */
-    var unpaid = sponsor.scheduled() - sponsor.credited() - rows.size();
-    if (unpaid > 0) {
-      db.sql(
-              """
-              INSERT INTO reconciliation_exceptions
-                (cycle_id, member_id, kind, name_as_written, service_no_as_written,
-                 expected_minor, received_minor)
-              SELECT :c, m.id, CAST(:k AS exception_kind), NULL, m.service_no, :exp, 0
-                FROM members m
-               WHERE m.sponsor_id = :s
-               ORDER BY m.csp_id DESC
-               LIMIT :n
-              """)
-          .param("c", cycleId)
-          .param("k", "unmatched")
-          .param("exp", PREMIUM)
-          .param("s", sponsorId)
-          .param("n", unpaid)
           .update();
     }
   }
@@ -802,6 +516,36 @@ public class DemoSeed implements CommandLineRunner {
           .param("c", caseId).param("k", key)
           .update();
     }
+  }
+
+  /** First and last names only: "Adaeze Nkiru Okafor" reads "Adaeze Okafor". */
+  private static String displayName(String fullName) {
+    var parts = fullName.trim().split("\\s+");
+    return parts.length < 2 ? fullName : parts[0] + " " + parts[parts.length - 1];
+  }
+
+  /**
+   * A named next of kin for every enrolled member except Adaeze — hers are
+   * seeded by name in {@link #seedBeneficiaries} — and except the three on
+   * the chase list, who have named nobody. Shares total 100 per member.
+   */
+  private void seedOtherBeneficiaries(UUID sponsorId) {
+    db.sql(
+            """
+            INSERT INTO beneficiaries (member_id, full_name, relation, share_pct, position)
+            SELECT m.id, 'Next of kin for ' || m.display_name, 'Spouse', 100, 1
+              FROM members m
+             WHERE m.sponsor_id = :s
+               AND m.status = 'enrolled'
+               AND m.service_no <> :adaeze
+               AND m.service_no NOT IN (:w1, :w2, :w3)
+            """)
+        .param("s", sponsorId)
+        .param("adaeze", ADAEZE_SERVICE_NO)
+        .param("w1", WITHOUT_BENEFICIARY_SERVICE_NOS.get(0))
+        .param("w2", WITHOUT_BENEFICIARY_SERVICE_NOS.get(1))
+        .param("w3", WITHOUT_BENEFICIARY_SERVICE_NOS.get(2))
+        .update();
   }
 
   /** {@code count} months ending with the current one, as period first-days. */

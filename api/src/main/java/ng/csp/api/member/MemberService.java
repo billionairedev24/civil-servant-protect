@@ -356,15 +356,14 @@ public class MemberService {
       db.sql(
               """
               INSERT INTO beneficiaries
-                (member_id, full_name, relation, msisdn, nin_hmac, nin_ciphertext, share_pct, position)
-              VALUES (:m, :name, :rel, :msisdn, :ninHmac, :ninCipher, :share, :pos)
+                (member_id, full_name, relation, msisdn, nin_hmac, share_pct, position)
+              VALUES (:m, :name, :rel, :msisdn, :ninHmac, :share, :pos)
               """)
           .param("m", memberId)
           .param("name", p.name())
           .param("rel", p.relation())
           .param("msisdn", p.msisdn())
           .param("ninHmac", nin.hmac(p.nin()))
-          .param("ninCipher", nin.encrypt(p.nin()))
           .param("share", p.sharePct())
           .param("pos", i)
           .update();

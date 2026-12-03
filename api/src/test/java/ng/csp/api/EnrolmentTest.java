@@ -112,24 +112,23 @@ class EnrolmentTest {
   }
 
   @Test
-  @DisplayName("the NIN is stored as a hash and a ciphertext, never in the clear")
+  @DisplayName("the NIN is stored as a hash only, never in the clear — and never recoverable")
   void ninIsNeverStoredInTheClear() {
     var enrolled = enrol("22233344455", "Ngozi Chidinma Bello", "+2348031234567");
 
     var row =
         db.sql(
                 """
-                SELECT encode(nin_hmac, 'hex') AS h, length(nin_ciphertext) AS c,
+                SELECT encode(nin_hmac, 'hex') AS h,
                        (nin_hmac::text LIKE '%22233344455%') AS leaked
                   FROM members WHERE id = :id
                 """)
             .param("id", enrolled.memberId())
-            .query((rs, n) -> new Object[] {rs.getString("h"), rs.getInt("c"), rs.getBoolean("leaked")})
+            .query((rs, n) -> new Object[] {rs.getString("h"), rs.getBoolean("leaked")})
             .single();
 
     assertThat((String) row[0]).hasSize(64);
-    assertThat((Integer) row[1]).isGreaterThan(0);
-    assertThat((Boolean) row[2]).isFalse();
+    assertThat((Boolean) row[1]).isFalse();
   }
 
   @Test
@@ -316,8 +315,8 @@ class EnrolmentTest {
                 """
                 INSERT INTO sponsors
                   (type, name, short_name, tag, method, rail_code, rail_label, collection_day)
-                VALUES ('state', 'Lagos State Head of Service', 'Lagos State payroll', 'STATE',
-                        'payroll', 'CSP-LA-07', 'Schedule CSP-LA-07', 26)
+                VALUES ('federal', 'Federal Ministry of Works', 'IPPIS', 'FEDERAL',
+                        'payroll', 'CSP-207', 'IPPIS deduction code CSP-207', 26)
                 RETURNING id
                 """)
             .query(UUID.class)

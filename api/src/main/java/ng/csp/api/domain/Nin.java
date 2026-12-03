@@ -7,13 +7,16 @@ import org.springframework.stereotype.Component;
 /**
  * The NIN, which is never stored in the clear.
  *
- * <p>Level 3 under the cloud policy, so two representations with different jobs:
+ * <p>Level 3 under the cloud policy. One representation: {@link #hmac} — deterministic, for
+ * matching and deduplication. One NIN is one member, and the unique index on this column is
+ * what enforces it. Reversing it needs the key.
  *
- * <ul>
- *   <li>{@link #hmac} — deterministic, for matching and deduplication. One NIN is one member, and
- *       the unique index on this column is what enforces it. Reversing it needs the key.
- *   <li>{@link #encrypt} — the value itself, for the rare path that must re-transmit it to NIMC.
- * </ul>
+ * <p>There used to be a second representation, the value itself encrypted for a path that
+ * might re-transmit it to NIMC. The design (§9, Appendix A) keeps verification receipts, not
+ * the number, and no such path is documented anywhere — no caller ever read the ciphertext
+ * back — so the column is gone (V22) and so are the encrypt/decrypt methods. A NIN that must
+ * be shown to NIMC again is re-supplied by the member and verified as a vNIN token, never
+ * recovered from storage.
  *
  * <p>The cryptography is not here. It is behind {@link KeyVault}, which either derives keys from
  * configuration for local work or reaches an in-country HSM where the key never leaves the device.
@@ -21,7 +24,7 @@ import org.springframework.stereotype.Component;
  * normalised before it is matched, and that nothing else in the system touches one.
  *
  * <p>That second part is why this is one small class. Every read and write of a NIN goes through
- * these four methods, so "where could a NIN leak from" has a short answer.
+ * these two methods, so "where could a NIN leak from" has a short answer.
  */
 @Component
 public class Nin {
@@ -38,21 +41,6 @@ public class Nin {
       return null;
     }
     return keys.hmac(KeyVault.Purpose.NIN_HMAC, bytes(nin));
-  }
-
-  public byte[] encrypt(String nin) {
-    if (nin == null || nin.isBlank()) {
-      return null;
-    }
-    return keys.encrypt(KeyVault.Purpose.NIN_ENCRYPTION, bytes(nin));
-  }
-
-  /** Reading a NIN back is rare and should be audited by the caller. */
-  public String decrypt(byte[] stored) {
-    if (stored == null) {
-      return null;
-    }
-    return new String(keys.decrypt(KeyVault.Purpose.NIN_ENCRYPTION, stored), StandardCharsets.UTF_8);
   }
 
   private static byte[] bytes(String nin) {

@@ -16,10 +16,10 @@ import java.util.Set;
  * ends up describing something that never happened, so the only kinds this class knows are the
  * ones a payroll file can produce.
  *
- * <p>The sponsor taxonomy ({@link SponsorType}) still names the old types. Narrowing it to
- * federal — state and local return later as adapters, not as live rails — is a migration of its
- * own, not this class's. What is decided here is the method: every sponsor type collects by
- * payroll, because that is the only collection the scheme has.
+ * <p>There is one sponsor type as well: federal (§1 — federal first; state and local return
+ * later as adapters, not as live rails). The database enforces it (V22 CHECK constraint), and
+ * this enum enforces it in code: {@link SponsorType#fromWire} rejects anything else rather
+ * than mapping it onto payroll and pretending it fits.
  */
 public final class Rails {
 
@@ -34,10 +34,7 @@ public final class Rails {
   }
 
   public enum SponsorType {
-    FEDERAL,
-    STATE,
-    EMPLOYER,
-    SELF;
+    FEDERAL;
 
     public static SponsorType fromWire(String value) {
       return valueOf(value.toUpperCase());

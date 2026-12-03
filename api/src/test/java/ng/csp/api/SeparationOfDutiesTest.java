@@ -63,7 +63,7 @@ class SeparationOfDutiesTest {
     }
 
     sponsorId = sponsor("federal", "Fed. Min. of Education", "CSP-114");
-    otherSponsorId = sponsor("state", "Lagos State Head of Service", "CSP-LA-07");
+    otherSponsorId = sponsor("federal", "Federal Ministry of Works", "CSP-207");
 
     memberId =
         db.sql(

@@ -190,8 +190,8 @@ class LeaverTest {
                 """
                 INSERT INTO sponsors
                   (type, name, short_name, tag, method, rail_code, rail_label, collection_day)
-                VALUES ('state', 'Lagos State Head of Service', 'LASG', 'STATE', 'payroll',
-                        'CSP-LA-07', 'Lagos payroll code', 25)
+                VALUES ('federal', 'Federal Ministry of Works', 'IPPIS', 'FEDERAL', 'payroll',
+                        'CSP-207', 'IPPIS deduction code CSP-207', 25)
                 RETURNING id
                 """)
             .query(UUID.class)

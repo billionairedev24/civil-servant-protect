@@ -51,9 +51,9 @@ final class JoiningFixture {
                       """
                       INSERT INTO members
                         (sponsor_id, service_no, full_name, display_name, date_of_birth,
-                         grade, msisdn, mda, status, nin_hmac, nin_ciphertext)
+                         grade, msisdn, mda, status, nin_hmac)
                       VALUES (:sp, :svc, :full, :full, :dob, :grade, :msisdn, :mda,
-                              'invited', :hmac, :cipher)
+                              'invited', :hmac)
                       RETURNING id
                       """)
                   .param("sp", sponsorId)
@@ -64,7 +64,6 @@ final class JoiningFixture {
                   .param("msisdn", msisdn)
                   .param("mda", mda)
                   .param("hmac", nin.hmac(ninRaw))
-                  .param("cipher", nin.encrypt(ninRaw))
                   .query(UUID.class)
                   .single();
         });
