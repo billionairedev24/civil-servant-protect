@@ -2,9 +2,9 @@
 
 interface ImportMetaEnv {
   /**
-   * Where the API lives. Unset means the apps read fixtures, which is how the
-   * demo runs on a laptop with nothing installed and how the design gets
-   * reviewed without Postgres.
+   * Where the API lives. Unset means the apps have no API to call and
+   * screens show an error state instead of data — there is no fixture
+   * mode. `same-origin` means the bundle serves the SPA itself.
    */
   readonly VITE_API_URL?: string
 }

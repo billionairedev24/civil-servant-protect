@@ -9,10 +9,10 @@
  */
 import type {
   AddedDependant, AssistedJoining, AuditEntry, BenefitCase, BenefitCaseQueueItem,
-  BenefitCaseUpload, BenefitSchedule, BeneficiarySet, ConsentPreview, Consented, ConsoleUser,
-  Dependant, Enrolled,
-  JoiningChallenge, JoiningResolved, JoiningVerified, Leaver, Ledger, MemberSummary, MyBenefitCase,
-  Paid,
+  BenefitCaseUpload, BenefitSchedule, BeneficiarySet, ConsentPreview, ConsentReadBack, Consented, ConsoleUser,
+  CycleRow, DemoOutbox, Dependant, Enrolled,
+  JoiningChallenge, JoiningResolved, JoiningStatus, JoiningVerified, Leaver, Ledger, MandateView, MemberDetail, MemberSummary, MyBenefitCase,
+  Paid, PayrollBatches,
   ProtectionCard,
   Reconciliation, RemovedDependant, Remittance, RollFile, Roster, ScheduleBatch, ScheduleRow, Session,
   SponsorBenefitCases, SponsorDashboard, Tokens,
@@ -206,6 +206,45 @@ export class CspApi {
     return this.call('POST', `/v1/joining/${joiningId}/decline`, {})
   }
 
+  /**
+   * Where a joining stands, for resuming it.
+   *
+   * Public, like the identify and code steps: a worker resuming has no session
+   * yet, and the joining id is the bearer. A pure read — it creates no session
+   * and mints no token — so it carries the status only, and the record the
+   * worker confirms still comes from the identify step that opened it.
+   */
+  joiningStatus(joiningId: string): Promise<JoiningStatus> {
+    return this.call('GET', `/v1/joining/${joiningId}`, undefined, { anonymous: true })
+  }
+
+  /**
+   * The consent record this joining made, read back with the tier it authorised.
+   *
+   * The session is the member's own verification session: the server checks
+   * the token's member against the joining's member, and the record is looked
+   * up by the joining that made it — a fresh sign-in opens a new joining, so
+   * this reads back only for the joining that consented. Tier and figures are
+   * null before enrolment; see ConsentReadBack.
+   */
+  joiningConsent(joiningId: string): Promise<ConsentReadBack> {
+    return this.call('GET', `/v1/joining/${joiningId}/consent`)
+  }
+
+  /**
+   * The demo SMS outbox, readable.
+   *
+   * What the mock gateway "sent", oldest first — the demo's substitute for a
+   * phone, because there is no real gateway and no real phone involved. Public
+   * and double-gated server-side (seed/demo profile, mock integrations); a
+   * 404 means the gates are closed, not that the request was wrong. Pass
+   * `msisdn` to read one number's messages; without it everything comes back
+   * and the caller picks the latest code sent since its own challenge.
+   */
+  demoOutbox(msisdn?: string): Promise<DemoOutbox> {
+    return this.call('GET', `/v1/demo/outbox${query({ msisdn })}`, undefined, { anonymous: true })
+  }
+
   // ── Next of kin ────────────────────────────────────────────────────────────
 
   /**
@@ -266,6 +305,11 @@ export class CspApi {
 
   card(): Promise<ProtectionCard> {
     return this.call('GET', '/v1/members/me/card')
+  }
+
+  /** The member's own deduction mandate: status, contribution, from when. */
+  myMandate(): Promise<MandateView> {
+    return this.call('GET', '/v1/members/me/mandate')
   }
 
   beneficiaries(): Promise<BeneficiarySet> {
@@ -486,6 +530,35 @@ export class CspApi {
 
   roster(sponsorId: string, search?: string, limit = 50): Promise<Roster> {
     return this.call('GET', `/v1/sponsors/${sponsorId}/members${query({ search, limit })}`)
+  }
+
+  /** One member's full record, for HR: consent, mandate, recent contributions. */
+  memberDetail(sponsorId: string, memberId: string): Promise<MemberDetail> {
+    return this.call('GET', `/v1/sponsors/${sponsorId}/members/${memberId}`)
+  }
+
+  /** One member's deduction mandate, for HR — the same shape the member reads. */
+  sponsorMemberMandate(sponsorId: string, memberId: string): Promise<MandateView> {
+    return this.call('GET', `/v1/sponsors/${sponsorId}/members/${memberId}/mandate`)
+  }
+
+  /** This sponsor's collection cycles, newest first — the picker for a past month. */
+  sponsorCycles(sponsorId: string): Promise<{ cycles: CycleRow[] }> {
+    return this.call('GET', `/v1/sponsors/${sponsorId}/cycles`)
+  }
+
+  /**
+   * The batch history for the console: this sponsor's batches, newest month first.
+   *
+   * Filter by month (YYYY-MM), lifecycle status, or batch type. The list is
+   * what the schedule screen's history reads; one batch's lines come from
+   * `scheduleBatch` on the load that made it.
+   */
+  payrollBatches(
+    sponsorId: string,
+    params: { month?: string; status?: string; type?: string } = {},
+  ): Promise<PayrollBatches> {
+    return this.call('GET', `/v1/sponsors/${sponsorId}/payroll-batches${query(params)}`)
   }
 
   /** Whether a load left a signed roll file, and what it is. */

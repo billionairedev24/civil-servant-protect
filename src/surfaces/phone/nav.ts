@@ -1,7 +1,7 @@
 export type PhoneScreen =
   | 'splash' | 'auth' | 'resolve' | 'otp' | 'consent' | 'enrolled'
   | 'home' | 'pay' | 'contrib' | 'id' | 'benefits' | 'benes' | 'family' | 'more'
-  | 'beneconf' | 'whychanged'
+  | 'beneconf'
   | 'claim' | 'track'
 
 /** Left-rail index. Order and grouping are the design's. */
@@ -23,7 +23,6 @@ export const NAV: readonly { id: PhoneScreen; label: string; group: string }[] =
   { id: 'family', label: 'Family benefit', group: 'APP' },
   { id: 'more', label: 'Profile', group: 'APP' },
   { id: 'beneconf', label: 'Confirm beneficiaries', group: 'APP' },
-  { id: 'whychanged', label: 'Why it changed', group: 'APP' },
 ]
 
 /**
@@ -44,7 +43,7 @@ export const PUBLIC_SCREENS: readonly PhoneScreen[] = [
 /** Screens that keep the bottom tab bar. Wizards and auth deliberately do not. */
 export const TABBED: readonly PhoneScreen[] = [
   'home', 'id', 'benefits', 'benes', 'track', 'contrib', 'family', 'more', 'pay',
-  'beneconf', 'whychanged',
+  'beneconf',
 ]
 
 export const TAB_TARGETS: readonly PhoneScreen[] = ['home', 'track', 'id', 'family', 'more']

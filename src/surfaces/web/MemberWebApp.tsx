@@ -3,14 +3,16 @@ import { Icon } from '../../components/Icon'
 import { Kicker, Mono } from '../../components/primitives'
 import { BP, useMediaQuery } from '../../components/useMediaQuery'
 import { LANGS, type Lang } from '../../i18n'
-import type { SponsorId } from '../../data/sponsors'
+import type { SponsorId } from '../../api/sponsor'
 import { C } from '../../theme/tokens'
 import {
   APP_GROUPS, APP_SCREENS, KIN_SCREENS, PUBLIC_WEB_SCREENS, URLS, WNAV, webScreenForPath,
   type WebScreen,
 } from './nav'
 import { useAuth } from '../../api/auth'
-import { WEB_MEMBER } from './data'
+import { useLive } from '../../api/live'
+import { useSummary } from '../../api/queries'
+import { initialsOf } from '../../api/format'
 import { WebStateProvider, useWeb } from './state'
 import { WebNextOfKin, WebSignIn } from './screens/Public'
 import { WebBenefits, WebCard, WebDashboard, WebFamily } from './screens/Cover'
@@ -242,6 +244,7 @@ function SignedIn() {
 
 function TopBar() {
   const { screen, sponsor, lang, setLang } = useWeb()
+  const { data: summary } = useLive(useSummary())
   const title = WNAV.find((n) => n.id === screen)?.label ?? ''
   const wide = useMediaQuery(BP.smallDesktop)
 
@@ -274,15 +277,17 @@ function TopBar() {
 
       <div style={{ flex: 1, minWidth: 0 }} />
 
-      <div
-        style={{
-          display: 'flex', alignItems: 'center', gap: 6, padding: '5px 11px', borderRadius: 99,
-          background: C.gTint, border: '1px solid #D8E6DE',
-        }}
-      >
-        <Icon name={sponsor.icon} size={13} color={C.g} />
-        <span style={{ fontSize: 12, fontWeight: 600, color: C.gd }}>{sponsor.org}</span>
-      </div>
+      {sponsor && (
+        <div
+          style={{
+            display: 'flex', alignItems: 'center', gap: 6, padding: '5px 11px', borderRadius: 99,
+            background: C.gTint, border: '1px solid #D8E6DE',
+          }}
+        >
+          <Icon name={sponsor.icon} size={13} color={C.g} />
+          <span style={{ fontSize: 12, fontWeight: 600, color: C.gd }}>{sponsor.org}</span>
+        </div>
+      )}
 
       {/* Language is a real account setting, so it belongs in the product. */}
       <label style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
@@ -310,12 +315,12 @@ function TopBar() {
             fontSize: 12, fontWeight: 600, color: C.mut,
           }}
         >
-          {WEB_MEMBER.initials}
+          {summary ? initialsOf(summary.member.fullName) : ''}
         </div>
         {wide && (
           <div style={{ display: 'flex', flexDirection: 'column' }}>
-            <span style={{ fontSize: 12.5, fontWeight: 600, lineHeight: 1.2 }}>{WEB_MEMBER.name}</span>
-            <Mono size={9.5} color={C.faint}>{WEB_MEMBER.cspId}</Mono>
+            <span style={{ fontSize: 12.5, fontWeight: 600, lineHeight: 1.2 }}>{summary?.member.fullName ?? ''}</span>
+            <Mono size={9.5} color={C.faint}>{summary?.member.cspId ?? ''}</Mono>
           </div>
         )}
       </div>

@@ -3,12 +3,11 @@ import { useAuth } from '../../api/auth'
 import { ConsoleSignIn } from './SignIn'
 import { Icon } from '../../components/Icon'
 import { Mono } from '../../components/primitives'
-import { initialsOf } from '../../data/member'
-import { SPONSOR_BENEFIT_CASES, SPONSOR_DASHBOARD } from '../../api/fixtures'
+import { initialsOf } from '../../api/format'
 import { useSponsorBenefitCases, useSponsorDashboard } from '../../api/queries'
 import { useLive } from '../../api/live'
 import { BP, useMediaQuery } from '../../components/useMediaQuery'
-import type { SponsorId } from '../../data/sponsors'
+import type { SponsorId } from '../../api/sponsor'
 import { C } from '../../theme/tokens'
 import {
   CONSOLE_GROUPS, CONSOLE_NAV, CONSOLE_TABS, CONSOLE_URLS, consoleScreenForPath, type ConsoleScreen,
@@ -117,18 +116,15 @@ function SideNav() {
   /* The queue counts in the cycle, from the same read the dashboard uses — a
      sidebar that says 57 next to a screen that says 3 is worse than no badge,
      because it is the number an officer glances at rather than reads. */
-  const { data: dash } = useLive(useSponsorDashboard(SPONSOR_DASHBOARD), SPONSOR_DASHBOARD)
-  const { data: claims } = useLive(
-    useSponsorBenefitCases(dash.sponsor.id, SPONSOR_BENEFIT_CASES),
-    SPONSOR_BENEFIT_CASES,
-  )
+  const { data: dash } = useLive(useSponsorDashboard())
+  const { data: claims } = useLive(useSponsorBenefitCases(dash?.sponsor.id ?? ''))
 
   /* Both counts, from the same reads the screens use. A badge that disagreed
      with the screen behind it is worse than no badge: it is the number an
      officer glances at rather than reads. A zero shows nothing at all — an
      empty queue is not news. */
   const badgeFor = (badge?: 'recon' | 'claims') => {
-    const n = badge === 'recon' ? dash.exceptions.open : badge === 'claims' ? claims.open : 0
+    const n = badge === 'recon' ? (dash?.exceptions.open ?? 0) : badge === 'claims' ? (claims?.open ?? 0) : 0
     return n > 0 ? String(n) : ''
   }
 
@@ -158,9 +154,9 @@ function SideNav() {
                 whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
               }}
             >
-              {sponsor.org}
+              {sponsor?.org ?? ''}
             </div>
-            <Mono size={9} color={C.g} style={{ letterSpacing: '.1em' }}>{sponsor.tag} SPONSOR</Mono>
+            <Mono size={9} color={C.g} style={{ letterSpacing: '.1em' }}>{sponsor?.tag ?? ''} SPONSOR</Mono>
           </div>
         </div>
       </div>
@@ -211,29 +207,31 @@ function SideNav() {
         ))}
       </div>
 
-      <div
-        style={{
-          flex: 'none', padding: '12px 14px', borderTop: `1px solid ${C.line}`,
-          display: 'flex', alignItems: 'center', gap: 9,
-        }}
-      >
+      {officer && (
         <div
           style={{
-            flex: 'none', width: 28, height: 28, borderRadius: '50%', background: C.hover,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: 11.5, fontWeight: 700, color: C.mut,
+            flex: 'none', padding: '12px 14px', borderTop: `1px solid ${C.line}`,
+            display: 'flex', alignItems: 'center', gap: 9,
           }}
         >
-          {officer.initials}
-        </div>
-        <div style={{ minWidth: 0, flex: 1 }}>
-          <div style={{ fontSize: 12.5, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {officer.name}
+          <div
+            style={{
+              flex: 'none', width: 28, height: 28, borderRadius: '50%', background: C.hover,
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              fontSize: 11.5, fontWeight: 700, color: C.mut,
+            }}
+          >
+            {officer.initials}
           </div>
-          <div style={{ fontSize: 11, color: C.faint }}>{officer.role}</div>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div style={{ fontSize: 12.5, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {officer.name}
+            </div>
+            <div style={{ fontSize: 11, color: C.faint }}>{officer.role}</div>
+          </div>
+          <Icon name="ph ph-caret-up-down" size={13} color={C.ghost2} />
         </div>
-        <Icon name="ph ph-caret-up-down" size={13} color={C.ghost2} />
-      </div>
+      )}
     </nav>
   )
 }
@@ -258,20 +256,22 @@ function MobileHeader() {
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 13.5, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-          {sponsor.org}
+          {sponsor?.org ?? ''}
         </div>
-        <Mono size={9} color={C.g} style={{ letterSpacing: '.1em' }}>{sponsor.tag} SPONSOR</Mono>
+        <Mono size={9} color={C.g} style={{ letterSpacing: '.1em' }}>{sponsor?.tag ?? ''} SPONSOR</Mono>
       </div>
-      <div
-        style={{
-          flex: 'none', width: 28, height: 28, borderRadius: '50%', background: C.hover,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          fontSize: 11, fontWeight: 700, color: C.mut,
-        }}
-        title={`${officer.name} · ${officer.role}`}
-      >
-        {officer.initials}
-      </div>
+      {officer && (
+        <div
+          style={{
+            flex: 'none', width: 28, height: 28, borderRadius: '50%', background: C.hover,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            fontSize: 11, fontWeight: 700, color: C.mut,
+          }}
+          title={`${officer.name} · ${officer.role}`}
+        >
+          {officer.initials}
+        </div>
+      )}
     </header>
   )
 }
@@ -320,6 +320,9 @@ function MobileTabs() {
  */
 function useOfficer() {
   const { session } = useAuth()
-  const name = session?.name ?? 'Amina Bello'
-  return { name, role: session?.roleLabel ?? 'Preparer', initials: initialsOf(name) }
+  // The name and role label the server returned — nothing when there is no
+  // session, rather than a stand-in officer.
+  if (!session) return null
+  const name = session.name ?? ''
+  return { name, role: session.roleLabel, initials: initialsOf(name) }
 }

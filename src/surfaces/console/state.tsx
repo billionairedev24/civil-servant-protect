@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useState } from 'react'
-import { sponsorById, type Sponsor, type SponsorId } from '../../data/sponsors'
+import { useSponsorDashboard } from '../../api/queries'
+import { sponsorFromDashboard, type Sponsor, type SponsorId } from '../../api/sponsor'
 import { CONSOLE_PROFILE, type ConsoleProfile } from './data'
 import type { ConsoleScreen } from './nav'
 
@@ -27,7 +28,8 @@ const INITIAL: ConsoleStateShape = {
 export interface ConsoleCtx extends ConsoleStateShape {
   /** Owned by the router. */
   screen: ConsoleScreen
-  sponsor: Sponsor
+  /** Null until the dashboard loads — the sponsor comes from the API. */
+  sponsor: Sponsor | null
   profile: ConsoleProfile
   set: (patch: Partial<ConsoleStateShape>) => void
   go: (screen: ConsoleScreen) => void
@@ -56,21 +58,21 @@ export function ConsoleStateProvider({
   children: React.ReactNode
 }) {
   const [state, setState] = useState<ConsoleStateShape>({ ...INITIAL, late: demo?.late ?? false })
+  const { data: dash } = useSponsorDashboard()
 
   const set = useCallback((patch: Partial<ConsoleStateShape>) => setState((s) => ({ ...s, ...patch })), [])
   const go = navigate
 
   const value = useMemo<ConsoleCtx>(() => {
-    const sponsor = sponsorById(sponsorId)
     return {
       ...state,
       screen,
-      sponsor,
-      profile: CONSOLE_PROFILE[sponsor.id],
+      sponsor: dash ? sponsorFromDashboard(dash.sponsor) : null,
+      profile: CONSOLE_PROFILE[sponsorId],
       set,
       go,
     }
-  }, [state, screen, sponsorId, set, go])
+  }, [state, screen, sponsorId, dash, set, go])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

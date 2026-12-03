@@ -4,7 +4,6 @@ import { PageSub, PageTitle, Panel } from '../../../components/surface'
 import { C } from '../../../theme/tokens'
 import { tone } from '../data'
 import { useConsole } from '../state'
-import { REMITTANCES, SPONSOR_DASHBOARD } from '../../../api/fixtures'
 import { useRemittances, useSponsorDashboard } from '../../../api/queries'
 import { NotLive, dayFirst, naira, periodLabel, useLive } from '../../../api/live'
 
@@ -14,8 +13,16 @@ import { NotLive, dayFirst, naira, periodLabel, useLive } from '../../../api/liv
  */
 export function ConsoleRemit() {
   const { profile } = useConsole()
-  const { data: dash } = useLive(useSponsorDashboard(SPONSOR_DASHBOARD), SPONSOR_DASHBOARD)
-  const { data: paid, failed } = useLive(useRemittances(dash.sponsor.id, REMITTANCES), REMITTANCES)
+  const { data: dash } = useLive(useSponsorDashboard())
+  const { data: paid, failed } = useLive(useRemittances(dash?.sponsor.id ?? ''))
+  if (!paid) {
+    return (
+      <>
+        <PageTitle>Remittances and receipts</PageTitle>
+        {failed ? <NotLive what="These payments" /> : <PageSub>Loading…</PageSub>}
+      </>
+    )
+  }
 
   const [latest, ...earlier] = paid.remittances
   const allocated =

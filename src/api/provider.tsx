@@ -6,14 +6,10 @@ import { configuredApiUrl } from './env'
 /**
  * Where the data comes from.
  *
- * The apps have always read fixtures and they still can. Pointing them at the
- * API is configuration rather than a rewrite: set `VITE_API_URL` and the screens
- * read live data; leave it unset and the demo runs exactly as before, on a
- * laptop with nothing installed.
- *
- * That matters beyond convenience — the fixtures are how the design gets
- * reviewed and how the phase-4 tests run, and neither should need
- * Postgres.
+ * The API, and only the API. Set `VITE_API_URL` and the screens read live
+ * data; leave it unset and the apps have no API to call — screens show a
+ * loading or error state rather than data. There is no fixture mode: a
+ * screen that shows a figure got it from the server.
  */
 const API_URL = configuredApiUrl()
 
@@ -42,7 +38,7 @@ function tokenStoreForSurface() {
 }
 
 interface ApiContext {
-  /** Null when running on fixtures. */
+  /** Null when no API is configured. */
   api: CspApi | null
   live: boolean
   /**

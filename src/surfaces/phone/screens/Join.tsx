@@ -2,6 +2,11 @@ import { useEffect, useState } from 'react'
 import { Icon } from '../../../components/Icon'
 import { useAuth } from '../../../api/auth'
 import { useApi } from '../../../api/provider'
+import { otpCodeFromOutbox, useDemoOutbox } from '../../../api/queries'
+import {
+  applyJoiningStatus, clearStoredJoining, isResumableJoiningStatus, loadStoredJoining,
+  saveStoredJoining,
+} from '../../../api/joiningStore'
 import { dayFirst, naira, titleCase } from '../../../api/format'
 import type { Tier } from '../../../api/types'
 import { Kicker, Mono } from '../../../components/primitives'
@@ -92,8 +97,47 @@ export function SplashScreen() {
 export function IdentifyScreen() {
   const { t, go, set } = usePhone()
   const { identify, error, clearError } = useAuth()
+  const { api } = useApi()
   const [identifier, setIdentifier] = useState('')
   const [busy, setBusy] = useState(false)
+  const [resuming, setResuming] = useState(false)
+
+  /* Resume, on reload mid-flow.
+   *
+   * A reload drops the in-memory state but not the tab: the joining id and the
+   * matched record are held in sessionStorage, and the status read says where
+   * the member left off — invited, enrolled, declined, or still with HR — so
+   * the flow picks up at the record screen instead of starting again. A
+   * joining that cannot resume is cleared and the member starts again.
+   */
+  useEffect(() => {
+    const stored = loadStoredJoining()
+    if (!stored || !api) return
+    let cancelled = false
+    setResuming(true)
+    void (async () => {
+      try {
+        const status = await api.joiningStatus(stored.joiningId)
+        if (cancelled) return
+        if (isResumableJoiningStatus(status.status)) {
+          set({ joiningId: stored.joiningId, resolved: applyJoiningStatus(stored, status), preview: null, enrolled: null })
+          go('resolve')
+        } else {
+          clearStoredJoining()
+        }
+      } catch {
+        // A joining that no longer reads is not a failure to show — it is a
+        // flow that ended, and the member starts again.
+        if (!cancelled) clearStoredJoining()
+      } finally {
+        if (!cancelled) setResuming(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const find = async () => {
     const value = identifier.trim()
@@ -101,6 +145,9 @@ export function IdentifyScreen() {
     setBusy(true)
     try {
       const resolved = await identify(value)
+      // Held across reloads, for the resume above — and for the consent
+      // read-back on the profile screen, which is looked up by this joining.
+      saveStoredJoining(resolved.joiningId, resolved)
       set({ joiningId: resolved.joiningId, resolved, preview: null, enrolled: null })
       go('resolve')
     } catch {
@@ -151,12 +198,18 @@ export function IdentifyScreen() {
 
       {error && <JoinError message={error} />}
 
+      {resuming && (
+        <div style={{ fontSize: 12.5, lineHeight: 1.45, color: C.faint, textAlign: 'center', marginTop: 12 }}>
+          Picking up where you left off…
+        </div>
+      )}
+
       <div style={{ flex: 1 }} />
       <button
         type="button"
         className="btn btn-xl btn-primary"
         style={{ width: '100%' }}
-        disabled={busy || identifier.trim() === ''}
+        disabled={busy || resuming || identifier.trim() === ''}
         onClick={() => void find()}
       >
         {busy ? '…' : 'Find my record'}
@@ -221,7 +274,16 @@ export function ResolveScreen() {
     setBusy(true)
     try {
       const challenge = await sendJoiningCode(joiningId)
-      set({ challengeId: challenge.challengeId, otp: '' })
+      /* The echoed code is the first path — it fills the code boxes and the
+         screen verifies it, as if the member had typed it. Without it the
+         code screen polls the demo outbox instead; the time below is when to
+         read codes from. */
+      set({
+        challengeId: challenge.challengeId,
+        otp: challenge.devCode ?? '',
+        devCode: challenge.devCode ?? null,
+        challengeIssuedAt: new Date(Date.now() - 60_000).toISOString(),
+      })
       go('otp')
     } catch {
       // The message is on the auth context; staying put lets them read it
@@ -233,7 +295,8 @@ export function ResolveScreen() {
 
   const startAgain = () => {
     clearError()
-    set({ joiningId: null, resolved: null, challengeId: null })
+    clearStoredJoining()
+    set({ joiningId: null, resolved: null, challengeId: null, devCode: null, challengeIssuedAt: null })
     go('auth')
   }
 
@@ -334,16 +397,14 @@ export function ResolveScreen() {
 /**
  * Step 3: the code.
  *
- * The same keypad the sign-in screen used, and the same rule: on fixtures it
- * advances after a beat, so the demo feels like a handset; against the API it
- * is verified first — three wrong codes locks the number for fifteen minutes,
- * so navigating optimistically would strand someone on a screen their session
- * never reached. An enrolled member goes straight home; an invited member goes
- * on to choose a plan.
+ * The same keypad the sign-in screen used: the code is verified first —
+ * three wrong codes locks the number for fifteen minutes, so navigating
+ * optimistically would strand someone on a screen their session never
+ * reached. An enrolled member goes straight home; an invited member goes on
+ * to choose a plan.
  */
 export function JoinOtpScreen() {
-  const { t, otp, otpError, challengeId, joiningId, resolved, set, go, pressKey } = usePhone()
-  const { live } = useApi()
+  const { t, otp, otpError, challengeId, joiningId, resolved, set, go, pressKey, devCode, challengeIssuedAt } = usePhone()
   const { verifyJoiningCode, sendJoiningCode, error, clearError } = useAuth()
   const [busy, setBusy] = useState(false)
 
@@ -359,16 +420,6 @@ export function JoinOtpScreen() {
     if (otp.length !== 6 || !joiningId || !challengeId) return
     let cancelled = false
 
-    if (!live) {
-      const timer = setTimeout(() => {
-        if (!cancelled) advance()
-      }, 260)
-      return () => {
-        cancelled = true
-        clearTimeout(timer)
-      }
-    }
-
     void (async () => {
       const ok = await verifyJoiningCode(joiningId, challengeId, otp)
       if (cancelled) return
@@ -380,7 +431,24 @@ export function JoinOtpScreen() {
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [otp, live, challengeId, joiningId])
+  }, [otp, challengeId, joiningId])
+
+  /* The demo outbox, when the challenge carried no code.
+   *
+   * The client never holds the member's full number — only the masked one —
+   * so the poll is unfiltered and reads the latest code sent since this
+   * challenge was issued. In the demo one worker joins at a time, so that is
+   * their code. The echoed code is the first path; this is the second, and a
+   * 404 stops the poll: the outbox gates are closed, so there is nothing to
+   * wait for. */
+  const outbox = useDemoOutbox(undefined, devCode === null && otp.length < 6)
+  const outboxCode = otpCodeFromOutbox(outbox.data?.messages ?? [], challengeIssuedAt)
+  const codeFromOutbox = outboxCode !== null && otp === outboxCode
+  useEffect(() => {
+    if (!outboxCode || otp.length > 0) return
+    set({ otp: outboxCode })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [outboxCode, otp.length])
 
   const resend = async () => {
     if (!joiningId || busy) return
@@ -388,7 +456,13 @@ export function JoinOtpScreen() {
     clearError()
     try {
       const challenge = await sendJoiningCode(joiningId)
-      set({ challengeId: challenge.challengeId, otp: '', otpError: false })
+      set({
+        challengeId: challenge.challengeId,
+        otp: challenge.devCode ?? '',
+        otpError: false,
+        devCode: challenge.devCode ?? null,
+        challengeIssuedAt: new Date(Date.now() - 60_000).toISOString(),
+      })
     } finally {
       setBusy(false)
     }
@@ -442,6 +516,12 @@ export function JoinOtpScreen() {
         })}
       </div>
 
+      {codeFromOutbox && (
+        <div style={{ fontSize: 12.5, lineHeight: 1.45, color: C.faint, marginTop: 9 }}>
+          Filled in from the demo outbox — in the demo there is no real SMS.
+        </div>
+      )}
+
       <div style={{ minHeight: 46, marginTop: 13 }}>
         {otpError ? (
           <div
@@ -453,7 +533,7 @@ export function JoinOtpScreen() {
             <Icon name="ph-fill ph-warning-circle" size={18} color={C.clay} />
             {/* The server counts the attempts and locks the number after three,
                 so its message ("Wrong code. 2 attempt(s) left") is more use than
-                the generic line — which stays for the fixture demo. */}
+                the generic line. */}
             <div style={{ fontSize: 13.5, lineHeight: 1.45, color: C.clayInk }}>{error ?? t.wrong_code}</div>
           </div>
         ) : (

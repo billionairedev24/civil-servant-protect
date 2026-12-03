@@ -1,12 +1,14 @@
 import { Icon } from '../../../components/Icon'
 import { Kicker, Mono } from '../../../components/primitives'
 import { LANGS, type Lang } from '../../../i18n'
-import { MEMBER_STATE, SOURCE_PROFILE, initialsOf } from '../../../data/member'
+import { initialsOf } from '../../../api/format'
 import { C } from '../../../theme/tokens'
 import { Screen } from '../Screen'
 import { usePhone } from '../state'
 import { MORE_ICONS, MORE_TARGETS } from '../nav'
 import { useAuth } from '../../../api/auth'
+import { useSummary } from '../../../api/queries'
+import { useLive } from '../../../api/live'
 
 export function ProfileScreen() {
   const { t, lang, setLang, go } = usePhone()
@@ -32,7 +34,11 @@ export function ProfileScreen() {
     go(MORE_TARGETS[i])
   }
 
-  const name = session?.name ?? SOURCE_PROFILE.name
+  const { data: summary } = useLive(useSummary())
+  // Identity from the member summary: name and CSP-ID from the record, not a
+  // fixture. The session only proves who is signed in.
+  const name = summary?.member.fullName ?? session?.name ?? ''
+  const cspId = summary?.member.cspId ?? ''
 
   return (
     <Screen scroll>
@@ -49,7 +55,7 @@ export function ProfileScreen() {
         <div>
           <div style={{ fontSize: 18, fontWeight: 700 }}>{name}</div>
           <Mono size={12} color={C.mut} style={{ display: 'block', marginTop: 2 }}>
-            CSP-ID {MEMBER_STATE.cspId}
+            CSP-ID {cspId}
           </Mono>
         </div>
       </div>

@@ -1,7 +1,7 @@
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { Icon } from '../../components/Icon'
 import type { Lang } from '../../i18n'
-import type { SponsorId } from '../../data/sponsors'
+import type { SponsorId } from '../../api/sponsor'
 import { C } from '../../theme/tokens'
 import { useAuth } from '../../api/auth'
 import { PUBLIC_SCREENS, TABBED, TAB_ICONS, TAB_TARGETS, type PhoneScreen } from './nav'
@@ -13,7 +13,7 @@ import { HomeScreen } from './screens/Home'
 import {
   BeneConfirmScreen, BeneficiariesScreen, BenefitsScreen, FamilyScreen, ProtectionCardScreen,
 } from './screens/Cover'
-import { ContributionsScreen, PayScreen, WhyChangedScreen } from './screens/Pay'
+import { ContributionsScreen, PayScreen } from './screens/Pay'
 import { BenefitCaseScreen, BenefitCaseTrackScreen } from './screens/Claims'
 import { ProfileScreen } from './screens/Other'
 
@@ -33,7 +33,6 @@ const SCREENS: Record<PhoneScreen, () => JSX.Element> = {
   family: FamilyScreen,
   more: ProfileScreen,
   beneconf: BeneConfirmScreen,
-  whychanged: WhyChangedScreen,
   claim: BenefitCaseScreen,
   track: BenefitCaseTrackScreen,
 }

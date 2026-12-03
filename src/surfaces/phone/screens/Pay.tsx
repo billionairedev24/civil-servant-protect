@@ -1,13 +1,11 @@
 import { Icon } from '../../../components/Icon'
 import { Kicker, Mono, ScreenTitle, Sub } from '../../../components/primitives'
-import { EN_ONLY } from '../../../i18n'
-import { WHY_CHANGED } from '../../../data/member'
-import { LEDGER_FIXTURE } from '../../../api/fixtures'
-import { useContributions } from '../../../api/queries'
-import { NotLive, naira, periodLabel, useLive } from '../../../api/live'
+import { useContributions, useMyMandate, useSummary } from '../../../api/queries'
+import { ApiError } from '../../../api/client'
+import { NotLive, dayFirst, naira, periodLabel, useLive } from '../../../api/live'
 import type { LedgerRow } from '../../../api/types'
 import { C, MONO } from '../../../theme/tokens'
-import { Screen, BackButton } from '../Screen'
+import { Screen } from '../Screen'
 import { usePhone } from '../state'
 
 /**
@@ -16,6 +14,12 @@ import { usePhone } from '../state'
  */
 export function PayScreen() {
   const { t, sponsor } = usePhone()
+  const { data: summary } = useLive(useSummary())
+  /* The deduction mandate: status, contribution, from when. A 404 means no
+     mandate yet — nothing is deducted — which is a state, not a failure. */
+  const mandateQuery = useMyMandate()
+  const mandate = mandateQuery.data
+  const noMandate = mandateQuery.error instanceof ApiError && mandateQuery.error.status === 404
 
   const GRACE_BARS = [
     { flex: 2, bg: C.g, fg: C.gd },
@@ -41,7 +45,7 @@ export function PayScreen() {
               borderRadius: 5, padding: '3px 7px', whiteSpace: 'nowrap',
             }}
           >
-            {sponsor.tag}
+            {sponsor?.tag ?? ''}
           </Mono>
         </div>
         <div style={{ fontSize: 13.5, lineHeight: 1.5, marginTop: 5, opacity: 0.9 }}>
@@ -54,13 +58,25 @@ export function PayScreen() {
             borderTop: '1px solid rgba(242,247,244,.22)', opacity: 0.92,
           }}
         >
-          {sponsor.rail}
+          {sponsor?.rail ?? ''}
         </Mono>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 11 }}>
           <span style={{ fontSize: 12.5, opacity: 0.85 }}>{t.pay_next}</span>
-          <span style={{ fontSize: 17, fontWeight: 700 }}>₦2,500 · 28.09</span>
+          <span style={{ fontSize: 17, fontWeight: 700 }}>{summary ? `${naira(summary.benefit.contributionMinor)} · ${dayFirst(summary.collection.nextDate)}` : '—'}</span>
         </div>
       </div>
+
+      {mandate && (
+        <div style={{ fontSize: 13.5, lineHeight: 1.55, color: C.mut, marginTop: 12 }}>
+          Your deduction mandate is {mandate.status} — {naira(mandate.contributionMinor)} a month
+          from {dayFirst(mandate.effectiveFrom)}.
+        </div>
+      )}
+      {!mandate && noMandate && (
+        <div style={{ fontSize: 13.5, lineHeight: 1.55, color: C.mut, marginTop: 12 }}>
+          No deduction mandate on your record yet — nothing is deducted from your pay.
+        </div>
+      )}
 
       <div className="card" style={{ marginTop: 22, padding: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
@@ -99,12 +115,20 @@ export function PayScreen() {
  * rather than promising a payment nobody has seen.
  */
 export function ContributionsScreen() {
-  const { t, sponsor, go } = usePhone()
+  const { t, sponsor } = usePhone()
 
   /* The ledger, live or fixture. Rows come back newest first; the bar chart
      reads oldest to newest, so it walks the same array backwards rather than
      asking the server for it twice. */
-  const { data: ledger, failed } = useLive(useContributions(LEDGER_FIXTURE), LEDGER_FIXTURE)
+  const { data: ledger, failed } = useLive(useContributions())
+  if (!ledger) {
+    return (
+      <Screen scroll>
+        <ScreenTitle style={{ paddingTop: 12 }}>{t.paid_title}</ScreenTitle>
+        {failed ? <NotLive what="Your contributions" /> : <Sub>Loading…</Sub>}
+      </Screen>
+    )
+  }
   const oldestFirst = ledger.rows.slice().reverse()
   // What a month costs this member, taken from the last month that actually
   // cleared. A waiting row carries zero — it is what is owed, not what arrived —
@@ -183,7 +207,7 @@ export function ContributionsScreen() {
           const src: 0 | 1 = r.status !== 'confirmed' ? 1 : 0
           const icon = src === 1 ? 'ph ph-clock-countdown' : 'ph-fill ph-check-circle'
           const ic = src === 1 ? C.faint : C.g
-          const source = src === 1 ? t.ct_src_pending : sponsor.ledger
+          const source = src === 1 ? t.ct_src_pending : (sponsor?.ledger ?? '—')
           return (
             <div
               key={r.period}
@@ -222,124 +246,12 @@ export function ContributionsScreen() {
         })}
       </div>
 
-      <button
-        type="button"
-        className="pick"
-        onClick={() => go('whychanged')}
-        style={{
-          marginTop: 16, gap: 11, padding: 15,
-          border: `1px solid ${C.ochreBorder}`, background: C.ochreBg,
-        }}
-      >
-        <Icon name="ph-fill ph-question" size={19} color={C.ochre} />
-        <span style={{ flex: 1 }}>
-          <span style={{ display: 'block', fontSize: 14, fontWeight: 600, color: C.ochreInk }}>
-            {EN_ONLY.why_entry_title}
-          </span>
-          <span style={{ display: 'block', fontSize: 12.5, lineHeight: 1.4, color: C.ochre, marginTop: 2 }}>
-            {EN_ONLY.why_entry_sub}
-          </span>
-        </span>
-        <Icon name="ph ph-caret-right" size={15} color={C.ochre} />
-      </button>
+
 
       <button type="button" className="btn btn-lg btn-secondary" style={{ width: '100%', marginTop: 10, gap: 8 }}>
         <Icon name="ph ph-download-simple" size={17} />
         {t.download}
       </button>
-    </Screen>
-  )
-}
-
-/**
- * "Why your contribution changed." Built before it was needed: if experience
- * rating ever forces a price change, a million people have to be told in a way
- * that does not read as a betrayal.
- */
-export function WhyChangedScreen() {
-  const { sponsor } = usePhone()
-
-  const intro = `Your IPPIS deduction changes from the September run. Nothing was taken early, and nothing is backdated.`
-
-  const discount = `There are now over 8,000 members on ${sponsor.org}, which moves the whole group into a cheaper band.`
-
-  const whenTitle = 'First taken on the September payroll'
-  const whenBody = 'The new amount is on the schedule already with your MDA. Your August contribution was the old ₦2,500 — check your payslip against the contributions screen if the two disagree.'
-
-  const lines = [
-    { ...WHY_CHANGED.lines[0], title: EN_ONLY.why_tier_title, body: EN_ONLY.why_tier_body },
-    { ...WHY_CHANGED.lines[1], title: EN_ONLY.why_family_title, body: EN_ONLY.why_family_body },
-    { ...WHY_CHANGED.lines[2], title: EN_ONLY.why_discount_title, body: discount },
-  ]
-
-  return (
-    <Screen scroll>
-      <BackButton to="contrib" />
-      <div style={{ fontSize: 23, fontWeight: 700, letterSpacing: '-.02em', marginTop: 6, textWrap: 'balance' }}>
-        {EN_ONLY.why_title}
-      </div>
-      <div style={{ fontSize: 14.5, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>{intro}</div>
-
-      <div className="card" style={{ marginTop: 20, padding: 18 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <div>
-            <Mono size={9.5} color={C.faint} style={{ letterSpacing: '.1em' }}>{EN_ONLY.why_was}</Mono>
-            <Mono size={22} color={C.faint} style={{ display: 'block', textDecoration: 'line-through', marginTop: 3 }}>
-              {WHY_CHANGED.was}
-            </Mono>
-          </div>
-          <Icon name="ph ph-arrow-right" size={18} color={C.ghost2} />
-          <div>
-            <Mono size={9.5} color={C.g} style={{ letterSpacing: '.1em' }}>{EN_ONLY.why_now}</Mono>
-            <Mono size={26} weight={500} color={C.ink} style={{ display: 'block', marginTop: 3 }}>
-              {WHY_CHANGED.now}
-            </Mono>
-          </div>
-        </div>
-        <div style={{ fontSize: 13, lineHeight: 1.5, color: C.mut, marginTop: 11 }}>{EN_ONLY.why_lede}</div>
-      </div>
-
-      <Kicker size={9.5} style={{ marginTop: 24 }}>{EN_ONLY.why_breakdown}</Kicker>
-      <div className="card" style={{ marginTop: 9, padding: '4px 16px' }}>
-        {lines.map((l) => (
-          <div
-            key={l.title}
-            style={{
-              display: 'flex', alignItems: 'flex-start', gap: 12, padding: '14px 0',
-              borderBottom: `1px solid ${C.line7}`,
-            }}
-          >
-            <Icon name={l.icon} size={18} color={C.g} style={{ marginTop: 1 }} />
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 14, fontWeight: 600 }}>{l.title}</div>
-              <div style={{ fontSize: 12.5, lineHeight: 1.45, color: C.mut, marginTop: 2 }}>{l.body}</div>
-            </div>
-            <Mono size={14} weight={500} color={l.credit ? C.g : undefined} style={{ flex: 'none' }}>
-              {l.amount}
-            </Mono>
-          </div>
-        ))}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '15px 0' }}>
-          <div style={{ flex: 1, fontSize: 14.5, fontWeight: 700 }}>{EN_ONLY.why_total}</div>
-          <Mono size={18} weight={500} style={{ flex: 'none' }}>{WHY_CHANGED.total}</Mono>
-        </div>
-      </div>
-
-      <div style={{ marginTop: 18, padding: 15, border: `1px solid ${C.gBorder}`, borderRadius: 12, background: C.gTint }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Icon name="ph ph-calendar-check" size={17} color={C.g} />
-          <div style={{ fontSize: 13.5, fontWeight: 700, color: C.gd }}>{whenTitle}</div>
-        </div>
-        <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 5 }}>{whenBody}</div>
-      </div>
-
-      <div className="card" style={{ marginTop: 14, padding: 15 }}>
-        <div style={{ fontSize: 13.5, fontWeight: 700 }}>{EN_ONLY.why_dispute_title}</div>
-        <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 5 }}>{EN_ONLY.why_dispute_body}</div>
-        <button type="button" className="btn-link" style={{ marginTop: 12 }}>
-          {EN_ONLY.why_dispute_cta}
-        </button>
-      </div>
     </Screen>
   )
 }

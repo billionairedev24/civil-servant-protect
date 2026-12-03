@@ -1,8 +1,6 @@
 import { Icon } from '../../../components/Icon'
 import { Mono, RecordRow, StepBars } from '../../../components/primitives'
-import { BENEFIT_CASE, BENEFIT_CASE_SUMMARY_VALUES } from '../../../data/member'
-import { BENEFIT_CASE_FIXTURE, MY_BENEFIT_CASES } from '../../../api/fixtures'
-import { useBenefitCase, useMyBenefitCases } from '../../../api/queries'
+import { useBenefitCase, useMyBenefitCases, useSummary } from '../../../api/queries'
 import { useBenefitCaseWizard } from '../../../api/benefit-case'
 import { webFile } from '../../../api/client'
 import { DocumentPicker, docName } from '../../../components/DocumentPicker'
@@ -32,6 +30,17 @@ export function BenefitCaseScreen() {
    */
   const docs = benefitCase.ref ? benefitCase.requiredDocs : []
   const busy = benefitCase.opening || Object.values(benefitCase.docState).includes('sending')
+  const { data: summary } = useLive(useSummary())
+  const receivedDocs = docs.filter((k) => benefitCase.docState[k] === 'received').length
+  // The summary step shows only what the case and the member record actually
+  // hold. There is no bank account on the record the API exposes, so no
+  // "Paid to" row — that needs a backend endpoint.
+  const caseSummary: [string, string][] = [
+    [t.sum_k[0], 'Family benefit — death of the member'],
+    [t.sum_k[1], summary ? `${summary.member.fullName} · ${summary.member.cspId}` : '—'],
+    [t.sum_k[2], t.cl_o[1][cl[1]] ?? '—'],
+    [t.sum_k[3], `${receivedDocs} of ${docs.length} uploaded`],
+  ]
 
   const next = async () => {
     // Leaving the "who for" step is where the case comes into existence: the
@@ -151,33 +160,21 @@ export function BenefitCaseScreen() {
                       </div>
                     )
                   })
-                : /* Fixtures: no claim was opened, so there is no list to ask
-                     for. The mockup's four papers stand in, as they always have. */
-                  t.docs_n.map((name, i) => (
+                : (
                     <div
-                      key={name}
                       style={{
                         display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12,
-                        padding: 15, border: `1px solid ${i < 2 ? C.gBorder : C.line}`,
-                        borderRadius: 12, background: C.white,
+                        padding: 15, border: `1px dashed ${C.line9}`, borderRadius: 12, background: C.white,
                       }}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
-                        <Icon
-                          name={i < 2 ? 'ph-fill ph-check-circle' : 'ph ph-plus-circle'}
-                          size={20}
-                          color={i < 2 ? C.g : C.faint}
-                        />
-                        <div>
-                          <div style={{ fontSize: 15.5, fontWeight: 600 }}>{name}</div>
-                          <div style={{ fontSize: 12.5, color: C.faint, marginTop: 1 }}>{t.docs_s[i]}</div>
+                      <div>
+                        <div style={{ fontSize: 15.5, fontWeight: 600 }}>No papers requested yet</div>
+                        <div style={{ fontSize: 12.5, color: C.faint, marginTop: 1 }}>
+                          The papers this case needs appear here once it is opened.
                         </div>
                       </div>
-                      <span style={{ fontSize: 13.5, fontWeight: 600, color: i < 2 ? C.g : C.faint }}>
-                        {t.docs_a[i]}
-                      </span>
                     </div>
-                  ))}
+                  )}
             </div>
 
             {docs.length > 0 && (
@@ -209,8 +206,8 @@ export function BenefitCaseScreen() {
         {clStep === 3 && (
           <>
             <div className="card" style={{ marginTop: 16, overflow: 'hidden' }}>
-              {t.sum_k.map((k, i) => (
-                <RecordRow key={k} k={k} v={BENEFIT_CASE_SUMMARY_VALUES[i]} last={i === t.sum_k.length - 1} />
+              {caseSummary.map(([k, v], i) => (
+                <RecordRow key={k} k={k} v={v} last={i === caseSummary.length - 1} />
               ))}
             </div>
           </>
@@ -232,7 +229,7 @@ export function BenefitCaseScreen() {
             <div style={{ fontSize: 15, lineHeight: 1.6, color: C.gInk3 }}>
               {t.claim_ref}{' '}
               <span style={{ fontFamily: MONO, fontWeight: 500, color: C.ink }}>
-                {benefitCase.ref ?? BENEFIT_CASE.newRef}
+                {benefitCase.ref ?? '—'}
               </span>
             </div>
             <div
@@ -290,11 +287,29 @@ export function BenefitCaseTrackScreen() {
      reference of — a member who opened one on another phone, or last month, has
      nothing in this session to look it up with — so the list comes first and the
      newest case is the one being tracked. */
-  const { data: mine, failed: listFailed, provisional } = useLive(useMyBenefitCases(MY_BENEFIT_CASES), MY_BENEFIT_CASES)
-  // Not while the list is still the fixture — see `provisional` in api/live.
-  const ref = provisional ? '' : (mine.cases[0]?.ref ?? '')
-  const { data: benefitCase, failed: detailFailed } = useLive(useBenefitCase(ref, BENEFIT_CASE_FIXTURE), BENEFIT_CASE_FIXTURE)
+  const { data: mine, failed: listFailed } = useLive(useMyBenefitCases())
+  // The detail waits for the list: a reference taken before the list loads is
+  // a reference to a case this member may not have.
+  const ref = mine?.cases[0]?.ref ?? ''
+  const { data: benefitCase, failed: detailFailed } = useLive(useBenefitCase(ref))
   const failed = listFailed || detailFailed
+  if (!mine || !benefitCase) {
+    if (mine && mine.cases.length === 0) {
+      return (
+        <Screen scroll>
+          <div style={{ fontSize: 16, fontWeight: 600, paddingTop: 14 }}>Nothing open</div>
+          <div style={{ fontSize: 13.5, lineHeight: 1.5, color: C.mut, marginTop: 6 }}>
+            No benefit case has been reported.
+          </div>
+        </Screen>
+      )
+    }
+    return (
+      <Screen scroll>
+        {failed ? <NotLive what="This benefit request" /> : <div style={{ fontSize: 13.5, color: C.mut, paddingTop: 14 }}>Loading…</div>}
+      </Screen>
+    )
+  }
 
   /* The timeline is the case's own audit log, not a five-step picture drawn
      next to it. The translated titles stay — a bereaved family should read

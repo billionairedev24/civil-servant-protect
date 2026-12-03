@@ -1,12 +1,12 @@
 import { Icon } from '../../../components/Icon'
 import { Kicker, Mono } from '../../../components/primitives'
 import { C, MONO } from '../../../theme/tokens'
-import { BENE_RULES, railRef } from '../data'
-import { BENEFICIARY_SET, LEDGER_FIXTURE, MEMBER_SUMMARY } from '../../../api/fixtures'
+import { BENE_RULES } from '../data'
 import {
-  useBeneficiaries, useConfirmBeneficiaries, useContributions, useSummary,
+  useBeneficiaries, useConfirmBeneficiaries, useContributions, useMyMandate, useSummary,
 } from '../../../api/queries'
-import { NotLive, dayFirst, naira, periodLabel, useLive } from '../../../api/live'
+import { NotLive, dayFirst, naira, periodLabel, titleCase, useLive } from '../../../api/live'
+import { ApiError } from '../../../api/client'
 import { PageSub, PageTitle, Panel, StatusPill, Table, TableHead } from '../../../components/surface'
 import { useWeb } from '../state'
 
@@ -21,8 +21,22 @@ import { useWeb } from '../state'
 export function WebContributions() {
   const { t, sponsor, late, filter, set } = useWeb()
   const sponsorLate = late
-  const { data: ledger, failed } = useLive(useContributions(LEDGER_FIXTURE), LEDGER_FIXTURE)
-  const { data: summary } = useLive(useSummary(MEMBER_SUMMARY), MEMBER_SUMMARY)
+  const { data: ledger, failed } = useLive(useContributions())
+  const { data: summary } = useLive(useSummary())
+  /* The deduction mandate: status, contribution, from when. A 404 means the
+     member has no mandate yet — nothing is deducted — which is a state, not a
+     failure, so it renders as a line rather than as an error. */
+  const mandateQuery = useMyMandate()
+  const mandate = mandateQuery.data
+  const noMandate = mandateQuery.error instanceof ApiError && mandateQuery.error.status === 404
+  if (!ledger || !summary) {
+    return (
+      <div className="rise page">
+        <PageTitle>{t.paid_title}</PageTitle>
+        {failed ? <NotLive what="Your contributions" /> : <PageSub>Loading…</PageSub>}
+      </div>
+    )
+  }
   const template = '1fr 1.5fr 1.2fr .9fr 1fr'
 
   /* Statuses the member reads, from the row's own state. */
@@ -83,6 +97,23 @@ export function WebContributions() {
 
       {failed && <NotLive what="Your contributions" />}
 
+      {mandate && (
+        <Panel pad={17} style={{ marginTop: 16 }}>
+          <Kicker size={9.5}>YOUR DEDUCTION MANDATE</Kicker>
+          <div style={{ fontSize: 14.5, fontWeight: 600, marginTop: 7 }}>
+            {titleCase(mandate.status)} · {naira(mandate.contributionMinor)} a month
+          </div>
+          <div style={{ fontSize: 13, lineHeight: 1.5, color: C.mut, marginTop: 4 }}>
+            {titleCase(mandate.tierId)} plan · deducted from your pay from {dayFirst(mandate.effectiveFrom)} · {mandate.mda}
+          </div>
+        </Panel>
+      )}
+      {!mandate && noMandate && (
+        <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 16 }}>
+          No deduction mandate on your record yet — nothing is deducted from your pay.
+        </div>
+      )}
+
       <div className="cards" style={{ marginTop: 16 }}>
         {stats.map((s) => (
           <Panel key={s.label} pad={17}>
@@ -138,10 +169,10 @@ export function WebContributions() {
             >
               <div style={{ padding: '12px 16px', fontSize: 14, fontWeight: 600 }}>{periodLabel(r.period)}</div>
               <div style={{ padding: '12px 16px', fontSize: 13.5, color: C.mut }}>
-                {sponsor.short}
+                {sponsor?.short ?? ''}
               </div>
               <div style={{ padding: '12px 16px', fontFamily: MONO, fontSize: 12, color: C.faint }}>
-                {r.railRef ?? railRef(sponsor)}
+                {r.railRef ?? '—'}
               </div>
               <div style={{ padding: '12px 16px', fontFamily: MONO, fontSize: 13.5, textAlign: 'right' }}>
                 {naira(r.status === 'confirmed' ? r.amountMinor : outstandingMinor)}
@@ -159,7 +190,7 @@ export function WebContributions() {
           {'A month missing here is almost never your fault'}
         </div>
         <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 4 }}>
-          {`If a row says Pending, the sponsor has not sent that schedule line yet. Your membership runs for 60 days regardless, and we chase ${sponsor.org} — not you.`}
+          {`If a row says Pending, the sponsor has not sent that schedule line yet. Your membership runs for 60 days regardless, and we chase ${sponsor?.org ?? 'your sponsor'} — not you.`}
         </div>
         <button type="button" className="btn btn-secondary" style={{ marginTop: 11, height: 38, padding: '0 16px', fontSize: 13.5 }}>
           Ask my sponsor about this month
@@ -175,8 +206,16 @@ export function WebContributions() {
  */
 export function WebBeneficiaries() {
   const { t, go } = useWeb()
-  const { data: nominated, failed } = useLive(useBeneficiaries(BENEFICIARY_SET), BENEFICIARY_SET)
+  const { data: nominated, failed } = useLive(useBeneficiaries())
   const confirm = useConfirmBeneficiaries()
+  if (!nominated) {
+    return (
+      <div className="rise page">
+        <PageTitle>{t.benes_title}</PageTitle>
+        {failed ? <NotLive what="Who you have named" /> : <PageSub>Loading…</PageSub>}
+      </div>
+    )
+  }
   const total = nominated.people.reduce((sum, b) => sum + b.sharePct, 0)
   const balanced = total === 100
   const template = '1.4fr .9fr 1.1fr 1fr 88px'
@@ -303,7 +342,7 @@ export function WebBeneficiaries() {
 
         <Panel pad={16} style={{ borderRadius: 11 }}>
           <Kicker size={9.5}>LAST CONFIRMED</Kicker>
-          <div style={{ fontSize: 15, fontWeight: 600, marginTop: 7 }}>14 months ago · 22 June 2025</div>
+          <div style={{ fontSize: 15, fontWeight: 600, marginTop: 7 }}>{nominated.lastConfirmedAt ? dayFirst(nominated.lastConfirmedAt) : 'Not confirmed yet'}</div>
           <div style={{ fontSize: 13, lineHeight: 1.5, color: C.mut, marginTop: 5 }}>
             {t.ask_again} A change here is written to an append-only log that the sponsor cannot edit, and the member
             sees the diff on their phone.

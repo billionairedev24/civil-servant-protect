@@ -1,5 +1,3 @@
-import { TIER_CODES, TIER_NAMES, TIER_PRICES } from '../../../data/member'
-import { BENEFIT_SCHEDULE } from '../../../api/fixtures'
 import { useSchedule } from '../../../api/queries'
 import { BENEFIT_LABEL_INDEX, naira, useLive } from '../../../api/live'
 import { C } from '../../../theme/tokens'
@@ -15,7 +13,8 @@ import { useT } from '../../../i18n'
  */
 export function TierList({ selected, onSelect }: { selected: number; onSelect: (i: number) => void }) {
   const t = useT()
-  const { data: schedule } = useLive(useSchedule(BENEFIT_SCHEDULE), BENEFIT_SCHEDULE)
+  const { data: schedule } = useLive(useSchedule())
+  if (!schedule) return <div style={{ fontSize: 13, color: C.mut }}>Loading…</div>
 
   /*
    * The line under each plan: the headline benefit, from that plan's own
@@ -39,12 +38,11 @@ export function TierList({ selected, onSelect }: { selected: number; onSelect: (
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
-      {TIER_NAMES.map((name, i) => {
+      {schedule.tiers.map((plan, i) => {
         const on = selected === i
-        const plan = schedule.tiers[i]
         return (
           <button
-            key={name}
+            key={plan.code}
             type="button"
             className="pick"
             onClick={() => onSelect(i)}
@@ -55,13 +53,13 @@ export function TierList({ selected, onSelect }: { selected: number; onSelect: (
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-              <span style={{ fontSize: 17, fontWeight: 700 }}>{name}</span>
+              <span style={{ fontSize: 17, fontWeight: 700 }}>{plan.name}</span>
               <span style={{ fontSize: 17, fontWeight: 700, color: on ? C.gd : C.ink }}>
-                {plan ? naira(plan.contributionMinor) : TIER_PRICES[i]}
+                {naira(plan.contributionMinor)}
               </span>
             </div>
             <div style={{ fontSize: 13, lineHeight: 1.45, color: C.mut, marginTop: 5 }}>
-              {headline(TIER_CODES[i])}
+              {headline(plan.code)}
             </div>
           </button>
         )

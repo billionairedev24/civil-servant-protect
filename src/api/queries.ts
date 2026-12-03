@@ -2,10 +2,9 @@ import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tan
 import type { CspApi } from './client'
 import { useApi } from './provider'
 import type {
-  AssistedJoining, AuditEntry, BenefitCase, BenefitCaseQueueItem, BenefitSchedule, BeneficiarySet,
-  ConsoleUser,
-  Dependant, Leaver,
-  Ledger, MemberSummary, MyBenefitCase, ProtectionCard, Reconciliation, Remittance, RollFile,
+  AssistedJoining, BenefitCase, BenefitCaseQueueItem, BeneficiarySet,
+  ConsentReadBack, CycleRow, DemoOutbox, Leaver,
+  Ledger, MandateView, MemberDetail, MemberSummary, MyBenefitCase, OutboxMessage, PayrollBatches, ProtectionCard, Reconciliation, RollFile,
   Roster,
   ScheduleBatch, ScheduleRow, SponsorBenefitCases, SponsorDashboard,
 } from './types'
@@ -23,6 +22,9 @@ export const keys = {
   summary: () => [...keys.member(), 'summary'] as const,
   contributions: (params: object = {}) => [...keys.member(), 'contributions', params] as const,
   card: () => [...keys.member(), 'card'] as const,
+  myMandate: () => [...keys.member(), 'mandate'] as const,
+  myConsent: (joiningId: string) => [...keys.member(), 'consent', joiningId] as const,
+  demoOutbox: (msisdn: string) => ['demo', 'outbox', msisdn] as const,
   beneficiaries: () => [...keys.member(), 'beneficiaries'] as const,
   benefitCases: () => [...keys.member(), 'benefit-cases'] as const,
   schedule: () => ['products', 'schedule'] as const,
@@ -30,7 +32,14 @@ export const keys = {
   benefitCase: (ref: string) => ['benefit-case', ref] as const,
   sponsor: () => ['sponsor'] as const,
   dashboard: () => [...keys.sponsor(), 'dashboard'] as const,
-  roster: (sponsorId: string, search: string) => [...keys.sponsor(), 'roster', sponsorId, search] as const,
+  roster: (sponsorId: string, search: string, limit = 50) => [...keys.sponsor(), 'roster', sponsorId, search, limit] as const,
+  memberDetail: (sponsorId: string, memberId: string) =>
+    [...keys.sponsor(), 'member', sponsorId, memberId] as const,
+  sponsorMemberMandate: (sponsorId: string, memberId: string) =>
+    [...keys.sponsor(), 'mandate', sponsorId, memberId] as const,
+  cycles: (sponsorId: string) => [...keys.sponsor(), 'cycles', sponsorId] as const,
+  payrollBatches: (sponsorId: string, params: object = {}) =>
+    [...keys.sponsor(), 'payroll-batches', sponsorId, params] as const,
   benefitCaseQueue: () => ['benefit-cases', 'queue'] as const,
   sponsorBenefitCases: (sponsorId: string) => [...keys.sponsor(), 'benefit-cases', sponsorId] as const,
   leavers: (sponsorId: string) => [...keys.sponsor(), 'leavers', sponsorId] as const,
@@ -46,19 +55,17 @@ export const keys = {
 /**
  * Options shared by every read.
  *
- * `placeholderData` rather than `initialData`: the fixture shows immediately and
- * the query still runs, so the cache never treats hard-coded data as fresh. When
- * `VITE_API_URL` is unset the query is disabled and the placeholder is simply
- * what the screen renders — which is how the whole fixture demo keeps working
- * without a single conditional at any call site.
+ * API-only: there is no fixture to stand in, so a query with no API is
+ * disabled and its data stays undefined until the API answers. Screens read
+ * through `useLive` and render a loading or failed state instead of invented
+ * figures.
  *
  * Each hook calls `useQuery` directly rather than going through a wrapper: the
  * options differ per resource in ways that matter (a protection card is good for
- * ninety days, an exception queue is not), and a concrete type here keeps
- * `placeholderData` honest about the shape it is standing in for.
+ * ninety days, an exception queue is not).
  */
-function shared<T>(api: CspApi | null, fixture: T) {
-  return { enabled: api !== null, placeholderData: fixture }
+function shared(api: CspApi | null) {
+  return { enabled: api !== null }
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -66,36 +73,35 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /**
  * The same, for a read addressed to one sponsor.
  *
- * Screens take the sponsor's id from the dashboard, and the dashboard stands in
- * the fixture until the real one lands — so for that moment the id in hand is
- * `fixture-federal`, and a request fired with it asks the API about a sponsor
- * that does not exist. Waiting for an id the server could have issued costs a
- * fraction of a second and removes a 500 nobody caused.
+ * Screens take the sponsor's id from the dashboard. Until the dashboard has
+ * loaded, the id in hand is not one the server issued, and a request fired
+ * with it asks the API about a sponsor that does not exist. Waiting for a
+ * server-issued id costs a fraction of a second and removes a 500 nobody
+ * caused.
  */
-function sharedForSponsor<T>(api: CspApi | null, fixture: T, sponsorId: string) {
-  return { enabled: api !== null && UUID.test(sponsorId), placeholderData: fixture }
+function sharedForSponsor(api: CspApi | null, sponsorId: string) {
+  return { enabled: api !== null && UUID.test(sponsorId) }
 }
 
 // ── Member ───────────────────────────────────────────────────────────────────
 
-export function useSummary(fixture: MemberSummary): UseQueryResult<MemberSummary> {
+export function useSummary(): UseQueryResult<MemberSummary> {
   const { api } = useApi()
   return useQuery({
     queryKey: keys.summary(),
     queryFn: () => api!.summary(),
-    ...shared(api, fixture),
+    ...shared(api),
   })
 }
 
 export function useContributions(
-  fixture: Ledger,
   params: { from?: string; to?: string; limit?: number } = {},
 ): UseQueryResult<Ledger> {
   const { api } = useApi()
   return useQuery({
     queryKey: keys.contributions(params),
     queryFn: () => api!.contributions(params),
-    ...shared(api, fixture),
+    ...shared(api),
   })
 }
 
@@ -106,23 +112,100 @@ export function useContributions(
  * it on a glance is pure waste — and this is the one screen most likely to be
  * opened at a hospital gate on a bad connection.
  */
-export function useCard(fixture: ProtectionCard): UseQueryResult<ProtectionCard> {
+export function useCard(): UseQueryResult<ProtectionCard> {
   const { api } = useApi()
   return useQuery({
     queryKey: keys.card(),
     queryFn: () => api!.card(),
     staleTime: 60 * 60_000,
-    ...shared(api, fixture),
+    ...shared(api),
   })
 }
 
-export function useBeneficiaries(fixture: BeneficiarySet): UseQueryResult<BeneficiarySet> {
+export function useBeneficiaries(): UseQueryResult<BeneficiarySet> {
   const { api } = useApi()
   return useQuery({
     queryKey: keys.beneficiaries(),
     queryFn: () => api!.beneficiaries(),
-    ...shared(api, fixture),
+    ...shared(api),
   })
+}
+
+/** The member's own deduction mandate: status, contribution, from when. */
+export function useMyMandate(): UseQueryResult<MandateView> {
+  const { api } = useApi()
+  return useQuery({
+    queryKey: keys.myMandate(),
+    queryFn: () => api!.myMandate(),
+    ...shared(api),
+  })
+}
+
+/**
+ * The consent record a joining made, read back.
+ *
+ * Joining-scoped, not member-scoped: the record is looked up by the joining
+ * that made it, so the joining id has to be the one from the enrolment flow —
+ * a fresh sign-in opens a new joining and reads back nothing. The screen
+ * shows the 404 as "no record for this joining" rather than as a failure.
+ */
+export function useMyConsent(joiningId: string | null): UseQueryResult<ConsentReadBack> {
+  const { api } = useApi()
+  return useQuery({
+    queryKey: keys.myConsent(joiningId ?? ''),
+    queryFn: () => api!.joiningConsent(joiningId!),
+    enabled: api !== null && joiningId !== null,
+    retry: false,
+  })
+}
+
+/**
+ * The demo SMS outbox, polled while a code is waited for.
+ *
+ * Polled every two seconds while enabled, and not at all once the caller has
+ * its code — the caller disables it on the found code. A 404 stops the
+ * polling: the gates are closed (not the seed/demo profile, or real
+ * integrations), so there is no outbox to wait for and re-asking changes
+ * nothing. `retry: false` for the same reason — a closed gate is not transient.
+ */
+export function useDemoOutbox(
+  msisdn: string | undefined,
+  enabled: boolean,
+): UseQueryResult<DemoOutbox> {
+  const { api } = useApi()
+  return useQuery({
+    queryKey: keys.demoOutbox(msisdn ?? ''),
+    queryFn: () => api!.demoOutbox(msisdn),
+    enabled: api !== null && enabled,
+    refetchInterval: (query) => (query.state.error ? false : 2_000),
+    retry: false,
+  })
+}
+
+/**
+ * The latest one-time code in the outbox, sent since the challenge was issued.
+ *
+ * Messages arrive oldest first, so the newest code is found by walking
+ * backwards; a `notify` is never a code, and a code sent before the challenge
+ * belongs to an earlier attempt. The body is the message as the member would
+ * have received it — "Your Civil Servant Protect code is 123456" — so the six
+ * digits are read out of it rather than assumed to be the whole body. `since`
+ * is the time the challenge was issued, less a minute for clock skew and for
+ * the send that happened just before the response came back.
+ */
+export function otpCodeFromOutbox(
+  messages: OutboxMessage[],
+  since: string | null,
+): string | null {
+  const sinceMs = since ? Date.parse(since) : 0
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i]
+    if (message.kind !== 'otp') continue
+    if (Date.parse(message.sentAt) < sinceMs) continue
+    const found = /(\d{6})/.exec(message.body)
+    if (found) return found[1]
+  }
+  return null
 }
 
 /**
@@ -132,21 +215,21 @@ export function useBeneficiaries(fixture: BeneficiarySet): UseQueryResult<Benefi
  * no other way to learn one. A member with no cases gets an empty list, which
  * the tracking screen renders as "nothing open" rather than as an error.
  */
-export function useMyBenefitCases(fixture: { cases: MyBenefitCase[] }): UseQueryResult<{ cases: MyBenefitCase[] }> {
+export function useMyBenefitCases(): UseQueryResult<{ cases: MyBenefitCase[] }> {
   const { api } = useApi()
   return useQuery({
     queryKey: keys.benefitCases(),
     queryFn: () => api!.myBenefitCases(),
-    ...shared(api, fixture),
+    ...shared(api),
   })
 }
 
-export function useBenefitCase(ref: string, fixture: BenefitCase): UseQueryResult<BenefitCase> {
+export function useBenefitCase(ref: string): UseQueryResult<BenefitCase> {
   const { api } = useApi()
   return useQuery({
     queryKey: keys.benefitCase(ref),
     queryFn: () => api!.benefitCase(ref),
-    ...shared(api, fixture),
+    ...shared(api),
     // The reference comes from a list that has to load first. Asking for
     // `/v1/benefit-cases/` in the meantime is a guaranteed 404 and, worse, one that
     // would put the screen into its failed state for a second.
@@ -191,23 +274,23 @@ export function useConfirmBeneficiaries() {
  * shows what a tier pays out, so the phone and the web app cannot quote
  * different figures for the same cover.
  */
-export function useSchedule(fixture: BenefitSchedule) {
+export function useSchedule() {
   const { api } = useApi()
   return useQuery({
     queryKey: keys.schedule(),
     queryFn: () => api!.schedule(),
     staleTime: 24 * 60 * 60_000,
-    ...shared(api, fixture),
+    ...shared(api),
   })
 }
 
 /** The family cover: who is on it, and who was taken off. */
-export function useDependants(fixture: { dependants: Dependant[] }) {
+export function useDependants() {
   const { api } = useApi()
   return useQuery({
     queryKey: keys.dependants(),
     queryFn: () => api!.dependants(),
-    ...shared(api, fixture),
+    ...shared(api),
   })
 }
 
@@ -245,28 +328,27 @@ export function useRemoveDependant() {
  * colleague works the same queue, and a count that is five minutes stale is how
  * two people resolve the same exception twice.
  */
-export function useSponsorDashboard(fixture: SponsorDashboard): UseQueryResult<SponsorDashboard> {
+export function useSponsorDashboard(): UseQueryResult<SponsorDashboard> {
   const { api } = useApi()
   return useQuery({
     queryKey: keys.dashboard(),
     queryFn: () => api!.sponsorDashboard(),
     staleTime: 15_000,
     refetchInterval: 60_000,
-    ...shared(api, fixture),
+    ...shared(api),
   })
 }
 
 export function useReconciliation(
   sponsorId: string,
   cycleId: string,
-  fixture: Reconciliation,
 ): UseQueryResult<Reconciliation> {
   const { api } = useApi()
   return useQuery({
     queryKey: keys.reconciliation(sponsorId, cycleId),
     queryFn: () => api!.reconciliation(sponsorId, cycleId),
     staleTime: 15_000,
-    ...sharedForSponsor(api, fixture, sponsorId),
+    ...sharedForSponsor(api, sponsorId),
   })
 }
 
@@ -280,29 +362,88 @@ export function useReconciliation(
 export function useRoster(
   sponsorId: string,
   search: string,
-  fixture: Roster,
+  limit = 50,
 ): UseQueryResult<Roster> {
   const { api } = useApi()
   return useQuery({
-    queryKey: keys.roster(sponsorId, search),
-    queryFn: () => api!.roster(sponsorId, search || undefined),
+    queryKey: keys.roster(sponsorId, search, limit),
+    queryFn: () => api!.roster(sponsorId, search || undefined, limit),
     // A roster of eight thousand does not change while somebody reads it, and
     // re-fetching on every keystroke's debounce would be the expensive part.
     staleTime: 60_000,
-    ...sharedForSponsor(api, fixture, sponsorId),
+    ...sharedForSponsor(api, sponsorId),
+  })
+}
+
+/** One member's full record, for HR: consent, mandate, recent contributions. */
+export function useMemberDetail(
+  sponsorId: string,
+  memberId: string | null,
+): UseQueryResult<MemberDetail> {
+  const { api } = useApi()
+  return useQuery({
+    queryKey: keys.memberDetail(sponsorId, memberId ?? ''),
+    queryFn: () => api!.memberDetail(sponsorId, memberId!),
+    staleTime: 60_000,
+    enabled: api !== null && UUID.test(sponsorId) && memberId !== null,
+  })
+}
+
+/** One member's deduction mandate, for HR. */
+export function useSponsorMemberMandate(
+  sponsorId: string,
+  memberId: string | null,
+): UseQueryResult<MandateView> {
+  const { api } = useApi()
+  return useQuery({
+    queryKey: keys.sponsorMemberMandate(sponsorId, memberId ?? ''),
+    queryFn: () => api!.sponsorMemberMandate(sponsorId, memberId!),
+    staleTime: 60_000,
+    enabled: api !== null && UUID.test(sponsorId) && memberId !== null,
+  })
+}
+
+/** This sponsor's collection cycles, newest first — the picker for a past month. */
+export function useCycles(sponsorId: string): UseQueryResult<{ cycles: CycleRow[] }> {
+  const { api } = useApi()
+  return useQuery({
+    queryKey: keys.cycles(sponsorId),
+    queryFn: () => api!.sponsorCycles(sponsorId),
+    staleTime: 60_000,
+    ...sharedForSponsor(api, sponsorId),
+  })
+}
+
+/**
+ * The batch history: this sponsor's batches, newest month first.
+ *
+ * Keyed on the filter, so a month's history stays cached while the officer
+ * looks at another. The list is the schedule screen's history; it is not
+ * polled, because a batch is built by a person pressing a button, not by a
+ * job running behind the screen.
+ */
+export function usePayrollBatches(
+  sponsorId: string,
+  params: { month?: string; status?: string; type?: string } = {},
+): UseQueryResult<PayrollBatches> {
+  const { api } = useApi()
+  return useQuery({
+    queryKey: keys.payrollBatches(sponsorId, params),
+    queryFn: () => api!.payrollBatches(sponsorId, params),
+    staleTime: 60_000,
+    ...sharedForSponsor(api, sponsorId),
   })
 }
 
 /** The benefit officer's queue. A different role, reading every sponsor's benefit cases. */
 export function useBenefitCaseQueue(
-  fixture: { cases: BenefitCaseQueueItem[] },
 ): UseQueryResult<{ cases: BenefitCaseQueueItem[] }> {
   const { api } = useApi()
   return useQuery({
     queryKey: keys.benefitCaseQueue(),
     queryFn: () => api!.benefitCaseQueue(),
     staleTime: 30_000,
-    ...shared(api, fixture),
+    ...shared(api),
   })
 }
 
@@ -347,13 +488,13 @@ export function usePayBenefitCase(ref: string) {
 }
 
 /** Benefit cases on this sponsor's members. Thin, by design — see SponsorBenefitCase. */
-export function useSponsorBenefitCases(sponsorId: string, fixture: SponsorBenefitCases): UseQueryResult<SponsorBenefitCases> {
+export function useSponsorBenefitCases(sponsorId: string): UseQueryResult<SponsorBenefitCases> {
   const { api } = useApi()
   return useQuery({
     queryKey: keys.sponsorBenefitCases(sponsorId),
     queryFn: () => api!.sponsorBenefitCases(sponsorId),
     staleTime: 60_000,
-    ...sharedForSponsor(api, fixture, sponsorId),
+    ...sharedForSponsor(api, sponsorId),
   })
 }
 
@@ -444,13 +585,13 @@ export function useAssistedJoining(sponsorId: string) {
  * of eight thousand people ordered by name, and the leavers an officer is
  * chasing are the handful whose grace runs out next.
  */
-export function useLeavers(sponsorId: string, fixture: { leavers: Leaver[] }) {
+export function useLeavers(sponsorId: string) {
   const { api } = useApi()
   return useQuery({
     queryKey: keys.leavers(sponsorId),
     queryFn: () => api!.leavers(sponsorId),
     staleTime: 60_000,
-    ...sharedForSponsor(api, fixture, sponsorId),
+    ...sharedForSponsor(api, sponsorId),
   })
 }
 
@@ -487,13 +628,13 @@ export function useReport(sponsorId: string) {
 }
 
 /** The money, month by month. */
-export function useRemittances(sponsorId: string, fixture: { remittances: Remittance[] }) {
+export function useRemittances(sponsorId: string) {
   const { api } = useApi()
   return useQuery({
     queryKey: keys.remittances(sponsorId),
     queryFn: () => api!.remittances(sponsorId),
     staleTime: 60_000,
-    ...sharedForSponsor(api, fixture, sponsorId),
+    ...sharedForSponsor(api, sponsorId),
   })
 }
 
@@ -501,27 +642,26 @@ export function useRemittances(sponsorId: string, fixture: { remittances: Remitt
  * Who can act for this sponsor.
  *
  * <p>Admin only, and the server enforces it — a viewer opening the settings
- * screen sees the fixture standing in and a notice, not somebody else's list of
- * who holds authority.
+ * screen sees a notice, not somebody else's list of who holds authority.
  */
-export function useConsoleUsers(sponsorId: string, fixture: { users: ConsoleUser[] }) {
+export function useConsoleUsers(sponsorId: string) {
   const { api } = useApi()
   return useQuery({
     queryKey: keys.consoleUsers(sponsorId),
     queryFn: () => api!.consoleUsers(sponsorId),
     staleTime: 60_000,
-    ...sharedForSponsor(api, fixture, sponsorId),
+    ...sharedForSponsor(api, sponsorId),
   })
 }
 
 /** The sponsor's own audit trail. */
-export function useAuditTrail(sponsorId: string, fixture: { entries: AuditEntry[] }) {
+export function useAuditTrail(sponsorId: string) {
   const { api } = useApi()
   return useQuery({
     queryKey: keys.audit(sponsorId),
     queryFn: () => api!.auditTrail(sponsorId),
     staleTime: 30_000,
-    ...sharedForSponsor(api, fixture, sponsorId),
+    ...sharedForSponsor(api, sponsorId),
   })
 }
 

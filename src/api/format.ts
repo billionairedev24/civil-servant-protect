@@ -123,3 +123,27 @@ export function monthName(iso: string | null | undefined): string {
   if (Number.isNaN(date.getTime())) return 'This'
   return LONG_MONTHS[date.getUTCMonth()]
 }
+
+/** Initials for an avatar circle: first and last name, upper-case. */
+export function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return ''
+  const first = parts[0][0]
+  const last = parts.length > 1 ? parts[parts.length - 1][0] : ''
+  return (first + last).toUpperCase()
+}
+
+/**
+ * A Nigerian mobile number, however it was typed, as E.164.
+ *
+ * People write their own number the way they say it — 0803 0000 214 — and a
+ * field labelled "+234" invites both that and the bare 803 0000 214. Pasting
+ * either into the API would ask about the wrong number.
+ */
+export function toE164(entry: string): string {
+  let digits = entry.replace(/\D/g, '')
+  if (digits.startsWith('234')) digits = digits.slice(3)
+  // The trunk prefix used for domestic dialling. It is not part of the number.
+  if (digits.startsWith('0')) digits = digits.slice(1)
+  return `+234${digits}`
+}

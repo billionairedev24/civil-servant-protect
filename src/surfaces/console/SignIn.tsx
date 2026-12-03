@@ -16,8 +16,8 @@ import { C } from '../../theme/tokens'
  * where the rest of their MDA access is — which is also what makes SSO to OAGF
  * later a configuration change rather than a rewrite.
  *
- * Shown only when running live and signed out. On fixtures the console opens
- * straight onto the dashboard, because there is nothing to sign in to.
+ * Shown when signed out. The console has no fixture mode: without a
+ * session the front door is the sign-in.
  */
 export function ConsoleSignIn() {
   const { live } = useApi()

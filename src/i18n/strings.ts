@@ -99,8 +99,6 @@ export interface Strings {
   device_note: string
   cover_title: string
   cover_sub: string
-  change_plan: string
-  plan_note: string
   disclaimer: string
   benes_title: string
   benes_sub: string
@@ -160,7 +158,6 @@ export interface Strings {
   docs_a: string[]
   sum_k: string[]
   fam_n: string[]
-  upgrade: string
   sp_title: string
   sp_sub: string
   sp_o: string[]
@@ -270,8 +267,6 @@ export const STRINGS: Record<Lang, Strings> = {
     device_note: "If you lose this phone, call the line and we will untrust it in minutes.",
     cover_title: "Your family benefit",
     cover_sub: "Standard plan · ₦2,500 a month",
-    change_plan: "MOVE TO ANOTHER PLAN",
-    plan_note: "Changing plan needs HR to approve the new deduction. It starts the month after.",
     disclaimer: "Illustrative benefits, subject to scheme rules and legal checks.",
     benes_title: "Who gets paid",
     benes_sub: "If these names are out of date, a benefit request can take months instead of days.",
@@ -331,7 +326,6 @@ export const STRINGS: Record<Lang, Strings> = {
     docs_a: ["Retake", "Retake", "Change", "Add"],
     sum_k: ["Benefit request", "Member", "Beneficiary", "Papers", "Paid to"],
     fam_n: ["Spouse", "Daughter, 14", "Son, 9"],
-    upgrade: "Request {tier} through HR",
     sp_title: "Who pays your salary?",
     sp_sub: "This decides how your ₦2,500 is collected — and what happens if that stops.",
     sp_o: ["A federal ministry or agency", "A state government", "A company, school or hospital", "Nobody — I pay myself"],
@@ -434,8 +428,6 @@ export const STRINGS: Record<Lang, Strings> = {
     device_note: "Idan ka rasa wannan wayar, kira layin za mu cire amincewa cikin mintuna.",
     cover_title: "Amfanin iyalinka",
     cover_sub: "Tsarin Standard · ₦2,500 kowane wata",
-    change_plan: "KOMA WANI TSARI",
-    plan_note: "Canza tsari na bukatar HR ta amince da sabon cirewa. Zai fara wata mai zuwa.",
     disclaimer: "Amfanoni na misali ne, suna ƙarƙashin ƙa'idodin shirin da doka.",
     benes_title: "Wanda za a biya",
     benes_sub: "Idan sunayen sun tsufa, biya na iya ɗaukar watanni maimakon kwanaki.",
@@ -495,7 +487,6 @@ export const STRINGS: Record<Lang, Strings> = {
     docs_a: ["Sake", "Sake", "Canza", "Ƙara"],
     sum_k: ["Buƙata", "Memba", "Mai amfana", "Takardu", "An biya ga"],
     fam_n: ["Mata/miji", "Diya, 14", "Ɗa, 9"],
-    upgrade: "Nemi {tier} ta HR",
     sp_title: "Wa ke biyan albashinka?",
     sp_sub: "Wannan zai tabbatar da yadda za a karɓi ₦2,500 naka — da abin da zai faru idan ya tsaya.",
     sp_o: ["Ma'aikata ko hukuma ta tarayya", "Gwamnatin jiha", "Kamfani, makaranta ko asibiti", "Babu kowa — ni kaina nake biya"],
@@ -598,8 +589,6 @@ export const STRINGS: Record<Lang, Strings> = {
     device_note: "Tí o bá sọ fóònù yìí nù, pe wa, a ó yọ ìgbẹ́kẹ̀lé kúrò ní ìṣẹ́jú.",
     cover_title: "Àǹfààní ìdílé rẹ",
     cover_sub: "Ìlànà Standard · ₦2,500 lóṣooṣù",
-    change_plan: "LỌ SÍ ÌLÀNÀ MÍRÀN",
-    plan_note: "Ìyípadà ìlànà nílò ìfọwọ́sí HR. Ó bẹ̀rẹ̀ ní oṣù tí ó tẹ̀lé.",
     disclaimer: "Àwọn àǹfààní àpèjúwe, wọ́n wà lábẹ́ òfin ẹgbẹ́ àti ìjẹ́rìísí òfin.",
     benes_title: "Ẹni tí a ó san fún",
     benes_sub: "Tí orúkọ wọ̀nyí ti pé, ìsanwó lè gba oṣù dípò ọjọ́.",
@@ -659,7 +648,6 @@ export const STRINGS: Record<Lang, Strings> = {
     docs_a: ["Tún ya", "Tún ya", "Yí padà", "Fi kún"],
     sum_k: ["Ìbéèrè", "Ọmọ ẹgbẹ́", "Aláǹfààní", "Ìwé", "A san fún"],
     fam_n: ["Ọkọ/aya", "Ọmọbìnrin, 14", "Ọmọkùnrin, 9"],
-    upgrade: "Bèèrè {tier} nípasẹ̀ HR",
     sp_title: "Ta ni ó ń san owó oṣù rẹ?",
     sp_sub: "Èyí ni ó pinnu bí a ó ṣe gba ₦2,500 rẹ — àti ohun tí ó máa ṣẹlẹ̀ tí ó bá dúró.",
     sp_o: ["Iléeṣẹ́ ìjọba àpapọ̀", "Ìjọba ìpínlẹ̀", "Ilé iṣẹ́, ilé ẹ̀kọ́ tàbí ilé ìwòsàn", "Kò sí ẹnìkan — èmi ni mo ń san"],
@@ -762,8 +750,6 @@ export const STRINGS: Record<Lang, Strings> = {
     device_note: "Ọ bụrụ na ekwentị a furu, kpọọ anyị, anyị ga-ewepụ ntụkwasị obi ozugbo.",
     cover_title: "Uru ezinaụlọ gị",
     cover_sub: "Atụmatụ Standard · ₦2,500 kwa ọnwa",
-    change_plan: "GAA ATỤMATỤ ỌZỌ",
-    plan_note: "Ịgbanwe atụmatụ chọrọ nkwenye HR. Ọ na-amalite ọnwa na-esote.",
     disclaimer: "Uru ndị a bụ ihe atụ, ha dabere na iwu otu na nkwenye iwu.",
     benes_title: "Onye a ga-akwụ",
     benes_sub: "Ọ bụrụ na aha ndị a emeghị ọhụrụ, ịkwụ ụgwọ nwere ike were ọnwa kama ụbọchị.",
@@ -823,7 +809,6 @@ export const STRINGS: Record<Lang, Strings> = {
     docs_a: ["Sepụta ọzọ", "Sepụta ọzọ", "Gbanwee", "Tinye"],
     sum_k: ["Arịrịọ", "Onye so", "Onye na-erite uru", "Akwụkwọ", "A kwụrụ"],
     fam_n: ["Di/nwunye", "Ada, 14", "Nwa nwoke, 9"],
-    upgrade: "Rịọ {tier} site na HR",
     sp_title: "Onye na-akwụ gị ụgwọ ọnwa?",
     sp_sub: "Nke a na-ekpebi otú a ga-esi nata ₦2,500 gị — na ihe ga-eme ma ọ kwụsị.",
     sp_o: ["Ministri ma ọ bụ ụlọ ọrụ gọọmentị etiti", "Gọọmentị steeti", "Ụlọ ọrụ, ụlọ akwụkwọ ma ọ bụ ụlọ ọgwụ", "Ọ dịghị onye — m na-akwụ n'onwe m"],
@@ -926,8 +911,6 @@ export const STRINGS: Record<Lang, Strings> = {
     device_note: "If you lose dis phone, call di line, we go remove am sharp sharp.",
     cover_title: "Your family benefit",
     cover_sub: "Standard plan · ₦2,500 every month",
-    change_plan: "CHANGE TO ANOTHER PLAN",
-    plan_note: "To change plan, HR must approve di new deduction. E go start next month.",
     disclaimer: "Dis benefits na example. Dem still need scheme rules and legal check.",
     benes_title: "Who dem go pay",
     benes_sub: "If dis names old, benefit request can take months instead of days.",
@@ -987,7 +970,6 @@ export const STRINGS: Record<Lang, Strings> = {
     docs_a: ["Snap again", "Snap again", "Change", "Add"],
     sum_k: ["Benefit request", "Member", "Beneficiary", "Papers", "Dem go pay"],
     fam_n: ["Husband/wife", "Daughter, 14", "Son, 9"],
-    upgrade: "Request {tier} through HR",
     sp_title: "Who dey pay your salary?",
     sp_sub: "Dis one go decide how dem go collect your ₦2,500 — and wetin happen if e stop.",
     sp_o: ["Federal ministry or agency", "State government", "Company, school or hospital", "Nobody — I dey pay myself"],

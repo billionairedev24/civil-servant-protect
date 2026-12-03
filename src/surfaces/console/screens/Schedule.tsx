@@ -4,14 +4,13 @@ import { Icon } from '../../../components/Icon'
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
 import { C } from '../../../theme/tokens'
-import { FORMAT_NOTES, SEND_LOG, tone } from '../data'
+import { FORMAT_NOTES } from '../data'
 import { useConsole } from '../state'
 import { useAuth } from '../../../api/auth'
-import { SPONSOR_DASHBOARD } from '../../../api/fixtures'
-import { useRollFile, useScheduleBatch, useSponsorDashboard, useUploadSchedule } from '../../../api/queries'
-import { useLive } from '../../../api/live'
+import { useRollFile, usePayrollBatches, useScheduleBatch, useSponsorDashboard, useUploadSchedule } from '../../../api/queries'
+import { dayFirst, monthName, naira, periodLabel, useLive } from '../../../api/live'
 import { parseSchedule, type ParseResult } from '../../../api/csv'
-import type { ScheduleBatch } from '../../../api/types'
+import type { BatchView, ScheduleBatch } from '../../../api/types'
 import { useApi } from '../../../api/provider'
 
 /**
@@ -22,9 +21,21 @@ import { useApi } from '../../../api/provider'
  */
 export function ConsoleSchedule() {
   const { profile, format, set } = useConsole()
-  const { live } = useApi()
   const { can } = useAuth()
-  const { data: dash } = useLive(useSponsorDashboard(SPONSOR_DASHBOARD), SPONSOR_DASHBOARD)
+  const { data: dash } = useLive(useSponsorDashboard())
+  /* The batch history, for the STEP 1 figures and the history below. Read
+     before the early return, like the dashboard: the sponsor id is not a
+     server-issued id until the dashboard has loaded, and the hook stays
+     disabled until it is one. */
+  const { data: batchList } = useLive(usePayrollBatches(dash?.sponsor.id ?? ''))
+  if (!dash) {
+    return (
+      <>
+        <PageTitle>Monthly deduction schedule</PageTitle>
+        <PageSub>Loading…</PageSub>
+      </>
+    )
+  }
 
   const file = useRef<HTMLInputElement>(null)
   const [parsed, setParsed] = useState<ParseResult | null>(null)
@@ -32,8 +43,8 @@ export function ConsoleSchedule() {
   const [problem, setProblem] = useState<string | null>(null)
   const [batchId, setBatchId] = useState<string | null>(null)
 
-  const upload = useUploadSchedule(dash.sponsor.id)
-  const batch = useScheduleBatch(dash.sponsor.id, batchId)
+  const upload = useUploadSchedule(dash?.sponsor.id ?? '')
+  const batch = useScheduleBatch(dash?.sponsor.id ?? '', batchId)
 
   // A preparer prepares. Sending is theirs; approving the cycle is not.
   const maySend = can('SCHEDULE_UPLOAD')
@@ -85,25 +96,9 @@ export function ConsoleSchedule() {
       >
         <Panel pad={18}>
           <Kicker size={9.5}>STEP 1 · WHAT GOES OUT</Kicker>
-          <div style={{ fontSize: 16, fontWeight: 700, marginTop: 8 }}>September 2026 schedule</div>
-          <div style={{ marginTop: 12 }}>
-            {[
-              { k: 'Members on the file', v: '8,440', color: undefined },
-              { k: 'Total to deduct', v: '₦21,144,000', color: undefined },
-              { k: 'Changed since August', v: '+37 · −9 · 14 tier', color: C.g },
-              { k: 'Payroll cut-off', v: '05.09 · 3 days', color: C.clay },
-            ].map((r, i, arr) => (
-              <div
-                key={r.k}
-                style={{
-                  display: 'flex', justifyContent: 'space-between', gap: 12, padding: '10px 0',
-                  borderBottom: i === arr.length - 1 ? undefined : `1px solid ${C.line7}`,
-                }}
-              >
-                <span style={{ fontSize: 13, color: C.mut }}>{r.k}</span>
-                <Mono size={13.5} weight={500} color={r.color}>{r.v}</Mono>
-              </div>
-            ))}
+          <div style={{ fontSize: 16, fontWeight: 700, marginTop: 8 }}>Next schedule</div>
+          <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 6 }}>
+            Choose the schedule file for next month's payroll run. What it holds — members, totals, changes — is read from the file itself, before anything is sent.
           </div>
 
           <Kicker size={9.5} style={{ marginTop: 18 }}>FILE FORMAT</Kicker>
@@ -132,6 +127,12 @@ export function ConsoleSchedule() {
           <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 9 }}>
             {FORMAT_NOTES[Math.min(format, FORMAT_NOTES.length - 1)]}
           </div>
+
+          {/* What went out last time, from the batch history rather than from
+              a file on this machine: members and total are the latest batch's
+              line count and control total, and the change is against the batch
+              before it. */}
+          {batchList && <LatestBatch batches={batchList.batches} />}
         </Panel>
 
         <Panel pad={18}>
@@ -152,10 +153,7 @@ export function ConsoleSchedule() {
             <div style={{ fontSize: 12, lineHeight: 1.5, color: C.mut, marginTop: 5 }}>{profile.codeNote}</div>
           </div>
 
-          {/* Live, the schedule is a file an officer chooses. On fixtures the
-              button stands on its own, because the demo has no file to read. */}
-          {live && (
-            <>
+          <>
               <input
                 ref={file}
                 type="file"
@@ -178,15 +176,14 @@ export function ConsoleSchedule() {
               </button>
               {problem && <Problem message={problem} />}
               {parsed && <ParsedSummary parsed={parsed} />}
-            </>
-          )}
+          </>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 16 }}>
             <button
               type="button"
               className="btn btn-md btn-primary"
               style={{ width: '100%', height: 50, gap: 8 }}
-              disabled={live && (!maySend || !parsed || upload.isPending)}
+              disabled={!maySend || !parsed || upload.isPending}
               title={maySend ? undefined : 'Your role cannot send a schedule.'}
               onClick={send}
             >
@@ -208,48 +205,130 @@ export function ConsoleSchedule() {
           )}
           {batch.data && <BatchProgress batch={batch.data} />}
           {batch.data?.state === 'complete' && batchId && (
-            <RollFilePanel sponsorId={dash.sponsor.id} batchId={batchId} />
+            <RollFilePanel sponsorId={dash?.sponsor.id ?? ''} batchId={batchId} />
           )}
           {/* Two-person control. An internal auditor asks about this first. */}
           <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 10 }}>
-            Sending needs a second approver. Amina prepares, Musa approves — no single person can change what payroll
-            deducts.
+            Sending needs a second approver — no single person can change what payroll deducts.
           </div>
         </Panel>
       </div>
 
-      <Kicker size={9.5} style={{ marginTop: 26 }}>STEP 3 · WHAT CAME BACK · LAST SIX CYCLES</Kicker>
-      <Panel pad={16} style={{ marginTop: 9, padding: '4px 16px' }}>
-        {SEND_LOG.map((lg, i) => {
-          const skin = tone(lg.tone)
-          return (
-            <div
-              key={lg.period}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 12, padding: '13px 0', flexWrap: 'wrap',
-                borderBottom: `1px solid ${i === SEND_LOG.length - 1 ? 'transparent' : C.line7}`,
-              }}
-            >
-              <Mono size={12} color={C.faint} style={{ minWidth: 64 }}>{lg.period}</Mono>
-              <span style={{ flex: 1, minWidth: 150, fontSize: 13.5, fontWeight: 500 }}>{lg.what}</span>
-              <Mono size={12.5} color={C.mut} style={{ minWidth: 96, textAlign: 'right' }}>{lg.amount}</Mono>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 132 }}>
-                <Icon
-                  name={lg.tone === 'green' ? 'ph-fill ph-check-circle' : 'ph-fill ph-circle-notch'}
-                  size={14}
-                  color={skin.ic}
-                />
-                <span style={{ fontSize: 12.5, fontWeight: 500, color: skin.ic }}>{lg.state}</span>
-              </span>
-            </div>
-          )
-        })}
-        <div style={{ padding: '12px 0 14px', fontSize: 12, lineHeight: 1.5, color: C.faint }}>
-          A cycle is only closed when the return file has been reconciled — not when the money lands. One credit covers
-          thousands of members, so the file is the only thing that says who was actually deducted.
+      {/* What went out and what came back, month by month. Newest first, from
+          the batch history — a batch that was remitted or reconciled is the
+          record of what the payroll office did with it. Nothing renders until
+          the history has answered: an empty list and a loading list are not
+          the same thing, and "no batches yet" must not flash on a sponsor
+          that has them. */}
+      <BatchHistory batches={batchList?.batches} />
+
+    </>
+  )
+}
+
+/**
+ * The last batch, as STEP 1's figures.
+ *
+ * Members and total are the latest batch's line count and control total. The
+ * change is the difference against the batch before it — members and total
+ * both — because "what changed" is the question an officer asks before
+ * sending the next file, and the history is the only place that knows.
+ */
+function LatestBatch({ batches }: { batches: BatchView[] }) {
+  const latest = batches[0]
+  if (!latest) return null
+  const previous = batches.find((b) => b.payrollMonth < latest.payrollMonth)
+  const memberDelta = previous ? latest.lineCount - previous.lineCount : null
+  const totalDelta = previous ? latest.totalAmountMinor - previous.totalAmountMinor : null
+  const delta = (n: number | null, noun: string) => {
+    if (n === null || n === 0) return null
+    return `${n > 0 ? '+' : ''}${n.toLocaleString('en-NG')} ${noun} vs ${previous ? monthName(previous.payrollMonth) : ''}`
+  }
+
+  return (
+    <div
+      style={{
+        marginTop: 16, padding: '13px 14px', border: `1px solid ${C.line}`,
+        borderRadius: 11, background: C.white,
+      }}
+    >
+      <Kicker size={9.5}>LAST BATCH · {periodLabel(latest.payrollMonth)}</Kicker>
+      <div style={{ display: 'flex', gap: 18, marginTop: 9, flexWrap: 'wrap' }}>
+        <div>
+          <div style={{ fontSize: 17, fontWeight: 700 }}>{latest.lineCount.toLocaleString('en-NG')}</div>
+          <div style={{ fontSize: 12, color: C.mut, marginTop: 1 }}>members</div>
+        </div>
+        <div>
+          <div style={{ fontSize: 17, fontWeight: 700 }}>{naira(latest.totalAmountMinor)}</div>
+          <div style={{ fontSize: 12, color: C.mut, marginTop: 1 }}>total</div>
+        </div>
+      </div>
+      {(memberDelta !== null || totalDelta !== null) && (
+        <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.mut, marginTop: 8 }}>
+          {[delta(memberDelta, 'members'), delta(totalDelta === null ? null : Math.round(totalDelta / 100), 'naira')]
+            .filter(Boolean)
+            .join(' · ')}
+        </div>
+      )}
+      <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 6 }}>
+        {latest.batchType === 'reversal' ? 'Reversal batch' : 'Deduction batch'} · {latest.status}
+        {latest.submittedAt ? ` · sent ${dayFirst(latest.submittedAt)}` : ''}
+      </div>
+    </div>
+  )
+}
+
+/** Every batch, newest month first, with what came back for each one. */
+function BatchHistory({ batches }: { batches: BatchView[] | undefined }) {
+  if (batches === undefined) return null
+  if (batches.length === 0) {
+    return (
+      <Panel pad={18} style={{ marginTop: 14 }}>
+        <Kicker size={9.5}>BATCH HISTORY</Kicker>
+        <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>
+          No batches yet. The first schedule sent will appear here, with what came back for it.
         </div>
       </Panel>
-    </>
+    )
+  }
+  return (
+    <Panel pad={18} style={{ marginTop: 14 }}>
+      <Kicker size={9.5}>BATCH HISTORY · WHAT WENT OUT AND WHAT CAME BACK</Kicker>
+      <div style={{ display: 'flex', flexDirection: 'column', marginTop: 6 }}>
+        {batches.map((b) => (
+          <div
+            key={b.batchId}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap',
+              padding: '12px 0', borderBottom: `1px solid ${C.line7}`,
+            }}
+          >
+            <div style={{ flex: 1, minWidth: 150 }}>
+              <div style={{ fontSize: 14, fontWeight: 600 }}>
+                {periodLabel(b.payrollMonth)} · {b.batchType === 'reversal' ? 'Reversal' : 'Deduction'}
+              </div>
+              <div style={{ fontSize: 12, color: C.faint, marginTop: 2 }}>
+                {b.mda}
+                {b.reversalOf ? ` · reverses ${b.reversalOf.slice(0, 8)}…` : ''}
+                {b.submittedAt ? ` · sent ${dayFirst(b.submittedAt)}` : ` · created ${dayFirst(b.createdAt)}`}
+              </div>
+            </div>
+            <div style={{ minWidth: 90 }}>
+              <div style={{ fontSize: 13.5, fontWeight: 600 }}>{b.lineCount.toLocaleString('en-NG')} members</div>
+              <div style={{ fontSize: 12, color: C.mut, marginTop: 1 }}>{naira(b.totalAmountMinor)}</div>
+            </div>
+            <span
+              style={{
+                flex: 'none', fontSize: 12, fontWeight: 600, color: C.gd,
+                background: C.gTint, border: `1px solid ${C.gBorder}`, borderRadius: 99, padding: '3px 10px',
+              }}
+            >
+              {b.status}
+            </span>
+          </div>
+        ))}
+      </div>
+    </Panel>
   )
 }
 

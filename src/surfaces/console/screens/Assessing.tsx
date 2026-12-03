@@ -5,7 +5,6 @@ import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
 import { docName } from '../../../components/DocumentPicker'
 import { C } from '../../../theme/tokens'
-import { BENEFIT_CASE_FIXTURE, BENEFIT_CASE_QUEUE } from '../../../api/fixtures'
 import { useBenefitCase, useBenefitCaseQueue, useDecideBenefitCase, usePayBenefitCase } from '../../../api/queries'
 import { NotLive, dayFirst, naira, useLive } from '../../../api/live'
 import { useApi } from '../../../api/provider'
@@ -50,8 +49,16 @@ const SKIN = {
  */
 export function ConsoleAssessing() {
   const { can } = useAuth()
-  const { data: queue, failed } = useLive(useBenefitCaseQueue(BENEFIT_CASE_QUEUE), BENEFIT_CASE_QUEUE)
+  const { data: queue, failed } = useLive(useBenefitCaseQueue())
   const [openRef, setOpenRef] = useState<string | null>(null)
+  if (!queue) {
+    return (
+      <>
+        <PageTitle>Benefit cases to decide</PageTitle>
+        {failed ? <NotLive what="This queue" /> : <PageSub>Loading…</PageSub>}
+      </>
+    )
+  }
 
   const mayDecide = can('BENEFIT_CASE_DECIDE')
   const mayPay = can('BENEFIT_CASE_PAY')
@@ -171,8 +178,15 @@ function BenefitCaseDetail({
   mayDecide: boolean
   mayPay: boolean
 }) {
-  const { api, live } = useApi()
-  const { data: benefitCase, failed } = useLive(useBenefitCase(caseRef, BENEFIT_CASE_FIXTURE), BENEFIT_CASE_FIXTURE)
+  const { api } = useApi()
+  const { data: benefitCase, failed } = useLive(useBenefitCase(caseRef))
+  if (!benefitCase) {
+    return (
+      <div style={{ padding: '0 15px 15px', borderTop: `1px solid ${C.line7}` }}>
+        {failed ? <NotLive what="This benefit request" /> : <div style={{ fontSize: 13, color: C.faint, marginTop: 12 }}>Loading…</div>}
+      </div>
+    )
+  }
   const decideCase = useDecideBenefitCase(caseRef)
   const pay = usePayBenefitCase(caseRef)
 
@@ -243,7 +257,7 @@ function BenefitCaseDetail({
                       {docName(doc.key)}
                     </span>
                   </span>
-                  {received && live && api ? (
+                  {received && api ? (
                     /*
                      * Opened, not downloaded. The stream comes through the API
                      * under this officer's own token rather than a presigned

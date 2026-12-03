@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useMemo, useState } from 'react'
 import type { Lang, Strings } from '../../i18n'
 import { useT } from '../../i18n'
-import { sponsorById, type Sponsor, type SponsorId } from '../../data/sponsors'
+import { useSummary } from '../../api/queries'
+import { sponsorFromSummary, type Sponsor, type SponsorId } from '../../api/sponsor'
 import type { WebScreen } from './nav'
 
 interface WebStateShape {
@@ -27,7 +28,8 @@ export interface WebCtx extends WebStateShape {
   t: Strings
   lang: Lang
   setLang: (l: Lang) => void
-  sponsor: Sponsor
+  /** Null until the member summary loads — the sponsor comes from the API. */
+  sponsor: Sponsor | null
   set: (patch: Partial<WebStateShape>) => void
   go: (screen: WebScreen) => void
 }
@@ -43,7 +45,6 @@ export function useWeb(): WebCtx {
 export function WebStateProvider({
   lang,
   setLang,
-  sponsorId,
   screen,
   navigate,
   demo,
@@ -51,6 +52,7 @@ export function WebStateProvider({
 }: {
   lang: Lang
   setLang: (l: Lang) => void
+  /** The fixed sponsor this surface serves; the sponsor object itself now comes from the summary. */
   sponsorId: SponsorId
   screen: WebScreen
   navigate: (screen: WebScreen) => void
@@ -60,13 +62,23 @@ export function WebStateProvider({
 }) {
   const [state, setState] = useState<WebStateShape>({ ...INITIAL, late: demo?.late ?? false })
   const t = useT()
+  const { data: summary } = useSummary()
 
   const set = useCallback((patch: Partial<WebStateShape>) => setState((s) => ({ ...s, ...patch })), [])
   const go = navigate
 
   const value = useMemo<WebCtx>(
-    () => ({ ...state, screen, t, lang, setLang, sponsor: sponsorById(sponsorId), set, go }),
-    [state, screen, t, lang, setLang, sponsorId, set, go],
+    () => ({
+      ...state,
+      screen,
+      t,
+      lang,
+      setLang,
+      sponsor: summary ? sponsorFromSummary(summary.sponsor) : null,
+      set,
+      go,
+    }),
+    [state, screen, t, lang, setLang, summary, set, go],
   )
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

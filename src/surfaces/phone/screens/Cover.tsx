@@ -1,11 +1,7 @@
 import { friendly } from '../../../api/problems'
 import { Icon } from '../../../components/Icon'
-import { Kicker, Mono, ScreenTitle, Sub } from '../../../components/primitives'
+import { Mono, ScreenTitle, Sub } from '../../../components/primitives'
 import { EN_ONLY, fill } from '../../../i18n'
-import { SOURCE_PROFILE, TIER_NAMES } from '../../../data/member'
-import {
-  BENEFICIARY_SET, BENEFIT_SCHEDULE, DEPENDANTS, MEMBER_SUMMARY, PROTECTION_CARD,
-} from '../../../api/fixtures'
 import {
   useBeneficiaries, useCard, useConfirmBeneficiaries, useDependants, useSchedule, useSummary,
 } from '../../../api/queries'
@@ -24,8 +20,16 @@ export function ProtectionCardScreen() {
   /* The card and the name on it come from two different reads: the card is the
      signed offline token and is cached for an hour, the summary is who the
      member is. Both stand in their fixture while in flight. */
-  const { data: card, failed, live } = useLive(useCard(PROTECTION_CARD), PROTECTION_CARD)
-  const { data: summary } = useLive(useSummary(MEMBER_SUMMARY), MEMBER_SUMMARY)
+  const { data: card, failed } = useLive(useCard())
+  const { data: summary } = useLive(useSummary())
+  if (!card || !summary) {
+    return (
+      <Screen scroll>
+        <ScreenTitle style={{ paddingTop: 12 }}>{t.card_title}</ScreenTitle>
+        {failed ? <NotLive what="Your card" /> : <Sub>Loading…</Sub>}
+      </Screen>
+    )
+  }
 
   return (
     <Screen scroll>
@@ -68,9 +72,9 @@ export function ProtectionCardScreen() {
           {summary.member.fullName}
         </div>
         <div style={{ fontSize: 13.5, lineHeight: 1.45, opacity: 0.7, marginTop: 3 }}>
-          {SOURCE_PROFILE.role}
+          {summary.member.grade ?? ''}
           <br />
-          {SOURCE_PROFILE.ministry}
+          {summary.sponsor.name}
         </div>
 
         <div style={{ display: 'flex', gap: 26, marginTop: 18 }}>
@@ -94,10 +98,8 @@ export function ProtectionCardScreen() {
         >
           <div>
             <Mono size={8.5} style={{ letterSpacing: '.12em', opacity: 0.6 }}>COLLECTED BY</Mono>
-            {/* Live, this is the member's actual sponsor. On fixtures it is the
-                single federal sponsor. */}
             <div style={{ fontSize: 13.5, fontWeight: 600, marginTop: 3 }}>
-              {live ? card.collectedBy : sponsor.short}
+              {card.collectedBy}
             </div>
           </div>
           <Mono
@@ -108,7 +110,7 @@ export function ProtectionCardScreen() {
               borderRadius: 5, padding: '3px 7px',
             }}
           >
-            {sponsor.tag}
+            {sponsor?.tag ?? ''}
           </Mono>
         </div>
 
@@ -163,13 +165,21 @@ export function ProtectionCardScreen() {
 
 export function BenefitsScreen() {
   const { t, tier, set } = usePhone()
-  const { data: schedule, failed } = useLive(useSchedule(BENEFIT_SCHEDULE), BENEFIT_SCHEDULE)
+  const { data: schedule, failed } = useLive(useSchedule())
+  if (!schedule) {
+    return (
+      <Screen scroll>
+        <ScreenTitle style={{ paddingTop: 12 }}>{t.cover_title}</ScreenTitle>
+        {failed ? <NotLive what="This schedule" /> : <Sub>Loading…</Sub>}
+      </Screen>
+    )
+  }
 
   /*
-   * The tier being looked at, which is the demo's chooser here and the member's
-   * own plan when one is signed in. Its benefits, in the API's order, with the
-   * API's figures — the same numbers the web app shows in its four-column
-   * table, because both read the one schedule.
+   * The tier being looked at — the member's own plan, chosen on this screen.
+   * Its benefits, in the API's order, with the API's figures — the same
+   * numbers the web app shows in its four-column table, because both read
+   * the one schedule.
    */
   const plan = schedule.tiers[tier] ?? schedule.tiers[1] ?? schedule.tiers[0]
 
@@ -206,22 +216,9 @@ export function BenefitsScreen() {
         ))}
       </div>
 
-      <Kicker style={{ marginTop: 26 }}>{t.change_plan}</Kicker>
-      <div style={{ marginTop: 10 }}>
+      <div style={{ marginTop: 26 }}>
         <TierList selected={tier} onSelect={(i) => set({ tier: i })} />
       </div>
-
-      <div
-        style={{
-          marginTop: 14, padding: 14, border: `1px solid ${C.line}`, borderRadius: 10,
-          background: C.white, fontSize: 13, lineHeight: 1.55, color: C.mut,
-        }}
-      >
-        {t.plan_note}
-      </div>
-      <button type="button" className="btn btn-xl btn-primary" style={{ width: '100%', marginTop: 12 }}>
-        {fill(t.upgrade, { tier: TIER_NAMES[tier] })}
-      </button>
       <div style={{ marginTop: 20, fontSize: 12, lineHeight: 1.6, color: C.ghost }}>{t.disclaimer}</div>
     </Screen>
   )
@@ -230,13 +227,20 @@ export function BenefitsScreen() {
 /** Unnominated or stale beneficiaries are what turn a 20-day claim into a
     12-month dispute, so this screen nags and the share validator is visible. */
 export function BeneficiariesScreen() {
-  const { t, benes, set, go } = usePhone()
-  const { data: nominated, failed, live } = useLive(useBeneficiaries(BENEFICIARY_SET), BENEFICIARY_SET)
+  const { t, go } = usePhone()
+  const { data: nominated, failed } = useLive(useBeneficiaries())
+  if (!nominated) {
+    return (
+      <Screen scroll>
+        <ScreenTitle style={{ paddingTop: 12 }}>{t.benes_title}</ScreenTitle>
+        {failed ? <NotLive what="Who you have named" /> : <Sub>Loading…</Sub>}
+      </Screen>
+    )
+  }
 
-  /* Live, the set is whatever the member has named. On fixtures the `benes`
-     control adds a third person who holds no share, which is the demo's way of
-     showing the unshared state — the very thing this screen exists to catch. */
-  const shown = live ? nominated.people : nominated.people.slice(0, benes)
+  // The set is whatever the member has named — including anyone holding no
+  // share, which is the unshared state this screen exists to catch.
+  const shown = nominated.people
 
   return (
     <Screen scroll>
@@ -264,10 +268,7 @@ export function BeneficiariesScreen() {
             </div>
           </div>
         ))}
-        <button type="button" className="btn btn-md btn-tinted" onClick={() => set({ benes: Math.min(3, benes + 1) })}>
-          <Icon name="ph ph-plus" size={16} />
-          {t.add_person}
-        </button>
+
       </div>
 
       <div className="card" style={{ marginTop: 16, padding: 15 }}>
@@ -309,12 +310,19 @@ export function BeneficiariesScreen() {
 /** Annual re-confirmation. Runs once a year against the payroll cycle. */
 export function BeneConfirmScreen() {
   const { go } = usePhone()
-  const { data: nominated, failed } = useLive(useBeneficiaries(BENEFICIARY_SET), BENEFICIARY_SET)
+  const { data: nominated, failed } = useLive(useBeneficiaries())
   const confirm = useConfirmBeneficiaries()
+  if (!nominated) {
+    return (
+      <Screen scroll>
+        {failed ? <NotLive what="Who you have named" /> : <Sub>Loading…</Sub>}
+      </Screen>
+    )
+  }
 
   /* Only the payees. Someone named with no share is not who a benefit case pays, and
      this screen's whole question is "are these still the right people to send
-     the money to" — see PAYEES in src/data/member. */
+     the money to" — see the beneficiary set from the API. */
   const rows = nominated.people
     .filter((b) => b.sharePct > 0)
     .map((b) => ({
@@ -440,8 +448,16 @@ function familyIcon(relation: string): string {
 
 export function FamilyScreen() {
   const { t } = usePhone()
-  const { data: family, failed } = useLive(useDependants(DEPENDANTS), DEPENDANTS)
-  const { data: summary } = useLive(useSummary(MEMBER_SUMMARY), MEMBER_SUMMARY)
+  const { data: family, failed } = useLive(useDependants())
+  const { data: summary } = useLive(useSummary())
+  if (!family || !summary) {
+    return (
+      <Screen scroll>
+        <ScreenTitle style={{ paddingTop: 12 }}>{t.fam_title}</ScreenTitle>
+        {failed ? <NotLive what="Your family benefit" /> : <Sub>Loading…</Sub>}
+      </Screen>
+    )
+  }
 
   return (
     <Screen scroll>

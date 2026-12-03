@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useMemo, useState } from 'react'
 import type { Lang, Strings } from '../../i18n'
 import { useT } from '../../i18n'
-import { sponsorById, type Sponsor, type SponsorId } from '../../data/sponsors'
+import { useSummary } from '../../api/queries'
+import { sponsorFromSummary, type Sponsor, type SponsorId } from '../../api/sponsor'
 import type { ConsentPreview, Enrolled, JoiningResolved } from '../../api/types'
 import type { PhoneScreen } from './nav'
 
@@ -14,14 +15,16 @@ interface PhoneStateShape {
   /** Selected option index per benefit-case-wizard choice step. */
   cl: number[]
   offline: boolean
-  /** How many beneficiaries are named (2 or 3). */
-  benes: number
   /** Harness: the deduction has not arrived on time. */
   late: boolean
   /** Harness: bright-sunlight contrast simulation. */
   sun: boolean
   /** The sign-in challenge in flight, when running against the API. */
   challengeId: string | null
+  /** The code the challenge carried, when the server echoes it — the first path for the demo. */
+  devCode: string | null
+  /** When the current challenge was issued, less a minute for clock skew — the outbox poll reads codes sent since then. */
+  challengeIssuedAt: string | null
   /** The joining lookup in flight — the bearer <redacted> the code is verified. */
   joiningId: string | null
   /** The record the source matched, for the worker to confirm. */
@@ -40,10 +43,11 @@ const INITIAL: PhoneStateShape = {
   tier: 1,
   cl: [0, 0],
   offline: false,
-  benes: 2,
   late: false,
   sun: false,
   challengeId: null,
+  devCode: null,
+  challengeIssuedAt: null,
   joiningId: null,
   resolved: null,
   preview: null,
@@ -56,7 +60,8 @@ export interface PhoneCtx extends PhoneStateShape {
   t: Strings
   lang: Lang
   setLang: (l: Lang) => void
-  sponsor: Sponsor
+  /** Null until the member summary loads — the sponsor comes from the API. */
+  sponsor: Sponsor | null
   set: (patch: Partial<PhoneStateShape>) => void
   go: (screen: PhoneScreen) => void
   pressKey: (digit: string) => void
@@ -73,7 +78,6 @@ export function usePhone(): PhoneCtx {
 export function PhoneStateProvider({
   lang,
   setLang,
-  sponsorId,
   screen,
   navigate,
   demo,
@@ -81,6 +85,7 @@ export function PhoneStateProvider({
 }: {
   lang: Lang
   setLang: (l: Lang) => void
+  /** The fixed sponsor this surface serves; the sponsor object itself now comes from the summary. */
   sponsorId: SponsorId
   screen: PhoneScreen
   navigate: (screen: PhoneScreen) => void
@@ -95,6 +100,7 @@ export function PhoneStateProvider({
     sun: demo?.sun ?? false,
   })
   const t = useT()
+  const { data: summary } = useSummary()
 
   const set = useCallback((patch: Partial<PhoneStateShape>) => {
     setState((s) => ({ ...s, ...patch }))
@@ -111,10 +117,9 @@ export function PhoneStateProvider({
   /**
    * The OTP keypad, and only the keypad.
    *
-   * What happens when the sixth digit lands is the screen's business now: on
-   * fixtures it advances after a beat so the demo feels like a handset, and
-   * against the API it has to verify the code first and may well be told no.
-   * Deciding that here would mean navigating away from a wrong code.
+   * What happens when the sixth digit lands is the screen's business now: it
+   * has to verify the code first and may well be told no. Deciding that here
+   * would mean navigating away from a wrong code.
    */
   const pressKey = useCallback((digit: string) => {
     setState((s) => {
@@ -131,12 +136,12 @@ export function PhoneStateProvider({
       t,
       lang,
       setLang,
-      sponsor: sponsorById(sponsorId),
+      sponsor: summary ? sponsorFromSummary(summary.sponsor) : null,
       set,
       go,
       pressKey,
     }),
-    [state, screen, t, lang, setLang, sponsorId, set, go, pressKey],
+    [state, screen, t, lang, setLang, summary, set, go, pressKey],
   )
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

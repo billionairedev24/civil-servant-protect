@@ -4,18 +4,48 @@ import { useLocation } from 'react-router-dom'
 import { Icon } from '../../../components/Icon'
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
-import { MEMBER_STATE, SOURCE_PROFILE } from '../../../data/member'
 import { C } from '../../../theme/tokens'
 import { tone } from '../data'
 import { useConsole } from '../state'
 import { useAuth } from '../../../api/auth'
-import { RECONCILIATION, SPONSOR_DASHBOARD } from '../../../api/fixtures'
 import {
-  useCloseCycle, useProposeResolution, useReconciliation, useResolveException,
+  useCloseCycle, useCycles, useMemberDetail, useProposeResolution, useReconciliation, useResolveException,
   useSponsorDashboard,
 } from '../../../api/queries'
 import { NotLive, naira, dayFirst, monthName, periodLabel, useLive } from '../../../api/live'
 import type { ReconciliationException } from '../../../api/types'
+
+/**
+ * The matched member's identity, from the member-detail read.
+ *
+ * A child component rather than a hook in the exception screen: the exception
+ * is found after the screen's early return, and a hook there would run on a
+ * different render than the ones above it. Rendered only while the exception
+ * names a member; when the read has not answered yet, the panel stays short
+ * rather than showing a row it cannot fill.
+ */
+function ExceptionMemberIdentity({ sponsorId, memberId }: { sponsorId: string; memberId: string }) {
+  const { data: detail } = useLive(useMemberDetail(sponsorId, memberId))
+  if (!detail) return null
+  const rows = [
+    { k: 'Grade', v: detail.grade ?? '—' },
+    { k: 'MDA', v: detail.mda },
+    { k: 'Member since', v: dayFirst(detail.memberSince) },
+  ]
+  return (
+    <>
+      {rows.map((r) => (
+        <div
+          key={r.k}
+          style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '10px 0', borderBottom: `1px solid ${C.line7}` }}
+        >
+          <span style={{ fontSize: 12.5, color: C.mut }}>{r.k}</span>
+          <Mono size={13} weight={500} color={C.ink} style={{ textAlign: 'right' }}>{r.v}</Mono>
+        </div>
+      ))}
+    </>
+  )
+}
 
 /** The four the server accepts — see the `exception_action` enum. */
 type ExceptionAction = 'match' | 'waive' | 'chase' | 'remove'
@@ -103,11 +133,24 @@ export function ConsoleRecon() {
      in the URL, because an officer navigates to "reconciliation", not to a
      cycle — and the reconciliation itself hangs off that. TanStack dedupes the
      dashboard with the one the home screen already fetched. */
-  const { data: dash } = useLive(useSponsorDashboard(SPONSOR_DASHBOARD), SPONSOR_DASHBOARD)
-  const { data: recon, failed } = useLive(
-    useReconciliation(dash.sponsor.id, dash.cycle?.id ?? '', RECONCILIATION),
-    RECONCILIATION,
-  )
+  const { data: dash } = useLive(useSponsorDashboard())
+  /* The cycle picker: every cycle on this sponsor, newest first. The officer
+     picks one; until they do, the dashboard's latest cycle is the one shown.
+     The reconciliation, the close button and the copy below all follow the
+     picked cycle, not the dashboard's. */
+  const { data: cycleList } = useLive(useCycles(dash?.sponsor.id ?? ''))
+  const [pickedCycleId, setPickedCycleId] = useState<string | null>(null)
+  const effectiveCycleId = pickedCycleId ?? dash?.cycle?.id ?? ''
+  const pickedCycle = cycleList?.cycles.find((c) => c.cycleId === effectiveCycleId)
+  const { data: recon, failed } = useLive(useReconciliation(dash?.sponsor.id ?? '', effectiveCycleId))
+  if (!dash || !recon) {
+    return (
+      <>
+        <PageTitle>Return file</PageTitle>
+        {failed ? <NotLive what="This reconciliation" /> : <PageSub>Loading…</PageSub>}
+      </>
+    )
+  }
 
   /* Everything below is derived from one response. The bar, the legend, the
      chips and the rows were four hand-kept lists that had already drifted
@@ -152,18 +195,27 @@ export function ConsoleRecon() {
   const close = useCloseCycle()
   const closeCycle = () => {
     if (!mayClose || blocked || close.isPending) return
-    close.mutate({ sponsorId: dash.sponsor.id, cycleId: dash.cycle?.id ?? '' })
+    close.mutate({ sponsorId: dash?.sponsor.id ?? '', cycleId: effectiveCycleId })
   }
+
+  /* The picked cycle's month, for the title and the close note. The dashboard
+     only knows the latest cycle's dates and counts, so anything dated — when
+     the file arrived, how many were scheduled — is said only for the latest
+     cycle, and a past cycle is introduced by its state instead. */
+  const isLatestCycle = effectiveCycleId === dash.cycle?.id
+  const cyclePeriod = pickedCycle?.period ?? dash.cycle?.period
 
   return (
     <>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
         <div>
           <PageTitle>
-            Return file · {periodLabel(dash.cycle?.period)}
+            Return file · {periodLabel(cyclePeriod)}
           </PageTitle>
           <PageSub style={{ lineHeight: 1.5 }}>
-            {`Received ${dayFirst(dash.cycle?.returnedAt)} · ${total.toLocaleString('en-NG')} rows · matched against ${(dash.cycle?.scheduledCount ?? 0).toLocaleString('en-NG')} scheduled members.`}
+            {isLatestCycle
+              ? `Received ${dayFirst(dash.cycle?.returnedAt)} · ${total.toLocaleString('en-NG')} rows · matched against ${(dash.cycle?.scheduledCount ?? 0).toLocaleString('en-NG')} scheduled members.`
+              : `Past cycle · ${pickedCycle?.state ?? ''} · ${total.toLocaleString('en-NG')} rows.`}
           </PageSub>
         </div>
         <button
@@ -175,6 +227,29 @@ export function ConsoleRecon() {
           Replace file
         </button>
       </div>
+
+      {cycleList && cycleList.cycles.length > 1 && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 16 }}>
+          <label htmlFor="recon-cycle" style={{ fontSize: 12.5, fontWeight: 600, color: C.mut }}>
+            Cycle
+          </label>
+          <select
+            id="recon-cycle"
+            value={effectiveCycleId}
+            onChange={(e) => setPickedCycleId(e.target.value || null)}
+            style={{
+              padding: '9px 12px', border: `1px solid ${C.line3}`, borderRadius: 9,
+              background: C.white, fontSize: 13.5, color: C.ink, fontFamily: 'inherit',
+            }}
+          >
+            {cycleList.cycles.map((c) => (
+              <option key={c.cycleId} value={c.cycleId}>
+                {periodLabel(c.period)} · {c.state}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
 
       <Panel pad={18} style={{ marginTop: 20 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
@@ -317,7 +392,7 @@ export function ConsoleRecon() {
       <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.faint, marginTop: 10, maxWidth: 620 }}>
         {!mayClose
           ? 'Closing a cycle is an approver\u2019s decision. Yours is to clear the rows above; an approver signs off the month.'
-          : `Closing the cycle tells ${recon.matched.toLocaleString('en-NG')} members their ${monthName(dash.cycle?.period)} contribution cleared.${blocked ? ` It is blocked while ${recon.summary.open} row(s) above are undecided.` : ''}`}
+          : `Closing the cycle tells ${recon.matched.toLocaleString('en-NG')} members their ${monthName(cyclePeriod)} contribution cleared.${blocked ? ` It is blocked while ${recon.summary.open} row(s) above are undecided.` : ''}`}
       </div>
     </>
   )
@@ -341,11 +416,16 @@ export function ConsoleException() {
   const mayResolve = can('EXCEPTION_RESOLVE')
   const mayPropose = can('EXCEPTION_PROPOSE')
 
-  const { data: dash } = useLive(useSponsorDashboard(SPONSOR_DASHBOARD), SPONSOR_DASHBOARD)
-  const { data: recon } = useLive(
-    useReconciliation(dash.sponsor.id, dash.cycle?.id ?? '', RECONCILIATION),
-    RECONCILIATION,
-  )
+  const { data: dash } = useLive(useSponsorDashboard())
+  const { data: recon } = useLive(useReconciliation(dash?.sponsor.id ?? '', dash?.cycle?.id ?? ''))
+  if (!dash || !recon) {
+    return (
+      <>
+        <PageTitle>Reconciliation</PageTitle>
+        <PageSub>Loading…</PageSub>
+      </>
+    )
+  }
   /* The queue's first undecided row. The URL carries a member reference rather
      than an exception id — an officer forwards "the exception on CSP-114-88214"
      to a colleague by pasting the address bar — so the row is found by it and
@@ -377,28 +457,29 @@ export function ConsoleException() {
     else if (mayPropose) propose.mutate({ exceptionId: exception.id, action, note })
   }
 
+  // From the exception itself: what the file or the bank wrote, and what our
+  // record holds. The member's grade and MDA come from the member-detail read
+  // below, where the exception has a member to read them from — the exception
+  // object carries neither. A masked NIN is still not shown: no endpoint
+  // exposes it.
   const filePanel = [
-    { k: 'Name as written', v: 'ADAEZE N OKAFOR', alert: true },
-    { k: 'Service number', v: '4471209', alert: true },
-    { k: 'NIN', v: '•••• •••• 4471', alert: false },
-    { k: 'Grade level', v: 'GL 12', alert: false },
-    { k: 'Amount deducted', v: '₦2,500', alert: false },
+    { k: 'Name as written', v: exception?.nameAsWritten ?? '—', alert: true },
+    { k: 'Service number', v: exception?.serviceNoAsWritten ?? '—', alert: true },
+    { k: 'Amount deducted', v: exception ? naira(exception.receivedMinor) : '—', alert: false },
     { k: 'Deduction code', v: profile.code, alert: false },
   ]
 
   const memberPanel = [
-    { k: 'Name on our record', v: 'Adaeze Nkiru Okafor', match: true },
-    { k: 'Service number', v: SOURCE_PROFILE.serviceNo, match: false },
-    { k: 'NIN', v: '•••• •••• 4471', match: true },
-    { k: 'Grade level', v: 'GL 12', match: true },
-    { k: 'Plan amount', v: '₦2,500', match: true },
-    { k: 'CSP-ID', v: MEMBER_STATE.cspId, match: null },
+    { k: 'Name on our record', v: exception?.memberName ?? '—', match: true },
+    { k: 'Service number', v: exception?.ourServiceNo ?? '—', match: false },
+    { k: 'Plan amount', v: exception ? naira(exception.expectedMinor) : '—', match: true },
+    { k: 'CSP-ID', v: exception?.cspId ?? '—', match: null },
   ]
 
   const actions = [
-    { title: 'Link this deduction to Adaeze Nkiru Okafor', sub: 'Credits her August contribution and corrects the service number on our record. She gets an SMS today.', icon: 'ph-fill ph-link', t: 'green' as const, action: 'match' as const },
+    { title: `Link this deduction to ${exception?.memberName ?? 'this member'}`, sub: `Credits the ${monthName(dash.cycle?.period)} contribution and corrects the service number on our record. They get an SMS today.`, icon: 'ph-fill ph-link', t: 'green' as const, action: 'match' as const },
     { title: 'Create a new member from the file row', sub: 'Use only if this really is a different person. Enrolment still needs their NIN verified and a beneficiary named.', icon: 'ph ph-user-plus', t: 'neutral' as const, action: 'remove' as const },
-    { title: 'Return the money to payroll', sub: '₦2,500 goes back on next month’s schedule as a credit. Use when nobody should have been deducted.', icon: 'ph ph-arrow-u-up-left', t: 'ochre' as const, action: 'waive' as const },
+    { title: 'Return the money to payroll', sub: `${exception ? naira(exception.receivedMinor) : '—'} goes back on next month’s schedule as a credit. Use when nobody should have been deducted.`, icon: 'ph ph-arrow-u-up-left', t: 'ochre' as const, action: 'waive' as const },
     { title: `Hold and ask ${profile.destShort}`, sub: 'Parks the row and drafts a query with the file reference. The cycle stays open until it comes back.', icon: 'ph ph-chat-circle-text', t: 'neutral' as const, action: 'chase' as const },
   ]
 
@@ -415,18 +496,18 @@ export function ConsoleException() {
           color={C.clay}
           style={{ letterSpacing: '.1em', border: `1px solid ${C.clayBorder}`, borderRadius: 5, padding: '3px 8px' }}
         >
-          UNMATCHED DEDUCTION
+          {exception ? kindOf(exception.kind).label.toUpperCase() : 'EXCEPTION'}
         </Mono>
         <Mono size={11.5} color={C.faint}>
-          EXC-2608-0031 · 1 of 31
+          {exception ? `${exception.id} · ${recon.exceptions.indexOf(exception) + 1} of ${recon.exceptions.length}` : '—'}
         </Mono>
       </div>
 
       <div style={{ fontSize: 23, fontWeight: 700, letterSpacing: '-.02em', marginTop: 8, textWrap: 'balance' }}>
-        ₦2,500 was deducted from someone we cannot identify
+        {exception ? `${naira(exception.receivedMinor)} — ${kindOf(exception.kind).label}` : 'Exception'}
       </div>
       <div style={{ fontSize: 13.5, lineHeight: 1.55, color: C.mut, marginTop: 6, maxWidth: 660 }}>
-        The payroll file has a deduction under this name and service number, but nothing in our member list matches it. Until it is resolved the money sits unallocated and nobody gets credited for August.
+        {exception?.railResponse ?? 'The payroll file and our record do not agree on this row. Until it is resolved the money sits unallocated and nobody gets credited.'}
       </div>
 
       <div
@@ -449,7 +530,7 @@ export function ConsoleException() {
             </div>
           ))}
           <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 11 }}>
-            {`Row 4,208 of the August return file, exactly as sent by ${profile.destShort}.`}
+            {`From the ${periodLabel(dash.cycle?.period)} return file, exactly as sent by ${profile.destShort}.`}
           </div>
         </div>
 
@@ -458,13 +539,6 @@ export function ConsoleException() {
             <Kicker size={9.5} color={C.g}>
               CLOSEST MEMBER MATCH
             </Kicker>
-            <Mono
-              size={10.5}
-              color={C.g}
-              style={{ background: C.gTint, border: `1px solid ${C.gBorder}`, borderRadius: 99, padding: '2px 8px' }}
-            >
-              94% LIKELY
-            </Mono>
           </div>
           {memberPanel.map((r) => (
             <div
@@ -482,6 +556,9 @@ export function ConsoleException() {
               </Mono>
             </div>
           ))}
+          {exception?.memberId && (
+            <ExceptionMemberIdentity sponsorId={dash.sponsor.id} memberId={exception.memberId} />
+          )}
           <div style={{ fontSize: 12, lineHeight: 1.5, color: C.mut, marginTop: 11 }}>
             Same NIN, same grade level, name spelled differently and one digit out on the service number — almost certainly a payroll typo, not a different person.
           </div>

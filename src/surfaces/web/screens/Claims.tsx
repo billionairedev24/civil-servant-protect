@@ -1,15 +1,12 @@
 import { Icon } from '../../../components/Icon'
 import { Kicker, Mono } from '../../../components/primitives'
-import { BENEFIT_CASE } from '../../../data/member'
-import { BENEFIT_CASE_FIXTURE, MY_BENEFIT_CASES } from '../../../api/fixtures'
-import { useBenefitCase, useMyBenefitCases } from '../../../api/queries'
+import { useBenefitCase, useMyBenefitCases, useSummary } from '../../../api/queries'
 import { useBenefitCaseWizard } from '../../../api/benefit-case'
 import { webFile } from '../../../api/client'
 import { DocumentPicker, docName } from '../../../components/DocumentPicker'
 import { EN_ONLY, fill } from '../../../i18n'
 import { NotLive, dayFirst, useLive } from '../../../api/live'
 import { C, MONO } from '../../../theme/tokens'
-import { WEB_BENEFIT_CASE_SUMMARY } from '../data'
 import { PageTitle, Panel } from '../../../components/surface'
 import { useWeb } from '../state'
 
@@ -27,9 +24,19 @@ export function WebBenefitCase() {
   const { t, clStep, cl, set, go } = useWeb()
   const benefitCase = useBenefitCaseWizard()
 
-  // The server's list for this case, not the mockup's four papers. Empty on
-  // fixtures, where no case was opened and the demo runs as it always has.
+  // The server's list for this case: empty until the case is opened.
   const docs = benefitCase.ref ? benefitCase.requiredDocs : []
+  const { data: summary } = useLive(useSummary())
+  const receivedDocs = docs.filter((k) => benefitCase.docState[k] === 'received').length
+  // The summary step shows only what the case and the member record actually
+  // hold. There is no bank account on the record the API exposes, so no
+  // "Paid to" row — that needs a backend endpoint.
+  const caseSummary: [string, string][] = [
+    [t.sum_k[0], 'Family benefit — death of the member'],
+    [t.sum_k[1], summary ? `${summary.member.fullName} · ${summary.member.cspId}` : '—'],
+    [t.sum_k[2], t.cl_o[1][cl[1]] ?? '—'],
+    [t.sum_k[3], `${receivedDocs} of ${docs.length} uploaded`],
+  ]
   const busy = benefitCase.opening || Object.values(benefitCase.docState).includes('sending')
 
   const next = async () => {
@@ -160,34 +167,18 @@ export function WebBenefitCase() {
                     </div>
                   )
                 })
-              : t.docs_n.map((name, i) => (
+              : (
                   <div
-                    key={name}
                     style={{
-                      padding: 16,
-                      border: `1.5px dashed ${i < 2 ? '#B9D3C6' : C.line9}`,
-                      borderRadius: 11,
-                      background: i < 2 ? C.gTint : C.white,
+                      padding: 16, border: '1.5px dashed ' + C.line9, borderRadius: 11, background: C.white,
                     }}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
-                      <div>
-                        <div style={{ fontSize: 14.5, fontWeight: 600 }}>{name}</div>
-                        <div style={{ fontSize: 12.5, color: C.mut, marginTop: 2 }}>{t.docs_s[i]}</div>
-                      </div>
-                      <Icon
-                        name={i < 2 ? 'ph-fill ph-check-circle' : 'ph ph-upload-simple'}
-                        size={20}
-                        color={i < 2 ? C.g : C.faint}
-                      />
-                    </div>
-                    <div style={{ marginTop: 11 }}>
-                      <Mono size={10.5} color={C.faint}>
-                        {i < 2 ? 'PDF · 1.2 MB' : 'PDF, JPG or PNG · max 10 MB'}
-                      </Mono>
+                    <div style={{ fontSize: 14.5, fontWeight: 600 }}>No papers requested yet</div>
+                    <div style={{ fontSize: 12.5, color: C.mut, marginTop: 2 }}>
+                      The papers this case needs appear here once it is opened.
                     </div>
                   </div>
-                ))}
+                )}
           </div>
 
           {docs.length > 0 && (
@@ -221,7 +212,7 @@ export function WebBenefitCase() {
         <>
           <div style={{ marginTop: 18, maxWidth: 620 }}>
             <div style={{ borderRadius: 12, background: C.white, border: `1px solid ${C.line}`, overflow: 'hidden' }}>
-              {t.sum_k.map((k, i) => (
+              {caseSummary.map(([k, v]) => (
                 <div
                   key={k}
                   style={{
@@ -230,7 +221,7 @@ export function WebBenefitCase() {
                   }}
                 >
                   <span style={{ fontSize: 13.5, color: C.mut }}>{k}</span>
-                  <span style={{ fontSize: 14, fontWeight: 600, textAlign: 'right' }}>{WEB_BENEFIT_CASE_SUMMARY[i]}</span>
+                  <span style={{ fontSize: 14, fontWeight: 600, textAlign: 'right' }}>{v}</span>
                 </div>
               ))}
             </div>
@@ -242,7 +233,7 @@ export function WebBenefitCase() {
         <div style={{ marginTop: 18, padding: 24, borderRadius: 13, background: C.g, color: C.gTint, maxWidth: 560 }}>
           <Icon name="ph-fill ph-check-circle" size={34} />
           <div style={{ fontSize: 19, fontWeight: 600, marginTop: 12 }}>
-            {t.claim_ref} {benefitCase.ref ?? BENEFIT_CASE.newRef}
+            {t.claim_ref} {benefitCase.ref ?? '—'}
           </div>
           <div style={{ fontSize: 13.5, lineHeight: 1.55, color: 'rgba(241,246,243,.85)', marginTop: 6 }}>
             {t.assessor_note}
@@ -295,16 +286,37 @@ export function WebBenefitCaseTrack() {
 
   /* Same two reads as the phone's tracking screen: the list, then the detail.
      A member cannot be asked for a reference they were never given. */
-  const { data: mine, failed: listFailed, provisional } = useLive(useMyBenefitCases(MY_BENEFIT_CASES), MY_BENEFIT_CASES)
-  const ref = provisional ? '' : (mine.cases[0]?.ref ?? '')
-  const { data: benefitCase, failed: detailFailed } = useLive(useBenefitCase(ref, BENEFIT_CASE_FIXTURE), BENEFIT_CASE_FIXTURE)
+  const { data: mine, failed: listFailed } = useLive(useMyBenefitCases())
+  // The detail waits for the list: a reference taken before the list loads is
+  // a reference to a case this member may not have.
+  const ref = mine?.cases[0]?.ref ?? ''
+  const { data: benefitCase, failed: detailFailed } = useLive(useBenefitCase(ref))
   const failed = listFailed || detailFailed
+  if (!mine || !benefitCase) {
+    if (mine && mine.cases.length === 0) {
+      return (
+        <div className="rise page">
+          <PageTitle>{t.claim_status}</PageTitle>
+          <div style={{ fontSize: 14, color: C.mut, marginTop: 4 }}>{t.claim_status_sub}</div>
+          <div style={{ marginTop: 18, fontSize: 14, lineHeight: 1.5, color: C.mut }}>
+            Nothing open — no benefit case has been reported.
+          </div>
+        </div>
+      )
+    }
+    return (
+      <div className="rise page">
+        <PageTitle>{t.claim_status}</PageTitle>
+        {failed ? <NotLive what="This benefit request" /> : <div style={{ fontSize: 14, color: C.mut, marginTop: 4 }}>Loading…</div>}
+      </div>
+    )
+  }
 
   const langName = { en: 'English', ha: 'Hausa', yo: 'Yorùbá', ig: 'Igbo', pcm: 'Pidgin' }[lang]
   const benefitOfficer = benefitCase.benefitOfficer
 
   const notes = [
-    `Filed from this browser at ${sponsor.short}.`,
+    `Filed from this browser at ${sponsor?.short ?? ''}.`,
     'Death certificate and ID read and accepted.',
     benefitOfficer ? `${benefitOfficer.name}, ${benefitOfficer.office}, is reading them now.` : 'Being read now.',
     `You are told by SMS and here, in ${langName}.`,

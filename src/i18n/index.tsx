@@ -66,26 +66,6 @@ export const EN_ONLY = {
   benes_unshared_many: '{names} are named but hold no share — set one each before you confirm.',
   benes_no_number: 'no number on file',
 
-  // Why your contribution changed
-  why_title: 'Why your deduction went up',
-  why_was: 'WAS',
-  why_now: 'NOW',
-  why_lede:
-    'A month, taken from your salary. Three things changed at once, which is why it looks like a big jump.',
-  why_breakdown: 'WHAT MADE UP THE DIFFERENCE',
-  why_tier_title: 'You moved to Enhanced',
-  why_tier_body: 'You asked for this on 12 August. Family benefit went from ₦2m to ₦5m.',
-  why_family_title: 'Ngozi was added to the family benefit',
-  why_family_body: 'Added 20 August, active from 1 September.',
-  why_discount_title: 'Group discount applied',
-  why_total: 'New monthly total',
-  why_dispute_title: 'This is not what I agreed to',
-  why_dispute_body:
-    'Say so within 30 days and the change is reversed from the next cycle, with anything overtaken refunded. We keep the record of who asked for what and when.',
-  why_dispute_cta: 'Dispute this change',
-  why_entry_title: 'Your deduction changes in September',
-  why_entry_sub: '₦2,500 becomes ₦3,700 — see exactly why',
-
   /*
    * What each required document is called, keyed the way the server names it.
    *

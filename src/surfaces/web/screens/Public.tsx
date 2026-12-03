@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Icon } from '../../../components/Icon'
 import { Kicker, Mono } from '../../../components/primitives'
-import { toE164 } from '../../../data/member'
-import { useApi } from '../../../api/provider'
 import { useAuth } from '../../../api/auth'
-import { dayFirst, naira, titleCase } from '../../../api/format'
+import { useApi } from '../../../api/provider'
+import { otpCodeFromOutbox, useDemoOutbox } from '../../../api/queries'
+import {
+  applyJoiningStatus, clearStoredJoining, isResumableJoiningStatus, loadStoredJoining,
+  saveStoredJoining,
+} from '../../../api/joiningStore'
+import { dayFirst, naira, titleCase, toE164 } from '../../../api/format'
 import type { ConsentPreview, Enrolled, JoiningResolved, Tier } from '../../../api/types'
 import { C, MONO } from '../../../theme/tokens'
 import { useWeb } from '../state'
@@ -65,16 +69,18 @@ function reviewReasonText(reason: string | null): string {
  */
 export function WebSignIn() {
   const { t, go } = useWeb()
-  const { live } = useApi()
   const {
     identify, sendJoiningCode, verifyJoiningCode, fetchConsentPreview,
     consent, enrolJoining, declineJoining, error, clearError,
   } = useAuth()
+  const { api } = useApi()
 
   const [step, setStep] = useState<JoinStep>('identify')
   const [identifier, setIdentifier] = useState('')
   const [resolved, setResolved] = useState<JoiningResolved | null>(null)
   const [challengeId, setChallengeId] = useState<string | null>(null)
+  const [challengeDevCode, setChallengeDevCode] = useState<string | null>(null)
+  const [challengeIssuedAt, setChallengeIssuedAt] = useState<string | null>(null)
   const [code, setCode] = useState('')
   const [codeFocused, setCodeFocused] = useState(false)
   const [preview, setPreview] = useState<ConsentPreview | null>(null)
@@ -82,8 +88,56 @@ export function WebSignIn() {
   const [enrolled, setEnrolled] = useState<Enrolled | null>(null)
   const [declined, setDeclined] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [resuming, setResuming] = useState(false)
 
   const joiningId = resolved?.joiningId ?? null
+
+  /* Resume, on reload mid-flow.
+   *
+   * A reload drops the component state but not the tab: the joining id and
+   * the matched record are held in sessionStorage, and the status read says
+   * where the member left off, so the flow picks up at the record screen
+   * instead of starting again. A joining that cannot resume is cleared. */
+  useEffect(() => {
+    const stored = loadStoredJoining()
+    if (!stored || !api) return
+    let cancelled = false
+    setResuming(true)
+    void (async () => {
+      try {
+        const status = await api.joiningStatus(stored.joiningId)
+        if (cancelled) return
+        if (isResumableJoiningStatus(status.status)) {
+          setResolved(applyJoiningStatus(stored, status))
+          setStep('resolve')
+        } else {
+          clearStoredJoining()
+        }
+      } catch {
+        if (!cancelled) clearStoredJoining()
+      } finally {
+        if (!cancelled) setResuming(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  /* The demo outbox, when the challenge carried no code.
+   *
+   * The client never holds the member's full number — only the masked one —
+   * so the poll is unfiltered and reads the latest code sent since this
+   * challenge was issued. In the demo one worker joins at a time, so that is
+   * their code. The echoed code is the first path; this is the second. */
+  const outbox = useDemoOutbox(undefined, step === 'code' && challengeDevCode === null && code.length < 6)
+  const outboxCode = otpCodeFromOutbox(outbox.data?.messages ?? [], challengeIssuedAt)
+  const codeFromOutbox = outboxCode !== null && code === outboxCode
+  useEffect(() => {
+    if (!outboxCode || code.length > 0) return
+    setCode(outboxCode)
+  }, [outboxCode, code.length])
 
   /* The consent screen's data, fetched when the step is reached: the session
      the code step just minted is what authorises this read. */
@@ -112,6 +166,9 @@ export function WebSignIn() {
     setBusy(true)
     try {
       const got = await identify(value)
+      // Held across reloads, for the resume above — and for the consent
+      // read-back on the profile screen, which is looked up by this joining.
+      saveStoredJoining(got.joiningId, got)
       setResolved(got)
       setPreview(null)
       setStep('resolve')
@@ -129,7 +186,12 @@ export function WebSignIn() {
     try {
       const challenge = await sendJoiningCode(joiningId)
       setChallengeId(challenge.challengeId)
-      setCode('')
+      /* The echoed code is the first path — it fills the code boxes. Without
+         it the code step polls the demo outbox instead; the time below is
+         when to read codes from. */
+      setChallengeDevCode(challenge.devCode ?? null)
+      setChallengeIssuedAt(new Date(Date.now() - 60_000).toISOString())
+      setCode(challenge.devCode ?? '')
       setStep('code')
     } catch {
       // As above: the message is on the auth context, and the code screen
@@ -180,8 +242,11 @@ export function WebSignIn() {
 
   const startAgain = () => {
     clearError()
+    clearStoredJoining()
     setResolved(null)
     setChallengeId(null)
+    setChallengeDevCode(null)
+    setChallengeIssuedAt(null)
     setCode('')
     setPreview(null)
     setTier(null)
@@ -230,11 +295,16 @@ export function WebSignIn() {
             type="button"
             className="btn btn-primary"
             style={{ marginTop: 22, height: 48, padding: '0 26px', fontSize: 15.5 }}
-            disabled={busy || identifier.trim() === ''}
+            disabled={busy || resuming || identifier.trim() === ''}
             onClick={() => void find()}
           >
             {busy ? '…' : 'Find my record'}
           </button>
+          {resuming && (
+            <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint, marginTop: 12 }}>
+              Picking up where you left off…
+            </div>
+          )}
           {error && <SignInProblem message={error} />}
 
           {/*
@@ -405,7 +475,7 @@ export function WebSignIn() {
                   setCode(e.target.value.replace(/\D/g, '').slice(0, 6))
                 }}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !busy && (!live || code.length === 6)) {
+                  if (e.key === 'Enter' && !busy && code.length === 6) {
                     void verify()
                   }
                 }}
@@ -432,6 +502,11 @@ export function WebSignIn() {
             <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint }}>
               The code expires in 5 minutes. Three wrong codes locks the number for fifteen minutes.
             </div>
+            {codeFromOutbox && (
+              <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint }}>
+                Filled in from the demo outbox — in the demo there is no real SMS.
+              </div>
+            )}
           </div>
 
           <div style={{ display: 'flex', gap: 10, marginTop: 24, flexWrap: 'wrap' }}>
@@ -439,23 +514,11 @@ export function WebSignIn() {
               type="button"
               className="btn btn-primary"
               style={{ height: 48, padding: '0 26px', fontSize: 15.5 }}
-              disabled={busy || (live && code.length !== 6)}
+              disabled={busy || code.length !== 6}
               onClick={() => void verify()}
             >
               {busy ? '…' : 'Verify'}
             </button>
-            {/* Only on fixtures. Against a real API the code is the one in the
-                SMS, and a build that echoes it is refused in production. */}
-            {!live && (
-              <button
-                type="button"
-                className="btn btn-secondary"
-                style={{ height: 48, padding: '0 20px', fontSize: 15.5 }}
-                onClick={() => setCode('000000')}
-              >
-                Fill demo code
-              </button>
-            )}
           </div>
           {error && <SignInProblem message={error} />}
         </>
@@ -637,21 +700,37 @@ export function WebSignIn() {
  */
 export function WebNextOfKin() {
   const { t, go } = useWeb()
-  const { live } = useApi()
   const { requestKinCode, submitKinCode, error, clearError } = useAuth()
 
   const [cspId, setCspId] = useState('')
   const [msisdn, setMsisdn] = useState('')
   const [challengeId, setChallengeId] = useState<string | null>(null)
+  const [kinDevCode, setKinDevCode] = useState<string | null>(null)
+  const [kinIssuedAt, setKinIssuedAt] = useState<string | null>(null)
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
 
+  /* The demo outbox, when the challenge carried no code. Here the number is
+     known — the relative typed it — so the poll is filtered by it, unlike the
+     joining flow, where only the masked number reaches the screen. */
+  const kinOutbox = useDemoOutbox(
+    challengeId !== null ? toE164(msisdn) : undefined,
+    challengeId !== null && kinDevCode === null && code.length < 6,
+  )
+  const kinOutboxCode = otpCodeFromOutbox(kinOutbox.data?.messages ?? [], kinIssuedAt)
+  const kinCodeFromOutbox = kinOutboxCode !== null && code === kinOutboxCode
+  useEffect(() => {
+    if (!kinOutboxCode || code.length > 0) return
+    setCode(kinOutboxCode)
+  }, [kinOutboxCode, code.length])
+
   const ask = async () => {
-    if (!live) return go('claim')
     setBusy(true)
     try {
       const challenge = await requestKinCode(cspId, toE164(msisdn))
       setChallengeId(challenge.challengeId)
+      setKinDevCode(challenge.devCode ?? null)
+      setKinIssuedAt(new Date(Date.now() - 60_000).toISOString())
       if (challenge.devCode) setCode(challenge.devCode)
     } catch {
       // The message is on the auth context; staying here lets them fix what
@@ -721,7 +800,7 @@ export function WebNextOfKin() {
             type="button"
             className="btn btn-primary"
             style={{ marginTop: 20, height: 48, padding: '0 26px', fontSize: 15.5 }}
-            disabled={busy || (live && (cspId.length < 6 || msisdn.replace(/\D/g, '').length < 10))}
+            disabled={busy || cspId.length < 6 || msisdn.replace(/\D/g, '').length < 10}
             onClick={() => void ask()}
           >
             {busy ? '…' : t.start_funeral}
@@ -744,12 +823,17 @@ export function WebNextOfKin() {
             <div style={{ fontSize: 13, lineHeight: 1.5, color: C.mut }}>
               Sent to the number you gave, if it is one they nominated.
             </div>
+            {kinCodeFromOutbox && (
+              <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint }}>
+                Filled in from the demo outbox — in the demo there is no real SMS.
+              </div>
+            )}
           </div>
           <button
             type="button"
             className="btn btn-primary"
             style={{ marginTop: 18, height: 48, padding: '0 26px', fontSize: 15.5 }}
-            disabled={busy || (live && code.length !== 6)}
+            disabled={busy || code.length !== 6}
             onClick={() => void verify()}
           >
             {busy ? '…' : 'Continue'}

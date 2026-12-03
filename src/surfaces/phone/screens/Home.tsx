@@ -1,10 +1,8 @@
 import { Icon } from '../../../components/Icon'
 import { Kicker, Mono } from '../../../components/primitives'
-import { MEMBER_SUMMARY } from '../../../api/fixtures'
-import { initialsOf } from '../../../data/member'
-import { useSummary } from '../../../api/queries'
+import { initialsOf } from '../../../api/format'
+import { useBeneficiaries, useMyBenefitCases, useSummary } from '../../../api/queries'
 import { naira, useLive } from '../../../api/live'
-import { BENEFIT_CASE, SOURCE_PROFILE, payeeNames } from '../../../data/member'
 import { C } from '../../../theme/tokens'
 import { Screen } from '../Screen'
 import { usePhone } from '../state'
@@ -12,18 +10,23 @@ import { usePhone } from '../state'
 export function HomeScreen() {
   const { t, offline, late, go } = usePhone()
 
-  /* Live when VITE_API_URL is set, the fixture otherwise — and the fixture also
-     shows while the request is in flight. A member opening this screen to check
-     whether their deduction arrived should see last month's figures at once
-     rather than a spinner; the live values replace them a moment later. */
-  /* Live when VITE_API_URL is set, the fixture otherwise — and the fixture is
-     also what shows while the request is in flight, because a member opening
-     this to check whether their deduction arrived should see last month's
-     figures at once rather than a spinner. */
-  // Through useLive, so a failed refresh falls back to the fixture explicitly
-  // rather than leaving `data` undefined — see the note on that hook.
-  const { data: summary } = useLive(useSummary(MEMBER_SUMMARY), MEMBER_SUMMARY)
-  const memberName = summary?.member.name ?? SOURCE_PROFILE.name
+  const { data: summary } = useLive(useSummary())
+  const { data: nominated } = useLive(useBeneficiaries())
+  const { data: mine } = useLive(useMyBenefitCases())
+  if (!summary || !nominated || !mine) {
+    return (
+      <Screen scroll>
+        <div style={{ fontSize: 13, color: C.faint, paddingTop: 10 }}>Loading…</div>
+      </Screen>
+    )
+  }
+  const memberName = summary.member.name
+  const payeeNames = nominated.people
+    .filter((b) => b.sharePct > 0)
+    .map((b) => b.name)
+    .join(', ')
+    .replace(/, ([^,]*)$/, ` ${t.and} $1`)
+  const homeRef = mine.cases[0]?.ref ?? ''
 
   /* The pay row is the first thing a member checks when a payslip looks wrong,
      so it states the payroll file's status plainly rather than assuming success. */
@@ -100,7 +103,7 @@ export function HomeScreen() {
           {naira(summary.benefit.benefitAmountMinor)}
         </div>
         <div style={{ fontSize: 14, lineHeight: 1.5, marginTop: 5, opacity: 0.9 }}>
-          {t.paid_to} <span style={{ fontWeight: 600 }}>{payeeNames(t.and)}</span>
+          {t.paid_to} <span style={{ fontWeight: 600 }}>{payeeNames}</span>
         </div>
       </div>
 
@@ -138,7 +141,7 @@ export function HomeScreen() {
         <span style={{ flex: 1 }}>
           <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
             <span style={{ fontSize: 15.5, fontWeight: 600 }}>{t.claim_status}</span>
-            <Mono size={11} color={C.mut}>{BENEFIT_CASE.homeRef}</Mono>
+            <Mono size={11} color={C.mut}>{homeRef}</Mono>
           </span>
           <span style={{ display: 'block', fontSize: 13, lineHeight: 1.45, color: C.gInk2, marginTop: 3 }}>
             {t.claim_status_sub}

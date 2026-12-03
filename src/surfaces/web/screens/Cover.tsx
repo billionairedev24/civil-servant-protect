@@ -1,13 +1,9 @@
 import { useState } from 'react'
 import { Icon } from '../../../components/Icon'
 import { Kicker, Mono } from '../../../components/primitives'
-import { TIER_NAMES, TIER_PRICES, payeeNames } from '../../../data/member'
 import { C, MONO } from '../../../theme/tokens'
 import { WEB_ONLY_COVER } from '../data'
 import { FeatureRow, PageSub, PageTitle, Panel, StatusPill, Table, TableHead } from '../../../components/surface'
-import {
-  BENEFICIARY_SET, BENEFIT_SCHEDULE, DEPENDANTS, LEDGER_FIXTURE, MEMBER_SUMMARY, PROTECTION_CARD,
-} from '../../../api/fixtures'
 import {
   useAddDependant, useBeneficiaries, useCard, useContributions, useDependants,
   useRemoveDependant, useSchedule, useSummary,
@@ -19,11 +15,20 @@ import { useWeb } from '../state'
 
 export function WebDashboard() {
   const { t, sponsor, late, go } = useWeb()
-  const { data: summary, failed } = useLive(useSummary(MEMBER_SUMMARY), MEMBER_SUMMARY)
-  const { data: paid } = useLive(useContributions(LEDGER_FIXTURE), LEDGER_FIXTURE)
-  const { data: nominated } = useLive(useBeneficiaries(BENEFICIARY_SET), BENEFICIARY_SET)
+  const { data: summary, failed } = useLive(useSummary())
+  const { data: paid } = useLive(useContributions())
+  const { data: nominated } = useLive(useBeneficiaries())
+  if (!summary || !paid || !nominated) {
+    return (
+      <div className="rise page">
+        <PageTitle>{t.greeting}</PageTitle>
+        {failed ? <NotLive what="Your account" /> : <PageSub>Loading…</PageSub>}
+      </div>
+    )
+  }
   const ledger = paid.rows.slice(0, 3)
   const payees = nominated.people.filter((b) => b.sharePct > 0)
+  const payeeNames = payees.map((b) => b.name).join(', ').replace(/, ([^,]*)$/, ` ${t.and} $1`)
 
   /* The banner shows whichever is more urgent: a sponsor that has not remitted,
      or the beneficiary confirmation that is overdue. */
@@ -33,7 +38,7 @@ export function WebDashboard() {
   const attn = sponsorLate
     ? {
         title: `Your sponsor has not sent ${period} yet`,
-        body: `${sponsor.org} has not returned the ${period} schedule. Your membership stays active through the 60-day grace period.`,
+        body: `${sponsor?.org ?? 'Your sponsor'} has not returned the ${period} schedule. Your membership stays active through the 60-day grace period.`,
         cta: 'What this means',
         to: 'contrib' as const,
       }
@@ -71,7 +76,7 @@ export function WebDashboard() {
           </PageTitle>
           <PageSub>
             {titleCase(summary.benefit.tier)} plan · member since {dayFirst(summary.benefit.memberSince)} ·{' '}
-            {sponsor.short}
+            {sponsor?.short ?? ''}
           </PageSub>
           {failed && <NotLive what="Your account" />}
         </div>
@@ -113,9 +118,9 @@ export function WebDashboard() {
       <div className="lead" style={{ marginTop: 16 }}>
         <div style={{ padding: 22, borderRadius: 13, background: C.g, color: C.gTint }}>
           <Kicker size={9.5} color="rgba(241,246,243,.85)">{t.if_you_die}</Kicker>
-          <div style={{ fontSize: 40, fontWeight: 700, letterSpacing: '-.03em', marginTop: 8 }}>₦5,000,000</div>
+          <div style={{ fontSize: 40, fontWeight: 700, letterSpacing: '-.03em', marginTop: 8 }}>{naira(summary.benefit.benefitAmountMinor)}</div>
           <div style={{ fontSize: 13.5, lineHeight: 1.5, color: 'rgba(241,246,243,.82)', marginTop: 6 }}>
-            {t.paid_to} {payeeNames(t.and)}.
+            {t.paid_to} {payeeNames}.
           </div>
           <button
             type="button"
@@ -132,11 +137,11 @@ export function WebDashboard() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginTop: 9 }}>
             <span style={{ width: 9, height: 9, borderRadius: '50%', background: sponsorLate ? C.ochre : C.g }} />
             <span style={{ fontSize: 17, fontWeight: 600 }}>
-              {sponsorLate ? 'August not received' : 'Deducted from payslip'}
+              {sponsorLate ? `${period} not received` : 'Deducted from payslip'}
             </span>
           </div>
           <div style={{ fontSize: 13.5, lineHeight: 1.5, color: C.mut, marginTop: 7 }}>
-            {`₦2,500 leaves your salary before it reaches you. ${sponsor.org} sends the schedule to us each month.`}
+            {`${naira(summary.benefit.contributionMinor)} leaves your salary before it reaches you. ${sponsor?.org ?? 'Your sponsor'} sends the schedule to us each month.`}
           </div>
           <div style={{ flex: 1 }} />
           <Mono
@@ -144,7 +149,7 @@ export function WebDashboard() {
             color={C.faint}
             style={{ display: 'block', lineHeight: 1.5, marginTop: 14, paddingTop: 12, borderTop: '1px solid #EFEEE8' }}
           >
-            {sponsor.rail}
+            {sponsor?.rail ?? ''}
           </Mono>
         </Panel>
       </div>
@@ -243,7 +248,15 @@ export function WebDashboard() {
 export function WebBenefits() {
   const { t, tier } = useWeb()
   const template = '1.6fr repeat(4,1fr)'
-  const { data: schedule, failed } = useLive(useSchedule(BENEFIT_SCHEDULE), BENEFIT_SCHEDULE)
+  const { data: schedule, failed } = useLive(useSchedule())
+  if (!schedule) {
+    return (
+      <div className="rise page">
+        <PageTitle>{t.cover_title}</PageTitle>
+        {failed ? <NotLive what="This schedule" /> : <PageSub>Loading…</PageSub>}
+      </div>
+    )
+  }
 
   /*
    * The rows are the API's benefits, in the API's order, and the columns are
@@ -307,35 +320,7 @@ export function WebBenefits() {
         </Table>
       </div>
 
-      <div className="cards" style={{ marginTop: 14 }}>
-        <Panel pad={18}>
-          <Kicker size={9.5}>{t.change_plan}</Kicker>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 11 }}>
-            {TIER_NAMES.map((name, i) =>
-              i === tier ? null : (
-                <div
-                  key={name}
-                  style={{
-                    display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10,
-                    padding: '11px 13px', border: `1px solid ${C.line}`, borderRadius: 9,
-                  }}
-                >
-                  <span>
-                    <span style={{ display: 'block', fontSize: 14.5, fontWeight: 600 }}>{name}</span>
-                    <Mono size={11.5} color={C.mut} style={{ display: 'block', marginTop: 1 }}>{TIER_PRICES[i]}</Mono>
-                  </span>
-                  <button type="button" className="btn btn-secondary" style={{ height: 34, padding: '0 14px', fontSize: 12.5 }}>
-                    {'Request through HR'}
-                  </button>
-                </div>
-              ),
-            )}
-          </div>
-          <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint, marginTop: 11 }}>
-            {t.plan_note}
-          </div>
-        </Panel>
-
+      <div style={{ marginTop: 14 }}>
         <Panel pad={18}>
           <Kicker size={9.5}>WEB-ONLY</Kicker>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 9, marginTop: 11 }}>
@@ -356,9 +341,17 @@ export function WebBenefits() {
 
 /** Printable protection card. Web's version of the offline card: A4 and PDF. */
 export function WebCard() {
-  const { t, tier, sponsor } = useWeb()
-  const { data: card, failed } = useLive(useCard(PROTECTION_CARD), PROTECTION_CARD)
-  const { data: summary } = useLive(useSummary(MEMBER_SUMMARY), MEMBER_SUMMARY)
+  const { t, sponsor } = useWeb()
+  const { data: card, failed } = useLive(useCard())
+  const { data: summary } = useLive(useSummary())
+  if (!card || !summary) {
+    return (
+      <div className="rise page">
+        <PageTitle>{t.card_title}</PageTitle>
+        {failed ? <NotLive what="Your card" /> : <PageSub>Loading…</PageSub>}
+      </div>
+    )
+  }
 
   const actions = [
     { label: 'Print at A4', icon: 'ph ph-printer', primary: true },
@@ -383,7 +376,7 @@ export function WebCard() {
                 {summary.member.fullName}
               </div>
               <div style={{ fontSize: 13, color: 'rgba(247,246,242,.7)', marginTop: 2 }}>
-                {sponsor.org} · {summary.member.grade}
+                {sponsor?.org ?? ''} · {summary.member.grade}
               </div>
             </div>
             <div
@@ -399,7 +392,7 @@ export function WebCard() {
             {[
               [t.csp_id, card.cspId],
               [t.in_force, dayFirst(card.memberSince)],
-              ['TIER', titleCase(card.tier) || TIER_NAMES[tier]],
+              ['TIER', titleCase(card.tier)],
             ].map(([k, v]) => (
               <div key={k}>
                 <Mono size={9} color="rgba(247,246,242,.5)" style={{ display: 'block', letterSpacing: '.12em' }}>{k}</Mono>
@@ -457,8 +450,16 @@ export function WebFamily() {
   const { t } = useWeb()
   const template = '1.5fr 1fr 96px'
 
-  const { data: family, failed } = useLive(useDependants(DEPENDANTS), DEPENDANTS)
-  const { data: summary } = useLive(useSummary(MEMBER_SUMMARY), MEMBER_SUMMARY)
+  const { data: family, failed } = useLive(useDependants())
+  const { data: summary } = useLive(useSummary())
+  if (!family || !summary) {
+    return (
+      <div className="rise page">
+        <PageTitle>{t.fam_title}</PageTitle>
+        {failed ? <NotLive what="Your family benefit" /> : <PageSub>Loading…</PageSub>}
+      </div>
+    )
+  }
   const remove = useRemoveDependant()
   const add = useAddDependant()
   const [adding, setAdding] = useState(false)

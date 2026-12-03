@@ -59,10 +59,12 @@ export function useBenefitCaseWizard(): BenefitCaseWizard {
 
   const open = useCallback(
     async (relationIndex: number) => {
-      // On fixtures there is nothing to open, and the wizard walks through as
-      // the demo always has. That is not a fallback: it is how the design gets
-      // reviewed and how the route tests run.
-      if (!live || !api) return null
+      // API-only: with no API there is nothing to open, and the wizard must
+      // say so rather than walk through as if a case had been opened.
+      if (!live || !api) {
+        setError('The service is not reachable. Check your connection and try again.')
+        return null
+      }
       if (ref) return ref
 
       setOpening(true)
@@ -89,7 +91,10 @@ export function useBenefitCaseWizard(): BenefitCaseWizard {
 
   const send = useCallback(
     async (docKey: string, file: UploadFile) => {
-      if (!live || !api || !ref) return
+      if (!live || !api || !ref) {
+        setError('The service is not reachable. Check your connection and try again.')
+        return
+      }
 
       setDocState((s) => ({ ...s, [docKey]: 'sending' }))
       setError(null)

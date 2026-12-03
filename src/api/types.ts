@@ -120,7 +120,6 @@ export interface ProtectionCard {
    */
   qrImage: string
   expiresAt: string
-  printUrl: string
 }
 
 export interface BenefitCaseStage {
@@ -273,6 +272,8 @@ export interface RosterMember {
   name: string
   grade: string | null
   tier: string
+  /** invited, enrolled, declined, or exited — the members.status value. */
+  status: 'invited' | 'enrolled' | 'declined' | 'exited'
   memberSince: string
   /** The latest contribution's status, or null if this member has never had one. */
   collectionState: 'confirmed' | 'expected' | 'failed' | 'reversed' | null
@@ -568,4 +569,133 @@ export interface Reconciliation {
   matched: number
   exceptions: ReconciliationException[]
   summary: { total: number; open: number; byKind: Record<string, number> }
+}
+
+/**
+ * One payroll batch, as the history lists it.
+ *
+ * `payrollMonth` is the first day of the month the batch deducts for
+ * (YYYY-MM-01). `hashTotal` is the control total over the batch's lines.
+ * `reversalOf` is set only on a reversal batch, naming the batch it corrects.
+ */
+export interface BatchView {
+  batchId: string
+  cycleId: string
+  batchType: 'deduction' | 'reversal'
+  reversalOf: string | null
+  payrollMonth: string
+  mda: string
+  lineCount: number
+  totalAmountMinor: number
+  hashTotal: string
+  status: 'draft' | 'authorised' | 'submitted' | 'remitted' | 'reconciled'
+  createdBy: string | null
+  authorisedBy: string | null
+  submittedAt: string | null
+  createdAt: string
+}
+
+export interface PayrollBatches {
+  batches: BatchView[]
+}
+
+/**
+ * A member's deduction mandate: the payroll instruction, read back.
+ *
+ * `status` is the mandate's own state — active, suspended, or ended — not the
+ * member's. `effectiveFrom` is the first day a deduction may be taken under
+ * it. The officer's read of one member's mandate is the same shape.
+ */
+export interface MandateView {
+  mandateId: string
+  status: 'active' | 'suspended' | 'ended'
+  tierId: string
+  contributionMinor: number
+  effectiveFrom: string
+  mda: string
+}
+
+/**
+ * One member's full record, for HR: member, latest consent, latest mandate,
+ * last six contributions.
+ *
+ * `consent` and `mandate` are null when the member has none — an invited
+ * member has neither yet — and the screen says so rather than inventing one.
+ */
+export interface MemberDetail {
+  id: string
+  cspId: string
+  serviceNo: string | null
+  name: string
+  grade: string | null
+  mda: string
+  status: string
+  tier: string
+  memberSince: string
+  consent: { consentRecordId: string; tierId: string; consentedAt: string; method: string } | null
+  mandate: { mandateId: string; status: string; contributionMinor: number; effectiveFrom: string } | null
+  contributions: LedgerRow[]
+}
+
+/** One collection cycle, for picking a past month's reconciliation. */
+export interface CycleRow {
+  cycleId: string
+  period: string
+  state: 'draft' | 'sent' | 'awaiting_return' | 'reconciling' | 'closed'
+}
+
+export interface SponsorCycles {
+  cycles: CycleRow[]
+}
+
+/**
+ * Where a joining stands, for resuming it.
+ *
+ * A pure read: it creates no session and mints no token, and it carries the
+ * status only — no name, no phone, nothing to reuse. The record the worker
+ * confirms comes from the identify step that opened the joining, held on the
+ * device until the flow finishes.
+ */
+export interface JoiningStatus {
+  joiningId: string
+  status: 'under_review' | 'rejected' | 'invited' | 'enrolled' | 'declined' | 'exited' | 'unresolved'
+  memberId: string | null
+  needsReview: boolean
+  reviewReason: string | null
+}
+
+/**
+ * The consent record a joining made, read back.
+ *
+ * `tierId`, `contributionMinor` and `benefitMinor` are null before enrolment:
+ * the tier comes from the mandate created at enrolment, so a consent read
+ * before then has a date and a method and no figures. The screen shows the
+ * figures only when they are there.
+ */
+export interface ConsentReadBack {
+  consentRecordId: string
+  tierId: string | null
+  contributionMinor: number | null
+  benefitMinor: number | null
+  consentedAt: string
+  method: string
+}
+
+/**
+ * One message the mock gateway "sent", as the demo outbox lists it.
+ *
+ * Demo-only and in-memory on the server: the outbox exists only under the
+ * seed/demo profile with mock integrations, and answers 404 anywhere else.
+ * `id` is the message's index in the full list (`msg-0`, `msg-1`, …).
+ */
+export interface OutboxMessage {
+  id: string
+  kind: 'otp' | 'notify'
+  msisdn: string
+  body: string
+  sentAt: string
+}
+
+export interface DemoOutbox {
+  messages: OutboxMessage[]
 }

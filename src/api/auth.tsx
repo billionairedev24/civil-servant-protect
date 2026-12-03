@@ -1,12 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { ApiError } from './client'
+import { clearStoredJoining } from './joiningStore'
 import { useApi } from './provider'
 import { keys } from './queries'
 import type {
   Consented, ConsentPreview, Enrolled, JoiningChallenge, JoiningResolved, Session, Tier,
 } from './types'
-import { MEMBER_STATE, SOURCE_PROFILE, TIER_CODES, TIER_NAMES } from '../data/member'
 
 /**
  * Verification, not sign-in.
@@ -23,13 +23,13 @@ import { MEMBER_STATE, SOURCE_PROFILE, TIER_CODES, TIER_NAMES } from '../data/me
  * which splits the same way. Forcing either through the other's mechanism
  * makes it worse for them.
  *
- * On fixtures (`VITE_API_URL` unset) none of this runs: `signedIn` is true, the
- * screens render their fixtures, and the demo needs no backend. That is what
- * keeps the design reviewable and the phase-4 tests runnable without Postgres.
+ * API-only: with no API configured every step below fails visibly instead of
+ * pretending to succeed, because a joining flow that pretends to enrol a
+ * member is worse than one that refuses to start.
  */
 
 interface AuthState {
-  /** Fixtures count as signed in — there is nothing to sign in to. */
+  /** True once a session token is held. */
   signedIn: boolean
   session: Session | null
   loading: boolean
@@ -67,8 +67,8 @@ interface AuthActions {
    * way against the same strings, so the two cannot drift into a console that
    * offers a button the API then refuses.
    *
-   * On fixtures everything is permitted: the demo has no session to ask, and a
-   * design review should see every screen in its working state.
+   * Session permissions only: with no session nothing is permitted, so a
+   * console that offers a button the API then refuses cannot happen.
    */
   can: (permission: string) => boolean
 }
@@ -111,7 +111,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const identify = useCallback(
     async (identifier: string) => {
       setError(null)
-      if (!api) return fixtureResolved()
+      if (!api) { setError('No API configured. The service is not reachable.'); throw new Error('No API configured. The service is not reachable.') }
       try {
         return await api.identify(identifier)
       } catch (e) {
@@ -125,7 +125,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const sendJoiningCode = useCallback(
     async (joiningId: string) => {
       setError(null)
-      if (!api) return { challengeId: 'fixture', expiresIn: 300, devCode: '000000' }
+      if (!api) { setError('No API configured. The service is not reachable.'); throw new Error('No API configured. The service is not reachable.') }
       try {
         return await api.sendJoiningCode(joiningId)
       } catch (e) {
@@ -139,10 +139,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const verifyJoiningCode = useCallback(
     async (joiningId: string, challengeId: string, code: string) => {
       setError(null)
-      if (!api) {
-        setHasToken(true)
-        return true
-      }
+      if (!api) { setError('No API configured. The service is not reachable.'); throw new Error('No API configured. The service is not reachable.') }
       try {
         await api.verifyJoiningCode(joiningId, challengeId, code)
         setHasToken(true)
@@ -161,7 +158,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const fetchConsentPreview = useCallback(
     async (joiningId: string) => {
       setError(null)
-      if (!api) return fixturePreview()
+      if (!api) { setError('No API configured. The service is not reachable.'); throw new Error('No API configured. The service is not reachable.') }
       try {
         return await api.consentPreview(joiningId)
       } catch (e) {
@@ -175,7 +172,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const consent = useCallback(
     async (joiningId: string, tierId: Tier) => {
       setError(null)
-      if (!api) return fixtureConsented(tierId)
+      if (!api) { setError('No API configured. The service is not reachable.'); throw new Error('No API configured. The service is not reachable.') }
       try {
         return await api.consent(joiningId, tierId)
       } catch (e) {
@@ -189,7 +186,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const enrolJoining = useCallback(
     async (joiningId: string, tierId: Tier, consentRecordId: string) => {
       setError(null)
-      if (!api) return fixtureEnrolled(tierId)
+      if (!api) { setError('No API configured. The service is not reachable.'); throw new Error('No API configured. The service is not reachable.') }
       try {
         return await api.enrolJoining(joiningId, tierId, consentRecordId)
       } catch (e) {
@@ -203,7 +200,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const declineJoining = useCallback(
     async (joiningId: string) => {
       setError(null)
-      if (!api) return true
+      if (!api) { setError('No API configured. The service is not reachable.'); throw new Error('No API configured. The service is not reachable.') }
       try {
         await api.declineJoining(joiningId)
         return true
@@ -226,7 +223,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const requestKinCode = useCallback(
     async (cspId: string, msisdn: string) => {
       setError(null)
-      if (!api) return { challengeId: 'fixture' }
+      if (!api) { setError('No API configured. The service is not reachable.'); throw new Error('No API configured. The service is not reachable.') }
       try {
         const challenge = await api.requestKinOtp(cspId, msisdn)
         return { challengeId: challenge.challengeId, devCode: challenge.devCode }
@@ -241,7 +238,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const submitKinCode = useCallback(
     async (challengeId: string, code: string) => {
       setError(null)
-      if (!api) return true
+      if (!api) { setError('No API configured. The service is not reachable.'); throw new Error('No API configured. The service is not reachable.') }
       try {
         await api.verifyKinOtp(challengeId, code)
         setHasToken(true)
@@ -267,19 +264,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signOut = useCallback(() => {
     api?.signOut()
     setHasToken(false)
+    // A stored joining is a resume for the person who just left. On a shared
+    // machine the next person must not pick up somebody else's enrolment.
+    clearStoredJoining()
     // Nothing cached survives. On a shared office machine the next person must
     // not see the last one's roster.
     queryClient.clear()
   }, [api, queryClient])
 
   const can = useCallback(
-    (permission: string) => !live || (session?.permissions.includes(permission) ?? false),
+    (permission: string) => session?.permissions.includes(permission) ?? false,
     [live, session],
   )
 
   const value = useMemo<AuthState & AuthActions>(
     () => ({
-      signedIn: !live || hasToken,
+      signedIn: hasToken,
       session: session ?? null,
       loading: live && hasToken && isLoading,
       error,
@@ -327,71 +327,3 @@ function messageFor(error: unknown): string {
   return 'Something went wrong. Try again.'
 }
 
-// ── Fixtures ─────────────────────────────────────────────────────────────────
-
-/** The seeded member, invited — so the demo walks the whole joining flow. */
-function fixtureResolved(): JoiningResolved {
-  return {
-    joiningId: 'fixture',
-    memberId: 'fixture-member',
-    fullName: SOURCE_PROFILE.fullName,
-    mda: SOURCE_PROFILE.ministry,
-    grade: SOURCE_PROFILE.grade,
-    maskedPhone: SOURCE_PROFILE.phoneMasked,
-    needsReview: false,
-    reviewReason: null,
-    status: 'invited',
-    cspId: null,
-  }
-}
-
-/**
- * The four tiers, in the seeded figures — the same numbers the tiers table
- * holds. Gross pay is the fixture's ₦318,400, so take-home is gross less the
- * contribution; the recommended tier is Standard, as the server recommends
- * for GL 12.
- */
-function fixturePreview(): ConsentPreview {
-  const gross = 31_840_000
-  const contributions = [150_000, 250_000, 400_000, 600_000]
-  const benefits = [200_000_000, 500_000_000, 1_000_000_000, 2_000_000_000]
-  return {
-    fullName: SOURCE_PROFILE.fullName,
-    mda: SOURCE_PROFILE.ministry,
-    grade: SOURCE_PROFILE.grade,
-    grossPayMonthlyMinor: gross,
-    source: 'IPPIS',
-    recommendedTierId: 'standard',
-    tiers: TIER_CODES.map((tierId, i) => ({
-      tierId,
-      name: TIER_NAMES[i],
-      contributionMinor: contributions[i],
-      benefitMinor: benefits[i],
-      takeHomeMinor: gross - contributions[i],
-      recommended: tierId === 'standard',
-    })),
-  }
-}
-
-function fixtureConsented(tierId: Tier): Consented {
-  const i = TIER_CODES.indexOf(tierId)
-  return {
-    consentRecordId: 'fixture-consent',
-    tierId,
-    contributionMinor: [150_000, 250_000, 400_000, 600_000][i],
-    benefitMinor: [200_000_000, 500_000_000, 1_000_000_000, 2_000_000_000][i],
-  }
-}
-
-function fixtureEnrolled(tierId: Tier): Enrolled {
-  const i = TIER_CODES.indexOf(tierId)
-  return {
-    memberId: 'fixture-member',
-    cspId: MEMBER_STATE.cspId,
-    tier: tierId,
-    contributionMinor: [150_000, 250_000, 400_000, 600_000][i],
-    memberSince: '2026-12-01',
-    mandateId: 'fixture-mandate',
-    beneficiariesNamed: false,
-  }
-}

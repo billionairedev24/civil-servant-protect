@@ -4,15 +4,13 @@ import { Icon } from '../../../components/Icon'
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
 import { C } from '../../../theme/tokens'
-import { RECENT_EXPORTS, REPORTS, tone } from '../data'
+import { REPORTS, tone } from '../data'
 import { useConsole } from '../state'
-import { AUDIT_TRAIL, CONSOLE_USERS_FIXTURE, SPONSOR_DASHBOARD } from '../../../api/fixtures'
 import {
   useAuditTrail, useConsoleUsers, useReport, useSponsorDashboard,
 } from '../../../api/queries'
-import { useApi } from '../../../api/provider'
 import { LONG_MONTHS, NotLive, dayFirst, useLive } from '../../../api/live'
-import { initialsOf } from '../../../data/member'
+import { initialsOf } from '../../../api/format'
 
 /**
  * When somebody was last here, in the words an admin uses.
@@ -31,31 +29,30 @@ function lastSeen(at: string | null): string {
 
 export function ConsoleSettings() {
   const { profile, sponsor } = useConsole()
-  const { data: dash } = useLive(useSponsorDashboard(SPONSOR_DASHBOARD), SPONSOR_DASHBOARD)
-  const { data: people, failed } = useLive(
-    useConsoleUsers(dash.sponsor.id, CONSOLE_USERS_FIXTURE),
-    CONSOLE_USERS_FIXTURE,
-  )
-  const { data: trail } = useLive(useAuditTrail(dash.sponsor.id, AUDIT_TRAIL), AUDIT_TRAIL)
+  const { data: dash } = useLive(useSponsorDashboard())
+  const { data: people, failed } = useLive(useConsoleUsers(dash?.sponsor.id ?? ''))
+  const { data: trail } = useLive(useAuditTrail(dash?.sponsor.id ?? ''))
+  if (!dash || !people || !trail) {
+    return (
+      <>
+        <PageTitle>Sponsor settings</PageTitle>
+        {failed ? <NotLive what="This list" /> : <PageSub>Loading…</PageSub>}
+      </>
+    )
+  }
 
   const settings = [
     { k: 'Deduction code', v: profile.code, note: 'Quoted on every row of the schedule' },
     { k: 'Payroll cut-off', v: '5th', note: 'Schedule must be with them by this date' },
     { k: 'Expected return', v: '28th', note: 'When the file should come back' },
     { k: 'Grace period', v: '60 days', note: 'Before membership ends for non-payment' },
-    { k: 'Collections account', v: 'GTB ••4471', note: 'Where the remittance lands' },
-  ]
-
-  const contacts = [
-    { name: 'Mrs O. Adeleke', role: `${profile.dest} · deduction desk`, icon: 'ph ph-user-circle' },
-    { name: 'Payroll helpdesk', role: 'Escalation after 7 days overdue', icon: 'ph ph-phone' },
   ]
 
   return (
     <>
       <PageTitle>Sponsor settings</PageTitle>
       <PageSub style={{ lineHeight: 1.55, maxWidth: 640 }}>
-        Who can act on behalf of {sponsor.org}, and the details that decide how money is collected.
+        Who can act on behalf of {sponsor?.org ?? 'this sponsor'}, and the details that decide how money is collected.
       </PageSub>
 
       {failed && <NotLive what="This list" />}
@@ -211,23 +208,6 @@ export function ConsoleSettings() {
         <Panel pad={17}>
           <div style={{ fontSize: 14, fontWeight: 700 }}>Who to chase when the file is late</div>
           <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.mut, marginTop: 6 }}>{profile.chase}</div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 9, marginTop: 13 }}>
-            {contacts.map((ct) => (
-              <div
-                key={ct.name}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: 10, padding: '11px 12px',
-                  border: `1px solid ${C.line7}`, borderRadius: 10, background: '#FDFDFB',
-                }}
-              >
-                <Icon name={ct.icon} size={16} color={C.g} />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 13, fontWeight: 600 }}>{ct.name}</div>
-                  <div style={{ fontSize: 11.5, color: C.faint, marginTop: 1 }}>{ct.role}</div>
-                </div>
-              </div>
-            ))}
-          </div>
         </Panel>
       </div>
     </>
@@ -255,9 +235,8 @@ function recentMonths(): { label: string; period: string }[] {
 
 export function ConsoleReports() {
   const { period, set } = useConsole()
-  const { data: dash } = useLive(useSponsorDashboard(SPONSOR_DASHBOARD), SPONSOR_DASHBOARD)
-  const { live } = useApi()
-  const report = useReport(dash.sponsor.id)
+  const { data: dash } = useLive(useSponsorDashboard())
+  const report = useReport(dash?.sponsor.id ?? '')
   const [taking, setTaking] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const months = recentMonths()
@@ -336,13 +315,6 @@ export function ConsoleReports() {
         </div>
       )}
 
-      {!live && (
-        <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 12 }}>
-          Demonstration data. With an API configured, each of these downloads the real file for this
-          MDA.
-        </div>
-      )}
-
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(268px,1fr))', gap: 10, marginTop: 14 }}>
         {REPORTS.map((rp) => {
           const skin = tone(rp.tone)
@@ -388,39 +360,6 @@ export function ConsoleReports() {
         })}
       </div>
 
-      <Kicker size={9.5} style={{ marginTop: 26 }}>RECENT EXPORTS</Kicker>
-      <Panel pad={16} style={{ marginTop: 9, padding: '4px 16px' }}>
-        {RECENT_EXPORTS.map((ex, i) => (
-          <div
-            key={ex.name}
-            style={{
-              display: 'flex', alignItems: 'center', gap: 12, padding: '13px 0', flexWrap: 'wrap',
-              borderBottom: `1px solid ${i === RECENT_EXPORTS.length - 1 ? 'transparent' : C.line7}`,
-            }}
-          >
-            <Icon name={ex.icon} size={16} color={C.faint} />
-            <span style={{ flex: 1, minWidth: 170, fontSize: 13.5, fontWeight: 500 }}>{ex.name}</span>
-            <span style={{ flex: 'none', fontSize: 12, color: C.faint, minWidth: 112 }}>{ex.who}</span>
-            <Mono size={11.5} color={C.faint} style={{ minWidth: 74 }}>{ex.when}</Mono>
-            <button
-              type="button"
-              aria-label={`Download ${ex.name}`}
-              style={{
-                flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                width: 32, height: 32, border: `1px solid ${C.line}`, borderRadius: '50%',
-                background: C.white, color: C.faint, cursor: 'pointer',
-              }}
-            >
-              <Icon name="ph ph-download-simple" size={15} />
-            </button>
-          </div>
-        ))}
-        {/* Member-level files carry NINs, so downloads are traceable by design. */}
-        <div style={{ padding: '12px 0 14px', fontSize: 12, lineHeight: 1.5, color: C.faint }}>
-          Every export is logged with the person who ran it. Member-level files carry NINs, so downloads are traceable
-          by design.
-        </div>
-      </Panel>
     </>
   )
 }

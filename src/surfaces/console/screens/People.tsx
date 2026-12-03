@@ -3,21 +3,17 @@ import { useState } from 'react'
 import { Icon } from '../../../components/Icon'
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
-import { TIER_CODES, TIER_NAMES, TIER_PRICES } from '../../../data/member'
 import { C } from '../../../theme/tokens'
 import { tone } from '../data'
 import { useConsole } from '../state'
 import {
-  LEAVERS_FIXTURE, ROSTER_FIXTURE, SPONSOR_BENEFIT_CASES, SPONSOR_DASHBOARD,
-} from '../../../api/fixtures'
-import {
-  useAssistedJoining, useLeave, useLeavers, useRoster, useSponsorBenefitCases, useSponsorDashboard,
+  useAssistedJoining, useLeave, useLeavers, useMemberDetail, useRoster, useSchedule, useSponsorBenefitCases,
+  useSponsorDashboard,
 } from '../../../api/queries'
-import { NotLive, dayFirst, naira, titleCase, useLive } from '../../../api/live'
-import { useApi } from '../../../api/provider'
+import { NotLive, dayFirst, naira, periodLabel, titleCase, useLive } from '../../../api/live'
 import { useAuth } from '../../../api/auth'
-import { initialsOf } from '../../../data/member'
-import type { Enrolled, Leaver, RosterMember, SponsorBenefitCase } from '../../../api/types'
+import { initialsOf } from '../../../api/format'
+import type { Enrolled, Leaver, MemberDetail, RosterMember, SponsorBenefitCase } from '../../../api/types'
 
 /**
  * What a member's month looks like, as a row.
@@ -66,14 +62,168 @@ function standingOf(m: RosterMember): {
   }
 }
 
+/**
+ * One member's full record, for HR.
+ *
+ * Consent, mandate and the last six contributions come from the member-detail
+ * read — the roster row only carries the latest collection state, which is
+ * not enough to answer "are they enrolled, on what, and did the money arrive".
+ * Either half may be absent: an invited member has no consent record and no
+ * mandate yet, and the panel says so rather than inventing one.
+ */
+function MemberDetailPanel({
+  detail,
+  loading,
+  onClose,
+}: {
+  detail: MemberDetail | null
+  loading: boolean
+  onClose: () => void
+}) {
+  return (
+    <Panel pad={18} style={{ marginTop: 12 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+        <div>
+          <Kicker size={9.5}>MEMBER RECORD</Kicker>
+          <div style={{ fontSize: 17, fontWeight: 700, marginTop: 6 }}>
+            {loading ? 'Loading…' : detail?.name ?? '—'}
+          </div>
+          {!loading && detail && (
+            <Mono size={11.5} color={C.faint} style={{ display: 'block', marginTop: 2 }}>
+              CSP {detail.cspId}
+              {detail.serviceNo ? ` · SVC ${detail.serviceNo}` : ''}
+            </Mono>
+          )}
+        </div>
+        <button
+          type="button"
+          aria-label="Close member record"
+          onClick={onClose}
+          style={{
+            flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center',
+            width: 32, height: 32, border: `1px solid ${C.line}`, borderRadius: '50%',
+            background: C.white, color: C.faint, cursor: 'pointer',
+          }}
+        >
+          <Icon name="ph ph-x" size={15} />
+        </button>
+      </div>
+
+      {detail && (
+        <>
+          <div
+            style={{
+              display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(130px,1fr))',
+              gap: 12, marginTop: 14,
+            }}
+          >
+            <DetailFact label="Grade" value={detail.grade ?? '—'} />
+            <DetailFact label="MDA" value={detail.mda} />
+            <DetailFact label="Status" value={titleCase(detail.status)} />
+            <DetailFact label="Plan" value={titleCase(detail.tier)} />
+            <DetailFact label="Member since" value={dayFirst(detail.memberSince)} />
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(240px,1fr))', gap: 12, marginTop: 16 }}>
+            <div style={{ padding: '13px 14px', border: `1px solid ${C.line}`, borderRadius: 11, background: '#FDFDFB' }}>
+              <Kicker size={9.5}>CONSENT</Kicker>
+              {detail.consent ? (
+                <div style={{ fontSize: 13, lineHeight: 1.6, color: C.mut, marginTop: 7 }}>
+                  {titleCase(detail.consent.tierId)} plan · agreed {dayFirst(detail.consent.consentedAt)}
+                  <br />
+                  Method: {detail.consent.method}
+                  <Mono size={11.5} color={C.faint} style={{ display: 'block', marginTop: 3 }}>
+                    {detail.consent.consentRecordId}
+                  </Mono>
+                </div>
+              ) : (
+                <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 7 }}>
+                  No consent record yet — this member has not agreed to join.
+                </div>
+              )}
+            </div>
+            <div style={{ padding: '13px 14px', border: `1px solid ${C.line}`, borderRadius: 11, background: '#FDFDFB' }}>
+              <Kicker size={9.5}>DEDUCTION MANDATE</Kicker>
+              {detail.mandate ? (
+                <div style={{ fontSize: 13, lineHeight: 1.6, color: C.mut, marginTop: 7 }}>
+                  {titleCase(detail.mandate.status)} · {naira(detail.mandate.contributionMinor)} a month
+                  <br />
+                  From {dayFirst(detail.mandate.effectiveFrom)}
+                  <Mono size={11.5} color={C.faint} style={{ display: 'block', marginTop: 3 }}>
+                    {detail.mandate.mandateId}
+                  </Mono>
+                </div>
+              ) : (
+                <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 7 }}>
+                  No mandate yet — nothing is deducted from this member's pay.
+                </div>
+              )}
+            </div>
+          </div>
+
+          <Kicker size={9.5} style={{ marginTop: 18 }}>RECENT CONTRIBUTIONS</Kicker>
+          {detail.contributions.length === 0 ? (
+            <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 7 }}>
+              No contributions yet.
+            </div>
+          ) : (
+            <div style={{ marginTop: 6 }}>
+              {detail.contributions.map((r) => (
+                <div
+                  key={`${r.period}-${r.railRef ?? ''}`}
+                  style={{
+                    display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'baseline',
+                    padding: '9px 0', borderBottom: `1px solid ${C.line7}`,
+                  }}
+                >
+                  <span style={{ fontSize: 13.5, fontWeight: 500 }}>
+                    {periodLabel(r.period)}
+                    <span style={{ color: C.faint, fontWeight: 400 }}>
+                      {' '}· {r.source}{r.railRef ? ` · ${r.railRef}` : ''}
+                    </span>
+                  </span>
+                  <span style={{ display: 'flex', gap: 10, alignItems: 'baseline' }}>
+                    <Mono size={13}>{naira(r.amountMinor)}</Mono>
+                    <span style={{ fontSize: 12.5, color: r.status === 'confirmed' ? C.gd : C.ochreInk }}>
+                      {titleCase(r.status)}
+                    </span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </Panel>
+  )
+}
+
+function DetailFact({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <Mono size={10} color={C.faint} style={{ letterSpacing: '.1em' }}>{label.toUpperCase()}</Mono>
+      <div style={{ fontSize: 13.5, fontWeight: 600, marginTop: 3 }}>{value}</div>
+    </div>
+  )
+}
+
 export function ConsoleRoster() {
   const { rfilter, set, go } = useConsole()
   const [search, setSearch] = useState('')
-  const { data: dash } = useLive(useSponsorDashboard(SPONSOR_DASHBOARD), SPONSOR_DASHBOARD)
-  const { data: roster, failed } = useLive(
-    useRoster(dash.sponsor.id, search, ROSTER_FIXTURE),
-    ROSTER_FIXTURE,
-  )
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const { data: dash } = useLive(useSponsorDashboard())
+  const { data: roster, failed } = useLive(useRoster(dash?.sponsor.id ?? '',  search))
+  /* The opened member's full record — consent, mandate, recent contributions —
+     for the detail panel below the filters. Read only while one is open. */
+  const { data: detail } = useLive(useMemberDetail(dash?.sponsor.id ?? '', selectedId))
+  if (!roster) {
+    return (
+      <>
+        <PageTitle>Members</PageTitle>
+        {failed ? <NotLive what="This roster" /> : <PageSub>Loading…</PageSub>}
+      </>
+    )
+  }
 
   const counts = roster.counts
   const filters: [string, string][] = [
@@ -163,6 +313,14 @@ export function ConsoleRoster() {
 
       {failed && <NotLive what="This roster" />}
 
+      {selectedId && (
+        <MemberDetailPanel
+          detail={detail ?? null}
+          loading={!detail}
+          onClose={() => setSelectedId(null)}
+        />
+      )}
+
       <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 7 }}>
         {shown.map((m) => {
           const standing = standingOf(m)
@@ -204,10 +362,12 @@ export function ConsoleRoster() {
               <button
                 type="button"
                 aria-label={`Actions for ${m.name}`}
+                aria-expanded={selectedId === m.id}
+                onClick={() => setSelectedId(selectedId === m.id ? null : m.id)}
                 style={{
                   flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center',
                   width: 32, height: 32, border: `1px solid ${C.line}`, borderRadius: '50%',
-                  background: C.white, color: C.faint, cursor: 'pointer',
+                  background: selectedId === m.id ? C.gTint : C.white, color: C.faint, cursor: 'pointer',
                 }}
               >
                 <Icon name="ph ph-dots-three" size={16} />
@@ -285,8 +445,8 @@ function reasonTone(reason: Leaver['reason']) {
 export function ConsoleMembers() {
   const { tier, set, go } = useConsole()
   const { can } = useAuth()
-  const { live } = useApi()
-  const { data: dash, provisional } = useLive(useSponsorDashboard(SPONSOR_DASHBOARD), SPONSOR_DASHBOARD)
+  const { data: dash } = useLive(useSponsorDashboard())
+  const { data: schedule } = useLive(useSchedule())
 
   const [form, setForm] = useState(BLANK)
   const [problem, setProblem] = useState<string | null>(null)
@@ -296,8 +456,8 @@ export function ConsoleMembers() {
   const [lastDay, setLastDay] = useState('')
   const [leaveProblem, setLeaveProblem] = useState<string | null>(null)
 
-  const enrol = useAssistedJoining(dash.sponsor.id)
-  const leave = useLeave(dash.sponsor.id)
+  const enrol = useAssistedJoining(dash?.sponsor.id ?? '')
+  const leave = useLeave(dash?.sponsor.id ?? '')
 
   /*
    * The search goes to the server, because the person being removed is as
@@ -305,27 +465,24 @@ export function ConsoleMembers() {
    * only: "take this person off the payroll" is not a thing to do to whoever
    * happened to sort first.
    */
-  const { data: roster } = useLive(
-    useRoster(dash.sponsor.id, search.length > 1 ? search : '', ROSTER_FIXTURE),
-    ROSTER_FIXTURE,
-  )
-  const matches = search.length > 1 ? roster.members.filter((m) => !m.leftOn) : []
+  const { data: roster } = useLive(useRoster(dash?.sponsor.id ?? '',  search.length > 1 ? search : ''))
+  const matches = search.length > 1 ? (roster?.members ?? []).filter((m) => !m.leftOn) : []
   const found = matches.length === 1 ? matches[0] : null
 
-  const { data: left } = useLive(useLeavers(dash.sponsor.id, LEAVERS_FIXTURE), LEAVERS_FIXTURE)
-  const leavers = left.leavers
+  const { data: left } = useLive(useLeavers(dash?.sponsor.id ?? ''))
+  const leavers = left?.leavers ?? []
 
   /*
    * The same string the server's @PreAuthorize names. An officer who cannot
    * enrol should see the screen and not the button that will be refused.
    *
-   * And not while the dashboard is still standing in its fixture: the sponsor
-   * in the URL comes from it, and for that moment it is the fixture's id. A
-   * POST fired then would try to enrol somebody onto a sponsor that does not
-   * exist — the one request on this screen where being briefly wrong creates a
-   * person.
+   * A POST fired before the dashboard loads would try to enrol somebody
+   * onto a sponsor that does not exist yet — the one request on this screen
+   * where being briefly wrong creates a person.
    */
-  const mayEnrol = can('MEMBERS_MANAGE') && !provisional
+  // The sponsor id comes from the dashboard: until it has loaded there is
+  // no sponsor to enrol onto, so the button stays off.
+  const mayEnrol = can('MEMBERS_MANAGE') && !!dash
 
   const field = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({ ...f, [key]: e.target.value }))
@@ -341,12 +498,14 @@ export function ConsoleMembers() {
     const nin = form.nin.trim()
     const serviceNo = form.serviceNo.trim()
     if (nin === '' && serviceNo === '') return
+    const tierCode = schedule?.tiers[tier]?.code
+    if (!tierCode) return
     setProblem(null)
     enrol.mutate(
       {
         ...(nin !== '' ? { nin } : {}),
         ...(serviceNo !== '' ? { serviceNo } : {}),
-        tier: TIER_CODES[tier],
+        tier: tierCode,
       },
       {
         // Cleared on success, and the NIN with it: this screen holds L3 data for
@@ -431,11 +590,11 @@ export function ConsoleMembers() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
               <Mono size={10} color={C.faint} style={{ letterSpacing: '.1em' }}>STARTING PLAN</Mono>
               <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                {TIER_NAMES.map((name, i) => {
+                {(schedule?.tiers ?? []).map((plan, i) => {
                   const on = tier === i
                   return (
                     <button
-                      key={name}
+                      key={plan.code}
                       type="button"
                       onClick={() => set({ tier: i })}
                       style={{
@@ -446,9 +605,9 @@ export function ConsoleMembers() {
                         fontSize: 12, fontWeight: on ? 600 : 500,
                       }}
                     >
-                      {name}
+                      {plan.name}
                       <Mono size={10.5} color={C.faint} style={{ display: 'block', marginTop: 2 }}>
-                        {TIER_PRICES[i]}
+                        {naira(plan.contributionMinor)}
                       </Mono>
                     </button>
                   )
@@ -471,13 +630,6 @@ export function ConsoleMembers() {
             {enrol.isPending ? 'Enrolling…' : 'Verify and enrol'}
           </button>
 
-          {!live && (
-            <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 10 }}>
-              Demonstration data. With an API configured, this enrols the worker on the invited
-              roster, starts their plan on the first of next month, and records your name on
-              their consent.
-            </div>
-          )}
         </div>
 
         <div style={{ padding: 18, border: `1px solid ${C.clayBorder}`, borderRadius: 12, background: C.white }}>
@@ -705,11 +857,16 @@ function LeftNote({ leaver }: { leaver: Leaver }) {
  * single answer is what turns a stuck benefit case into a payment.
  */
 export function ConsoleBenefitCases() {
-  const { data: dash } = useLive(useSponsorDashboard(SPONSOR_DASHBOARD), SPONSOR_DASHBOARD)
-  const { data: cases, failed } = useLive(
-    useSponsorBenefitCases(dash.sponsor.id, SPONSOR_BENEFIT_CASES),
-    SPONSOR_BENEFIT_CASES,
-  )
+  const { data: dash } = useLive(useSponsorDashboard())
+  const { data: cases, failed } = useLive(useSponsorBenefitCases(dash?.sponsor.id ?? ''))
+  if (!cases) {
+    return (
+      <>
+        <PageTitle>Benefit requests</PageTitle>
+        {failed ? <NotLive what="These benefit requests" /> : <PageSub>Loading…</PageSub>}
+      </>
+    )
+  }
 
   const stats = [
     { v: String(cases.open), k: 'Open on your members', alert: false },

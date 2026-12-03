@@ -1,11 +1,10 @@
 import { Icon } from '../../../components/Icon'
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
-import { SPONSOR_DASHBOARD } from '../../../api/fixtures'
-import { useSponsorDashboard } from '../../../api/queries'
+import { useRoster, useSponsorDashboard } from '../../../api/queries'
 import { NotLive, dayFirst, monthName, naira, periodLabel, useLive } from '../../../api/live'
 import { C } from '../../../theme/tokens'
-import { MOVEMENT, tone } from '../data'
+import { tone } from '../data'
 import { useConsole } from '../state'
 
 export function ConsoleDashboard() {
@@ -13,11 +12,25 @@ export function ConsoleDashboard() {
   /* Polled every minute — an officer leaves this open while a colleague works
      the same queue, and a count five minutes stale is how two people resolve
      the same exception twice. */
-  const { data: dash, failed } = useLive(useSponsorDashboard(SPONSOR_DASHBOARD), SPONSOR_DASHBOARD)
+  const { data: dash, failed } = useLive(useSponsorDashboard())
+  /* The roster, for the starters task below: who is invited and not yet
+     enrolled, and who declined. Read at a 200 limit, not the usual 50 — the
+     task counts people, and a page of fifty would undercount a sponsor whose
+     starters are not all on the first page. The counts are the roster's own
+     `status` field, so an invited member is one the server says is invited. */
+  const { data: roster } = useLive(useRoster(dash?.sponsor.id ?? '', '', 200))
+  if (!dash) {
+    return (
+      <>
+        <PageTitle>Deduction cycle</PageTitle>
+        {failed ? <NotLive what="This cycle" /> : <PageSub>Loading…</PageSub>}
+      </>
+    )
+  }
 
-  /* The cycle's state comes from the record rather than from the demo's `late`
-     flag, which only exists so the overdue story can be shown without waiting a
-     month for it. `late` still drives the fixture demo. */
+  /* The cycle's state comes from the record rather than from the `late`
+     harness flag, which only exists so the overdue story can be shown
+     without waiting a month for it. */
   const overdue = late || dash.cycle?.state === 'overdue'
   const cycleState = overdue ? 'File overdue' : 'Reconciling'
   const cycleSkin = overdue ? tone('clay') : tone('ochre')
@@ -48,6 +61,14 @@ export function ConsoleDashboard() {
     },
   ]
 
+  /* New starters, from the roster's own status field: invited and not yet
+     enrolled, and declined — shown separately, never chased, because a
+     decline is recorded and the member may join at a later enrolment window.
+     The count is over the page fetched above, at a 200 limit so a page of
+     fifty cannot undercount the starters. */
+  const invitedCount = (roster?.members ?? []).filter((m) => m.status === 'invited').length
+  const declinedCount = (roster?.members ?? []).filter((m) => m.status === 'declined').length
+
   const tasks = [
     {
       title: 'Clear the exceptions queue',
@@ -62,10 +83,21 @@ export function ConsoleDashboard() {
       count: String(dash.roster.withoutBeneficiary),
       icon: 'ph ph-user-minus', skin: tone('ochre'), to: 'roster' as const,
     },
-    {
-      title: 'New starters to enrol', sub: 'Joined in the last 30 days', count: '37',
-      icon: 'ph ph-user-plus', skin: { ...tone('green'), bc: C.line }, to: 'members' as const,
-    },
+    // The starters card joins only once the roster has answered — a 0 shown
+    // while it loads would be a lie about a queue.
+    ...(roster
+      ? [
+          {
+            title: 'New starters to enrol',
+            sub:
+              `Invited, not yet enrolled` +
+              (declinedCount > 0 ? ` · ${declinedCount} declined — recorded, not chased` : '') +
+              (roster.members.length >= 200 ? ' · first 200 shown' : ''),
+            count: String(invitedCount),
+            icon: 'ph ph-user-plus', skin: tone('green'), to: 'roster' as const,
+          },
+        ]
+      : []),
   ]
 
   /* The cycle is the console's spine: a file goes out, it sits on someone's
@@ -176,7 +208,7 @@ export function ConsoleDashboard() {
         }}
       >
         <div>
-          <Kicker size={9.5}>DEDUCTION CYCLE · AUGUST</Kicker>
+          <Kicker size={9.5}>DEDUCTION CYCLE · {monthName(dash.cycle?.period).toUpperCase()}</Kicker>
           <Panel pad={16} style={{ marginTop: 9 }}>
             {cycle.map((c, i) => {
               const last = i === cycle.length - 1
@@ -233,31 +265,6 @@ export function ConsoleDashboard() {
           </Panel>
         </div>
 
-        <div>
-          <Kicker size={9.5}>MEMBERSHIP MOVEMENT · AUGUST</Kicker>
-          <Panel pad={16} style={{ marginTop: 9, padding: '4px 16px' }}>
-            {MOVEMENT.map((m, i) => {
-              const skin = tone(m.tone)
-              return (
-                <div
-                  key={m.k}
-                  style={{
-                    display: 'flex', alignItems: 'center', gap: 11, padding: '12px 0',
-                    borderBottom: `1px solid ${i === MOVEMENT.length - 1 ? 'transparent' : C.line7}`,
-                  }}
-                >
-                  <Icon name={m.icon} size={17} color={skin.ic} />
-                  <span style={{ flex: 1, fontSize: 13.5, fontWeight: 500 }}>{m.k}</span>
-                  <Mono size={14} weight={500} color={skin.ic}>{m.v}</Mono>
-                </div>
-              )
-            })}
-            <div style={{ padding: '12px 0 14px', fontSize: 12, lineHeight: 1.5, color: C.faint }}>
-              Movement changes next month's schedule total. Leavers keep membership for 60 days of grace unless you
-              close it.
-            </div>
-          </Panel>
-        </div>
       </div>
     </>
   )
