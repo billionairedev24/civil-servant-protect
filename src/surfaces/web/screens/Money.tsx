@@ -107,7 +107,7 @@ export function WebContributions() {
           <PageTitle>{t.paid_title}</PageTitle>
           <PageSub>{t.paid_sub}</PageSub>
         </div>
-        <button type="button" className="btn btn-secondary" style={{ height: 42, padding: '0 18px', fontSize: 14, gap: 8 }} onClick={downloadStatement}>
+        <button type="button" className="btn btn-md btn-secondary" style={{ gap: 8 }} onClick={downloadStatement}>
           <Icon name="ph ph-download-simple" size={16} color={C.g} />
           {t.download}
         </button>

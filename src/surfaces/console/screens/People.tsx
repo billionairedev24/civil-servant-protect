@@ -209,6 +209,7 @@ function DetailFact({ label, value }: { label: string; value: string }) {
 
 export function ConsoleRoster() {
   const { rfilter, set, go } = useConsole()
+  const { can } = useAuth()
   const [search, setSearch] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const { data: dash } = useLive(useSponsorDashboard())
@@ -256,15 +257,20 @@ export function ConsoleRoster() {
             {counts.notDeducted.toLocaleString('en-NG')} not in the last file
           </PageSub>
         </div>
-        <button
-          type="button"
-          className="btn btn-sm btn-primary"
-          style={{ height: 44, padding: '0 18px', gap: 7 }}
-          onClick={() => go('members')}
-        >
-          <Icon name="ph ph-user-plus" size={16} />
-          Add members
-        </button>
+        {/* The members screen enrols and removes, which needs MEMBERS_MANAGE —
+            so a preparer, an approver or a viewer is not offered a button to a
+            screen their role cannot open. */}
+        {can('MEMBERS_MANAGE') && (
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            style={{ height: 44, padding: '0 18px', gap: 7 }}
+            onClick={() => go('members')}
+          >
+            <Icon name="ph ph-user-plus" size={16} />
+            Add members
+          </button>
+        )}
       </div>
 
       <div
@@ -608,7 +614,7 @@ export function ConsoleMembers() {
           <button
             type="button"
             className="btn btn-md btn-primary"
-            style={{ width: '100%', marginTop: 16, height: 50, gap: 8 }}
+            style={{ width: '100%', marginTop: 16, height: 46, gap: 8 }}
             disabled={!mayEnrol || !complete || enrol.isPending}
             title={can('MEMBERS_MANAGE') ? undefined : 'Your role cannot enrol members.'}
             onClick={assistOne}
@@ -689,7 +695,7 @@ export function ConsoleMembers() {
             type="button"
             className="btn btn-sm"
             style={{
-              width: '100%', marginTop: 14, height: 48, border: `1.5px solid ${C.clay}`,
+              width: '100%', marginTop: 14, height: 46, border: `1.5px solid ${C.clay}`,
               background: C.white, color: C.clay,
             }}
             disabled={!mayEnrol || !found || !lastDay || leave.isPending}

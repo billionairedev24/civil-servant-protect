@@ -12,8 +12,10 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import ng.csp.api.auth.Role;
 import ng.csp.api.auth.SessionUser;
 import ng.csp.api.member.MemberService;
+import ng.csp.api.web.ApiException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -45,6 +47,26 @@ public class SponsorController {
   @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")
   public SponsorService.Dashboard dashboard(SessionUser session) {
     return sponsors.dashboard(session.requireSponsorId());
+  }
+
+  /**
+   * The scheme-wide dashboard for CSP operations: every sponsor's dashboard, summed, plus the
+   * benefit-case queue counts.
+   *
+   * <p>Operations only. The annotation admits every sponsor role too — they hold
+   * {@code SPONSOR_READ} — but a sponsor-scoped session must never see another MDA's figures,
+   * and the dashboard endpoint it may call is {@code /sponsors/me/dashboard}. Authorities are
+   * permissions only (see SecurityConfig), so no role can be named in the annotation; the role
+   * is checked here, on the session the server built. The assessor is refused by the annotation
+   * itself — it holds no {@code SPONSOR_READ} — and by this check.
+   */
+  @GetMapping("/operations/dashboard")
+  @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")
+  public SponsorService.SchemeDashboard schemeDashboard(SessionUser session) {
+    if (session.role() != Role.CSP_ADMIN) {
+      throw ApiException.forbidden("This view is for scheme operations.");
+    }
+    return sponsors.schemeDashboard();
   }
 
   public record ScheduleRowBody(

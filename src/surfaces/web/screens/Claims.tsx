@@ -245,8 +245,7 @@ export function WebBenefitCase() {
         {clStep > 0 && clStep < 4 && (
           <button
             type="button"
-            className="btn btn-secondary"
-            style={{ height: 46, padding: '0 20px', fontSize: 15 }}
+            className="btn btn-lg btn-secondary"
             onClick={() => set({ clStep: Math.max(0, clStep - 1) })}
           >
             {t.back}
@@ -254,8 +253,8 @@ export function WebBenefitCase() {
         )}
         <button
           type="button"
-          className="btn btn-primary"
-          style={{ height: 46, padding: '0 24px', fontSize: 15, opacity: busy ? 0.7 : 1 }}
+          className="btn btn-lg btn-primary"
+          style={{ opacity: busy ? 0.7 : 1 }}
           // Held until every paper is in: a case finished with documents
           // outstanding sits at reported and nobody is told why.
           disabled={busy || (clStep === 2 && docs.length > 0 && benefitCase.outstanding > 0)}

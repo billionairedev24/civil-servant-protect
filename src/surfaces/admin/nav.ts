@@ -25,28 +25,51 @@ export interface AdminNavItem {
 }
 
 export const ADMIN_NAV: readonly AdminNavItem[] = [
-  { id: 'dash', label: 'Dashboard', group: 'OVERSIGHT', icon: 'ph ph-squares-four' },
-  { id: 'upload', label: 'Schedule oversight', group: 'OVERSIGHT', icon: 'ph ph-upload-simple' },
-  { id: 'recon', label: 'Reconciliation oversight', group: 'OVERSIGHT', icon: 'ph ph-git-diff', badge: 'recon' },
-  { id: 'remit', label: 'Remittances', group: 'OVERSIGHT', icon: 'ph ph-receipt' },
+  { id: 'dash', label: 'Dashboard', group: 'OVERSIGHT', icon: 'ph ph-squares-four', needs: 'SPONSOR_READ' },
+  { id: 'upload', label: 'Schedule oversight', group: 'OVERSIGHT', icon: 'ph ph-upload-simple', needs: 'SPONSOR_READ' },
+  { id: 'recon', label: 'Reconciliation oversight', group: 'OVERSIGHT', icon: 'ph ph-git-diff', badge: 'recon', needs: 'SPONSOR_READ' },
+  { id: 'remit', label: 'Remittances', group: 'OVERSIGHT', icon: 'ph ph-receipt', needs: 'SPONSOR_READ' },
   /*
    * Deciding benefit cases is the scheme admin's queue, not an HR officer's:
    * every MDA's cases, the evidence itself, and the decision. The nav only
    * offers it to an account that holds BENEFIT_CASE_READ_ANY.
    */
   { id: 'assessing', label: 'Decide benefit cases', group: 'BENEFIT CASES', icon: 'ph ph-gavel', needs: 'BENEFIT_CASE_READ_ANY' },
-  { id: 'settings', label: 'Tiers, rules and roles', group: 'SCHEME', icon: 'ph ph-sliders-horizontal' },
-  { id: 'reports', label: 'Reports', group: 'SCHEME', icon: 'ph ph-chart-bar' },
+  { id: 'settings', label: 'Tiers, rules and roles', group: 'SCHEME', icon: 'ph ph-sliders-horizontal', needs: 'ROLES_MANAGE' },
+  { id: 'reports', label: 'Reports', group: 'SCHEME', icon: 'ph ph-chart-bar', needs: 'SPONSOR_READ' },
 ]
+
+/**
+ * The permission a screen needs before it may open at all under /admin — the
+ * route guard's half of the same rule the nav filter applies. The oversight
+ * screens need SPONSOR_READ, which the assessor does not hold: offered them,
+ * every one starts from the sponsor dashboard and 403s. Settings needs
+ * ROLES_MANAGE for the same reason — the assessor's calls to the console-user
+ * list and the audit trail are both refused. See CONSOLE_SCREEN_NEEDS for the
+ * /console half of this map.
+ */
+export const ADMIN_SCREEN_NEEDS: Record<ConsoleScreen, string | null> = {
+  dash: 'SPONSOR_READ',
+  upload: 'SPONSOR_READ',
+  recon: 'SPONSOR_READ',
+  exception: 'SPONSOR_READ',
+  remit: 'SPONSOR_READ',
+  roster: 'SPONSOR_READ',
+  members: 'MEMBERS_MANAGE',
+  claims: 'SPONSOR_READ',
+  assessing: 'BENEFIT_CASE_READ_ANY',
+  settings: 'ROLES_MANAGE',
+  reports: 'SPONSOR_READ',
+}
 
 export const ADMIN_GROUPS = ['OVERSIGHT', 'BENEFIT CASES', 'SCHEME'] as const
 
 /** A scheme admin is usually at a desk, but the same screens reflow to a phone frame. */
-export const ADMIN_TABS: readonly { label: string; to: ConsoleScreen; icon: string }[] = [
-  { label: 'Home', to: 'dash', icon: 'squares-four' },
-  { label: 'Collect', to: 'recon', icon: 'git-diff' },
-  { label: 'Cases', to: 'assessing', icon: 'gavel' },
-  { label: 'More', to: 'settings', icon: 'dots-three-circle' },
+export const ADMIN_TABS: readonly { label: string; to: ConsoleScreen; icon: string; needs?: string }[] = [
+  { label: 'Home', to: 'dash', icon: 'squares-four', needs: 'SPONSOR_READ' },
+  { label: 'Collect', to: 'recon', icon: 'git-diff', needs: 'SPONSOR_READ' },
+  { label: 'Cases', to: 'assessing', icon: 'gavel', needs: 'BENEFIT_CASE_READ_ANY' },
+  { label: 'More', to: 'settings', icon: 'dots-three-circle', needs: 'ROLES_MANAGE' },
 ]
 
 /** The route each screen owns under /admin. Screens the nav does not list are

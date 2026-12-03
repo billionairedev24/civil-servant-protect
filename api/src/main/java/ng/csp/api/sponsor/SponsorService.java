@@ -132,6 +132,63 @@ public class SponsorService {
     return new ExceptionSummary(0, 0, Map.of());
   }
 
+  public record SchemeTotals(int sponsors, int members, long openExceptions, long scheduledMinor) {}
+
+  public record SchemeCaseCounts(int toDecide, int toPay, int waitingPapers, int paidThisYear) {}
+
+  public record SchemeDashboard(
+      List<Dashboard> sponsors, SchemeTotals totals, SchemeCaseCounts cases) {}
+
+  /**
+   * The scheme-wide dashboard for CSP operations: every sponsor's dashboard, summed, plus the
+   * benefit-case queue counted by what it is waiting for.
+   *
+   * <p>Operations only — see the controller, which refuses any other role. A sponsor officer
+   * must never see this: the per-sponsor dashboards carry another MDA's figures. The case
+   * counts are the queue's own states: {@code verifying} is a case waiting for a decision,
+   * {@code approved} is one waiting for operations to pay it, {@code reported} is one still
+   * missing papers.
+   */
+  public SchemeDashboard schemeDashboard() {
+    var dashboards =
+        db.sql("SELECT id FROM sponsors ORDER BY name")
+            .query(UUID.class)
+            .list()
+            .stream()
+            .map(this::dashboard)
+            .toList();
+
+    var totals =
+        new SchemeTotals(
+            dashboards.size(),
+            dashboards.stream().mapToInt(d -> d.roster().members()).sum(),
+            dashboards.stream().mapToLong(d -> d.exceptions().open()).sum(),
+            dashboards.stream()
+                .mapToLong(d -> d.cycle() == null ? 0 : d.cycle().scheduledMinor())
+                .sum());
+
+    var cases =
+        db.sql(
+                """
+                SELECT count(*) FILTER (WHERE status = 'verifying')::int AS to_decide,
+                       count(*) FILTER (WHERE status = 'approved')::int AS to_pay,
+                       count(*) FILTER (WHERE status = 'reported')::int AS waiting,
+                       count(*) FILTER (WHERE status = 'paid'
+                                          AND paid_at >= date_trunc('year', now()))::int AS paid_year
+                  FROM benefit_cases
+                """)
+            .query(
+                (rs, n) ->
+                    new SchemeCaseCounts(
+                        rs.getInt("to_decide"),
+                        rs.getInt("to_pay"),
+                        rs.getInt("waiting"),
+                        rs.getInt("paid_year")))
+            .single();
+
+    return new SchemeDashboard(dashboards, totals, cases);
+  }
+
   // ── Schedule upload ────────────────────────────────────────────────────────
 
   public record ScheduleRow(String serviceNo, String name, long amountMinor) {}

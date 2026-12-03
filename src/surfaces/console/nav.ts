@@ -24,26 +24,61 @@ export interface ConsoleNavItem {
  * resolve under /console.
  */
 export const CONSOLE_NAV: readonly ConsoleNavItem[] = [
-  { id: 'dash', label: 'Dashboard', group: 'COLLECT', icon: 'ph ph-squares-four' },
-  { id: 'upload', label: 'Monthly schedule', group: 'COLLECT', icon: 'ph ph-upload-simple' },
-  { id: 'recon', label: 'Reconciliation', group: 'COLLECT', icon: 'ph ph-git-diff', badge: 'recon' },
-  { id: 'exception', label: 'Exception detail', group: 'COLLECT', icon: 'ph ph-warning-diamond' },
-  { id: 'remit', label: 'Remittances', group: 'COLLECT', icon: 'ph ph-receipt' },
-  { id: 'roster', label: 'Members', group: 'PEOPLE', icon: 'ph ph-users-three' },
-  { id: 'members', label: 'Add / remove', group: 'PEOPLE', icon: 'ph ph-user-plus' },
-  { id: 'claims', label: 'Benefit requests', group: 'PEOPLE', icon: 'ph ph-first-aid-kit', badge: 'claims' },
-  { id: 'reports', label: 'Reports', group: 'ADMIN', icon: 'ph ph-chart-bar' },
+  { id: 'dash', label: 'Dashboard', group: 'COLLECT', icon: 'ph ph-squares-four', needs: 'SPONSOR_READ' },
+  { id: 'upload', label: 'Monthly schedule', group: 'COLLECT', icon: 'ph ph-upload-simple', needs: 'SPONSOR_READ' },
+  { id: 'recon', label: 'Reconciliation', group: 'COLLECT', icon: 'ph ph-git-diff', badge: 'recon', needs: 'SPONSOR_READ' },
+  { id: 'exception', label: 'Exception detail', group: 'COLLECT', icon: 'ph ph-warning-diamond', needs: 'SPONSOR_READ' },
+  { id: 'remit', label: 'Remittances', group: 'COLLECT', icon: 'ph ph-receipt', needs: 'SPONSOR_READ' },
+  { id: 'roster', label: 'Members', group: 'PEOPLE', icon: 'ph ph-users-three', needs: 'SPONSOR_READ' },
+  { id: 'members', label: 'Add / remove', group: 'PEOPLE', icon: 'ph ph-user-plus', needs: 'MEMBERS_MANAGE' },
+  { id: 'claims', label: 'Benefit requests', group: 'PEOPLE', icon: 'ph ph-first-aid-kit', badge: 'claims', needs: 'SPONSOR_READ' },
+  { id: 'reports', label: 'Reports', group: 'ADMIN', icon: 'ph ph-chart-bar', needs: 'SPONSOR_READ' },
 ]
+
+/**
+ * The permission a screen needs before it may open at all — the route guard's
+ * half of the same rule the nav filter applies. A screen with no `needs` here
+ * (null) needs only the console's own scope: a sponsor-side session for
+ * /console, any console session for /admin. The map is keyed by screen rather
+ * than by nav item so screens reached by a link rather than the nav — the
+ * exception detail, the members screen — are guarded the same way.
+ */
+export const CONSOLE_SCREEN_NEEDS: Record<ConsoleScreen, string | null> = {
+  dash: 'SPONSOR_READ',
+  upload: 'SPONSOR_READ',
+  recon: 'SPONSOR_READ',
+  exception: 'SPONSOR_READ',
+  remit: 'SPONSOR_READ',
+  roster: 'SPONSOR_READ',
+  members: 'MEMBERS_MANAGE',
+  claims: 'SPONSOR_READ',
+  assessing: 'BENEFIT_CASE_READ_ANY',
+  settings: 'ROLES_MANAGE',
+  reports: 'SPONSOR_READ',
+}
+
+/**
+ * The first nav item the session may use, for landing a role on its own home
+ * screen rather than on a screen that refuses it: the assessor lands on the
+ * benefit-case queue, not on a dashboard that 403s.
+ */
+export function firstAvailableScreen(
+  items: readonly { id: ConsoleScreen; needs?: string | null }[],
+  can: (permission: string) => boolean,
+): ConsoleScreen | null {
+  const hit = items.find((n) => !n.needs || can(n.needs))
+  return hit?.id ?? null
+}
 
 export const CONSOLE_GROUPS = ['COLLECT', 'PEOPLE', 'ADMIN'] as const
 
 /** An HR officer in a state secretariat is often on a handset, so the same
     screens reflow into a phone frame rather than getting a cut-down app. */
-export const CONSOLE_TABS: readonly { label: string; to: ConsoleScreen; icon: string }[] = [
-  { label: 'Home', to: 'dash', icon: 'squares-four' },
-  { label: 'Collect', to: 'recon', icon: 'git-diff' },
-  { label: 'Members', to: 'roster', icon: 'users-three' },
-  { label: 'More', to: 'reports', icon: 'dots-three-circle' },
+export const CONSOLE_TABS: readonly { label: string; to: ConsoleScreen; icon: string; needs?: string }[] = [
+  { label: 'Home', to: 'dash', icon: 'squares-four', needs: 'SPONSOR_READ' },
+  { label: 'Collect', to: 'recon', icon: 'git-diff', needs: 'SPONSOR_READ' },
+  { label: 'Members', to: 'roster', icon: 'users-three', needs: 'SPONSOR_READ' },
+  { label: 'More', to: 'reports', icon: 'dots-three-circle', needs: 'SPONSOR_READ' },
 ]
 
 /** The route each console screen owns. The console lives under /console so it

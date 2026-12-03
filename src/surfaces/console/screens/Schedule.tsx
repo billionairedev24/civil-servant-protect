@@ -212,7 +212,7 @@ export function ConsoleSchedule() {
             <button
               type="button"
               className="btn btn-md btn-primary"
-              style={{ width: '100%', height: 50, gap: 8 }}
+              style={{ width: '100%', height: 46, gap: 8 }}
               disabled={!maySend || !parsed || upload.isPending}
               title={maySend ? undefined : 'Your role cannot send a schedule.'}
               onClick={send}
@@ -223,7 +223,7 @@ export function ConsoleSchedule() {
             <button
               type="button"
               className="btn btn-secondary"
-              style={{ width: '100%', height: 46, fontSize: 14, gap: 8 }}
+              style={{ alignSelf: 'flex-start', height: 46, fontSize: 14, gap: 8 }}
               /* The check is the file as read, as a file: what was parsed —
                  service numbers, names, amounts — so the officer can look it
                  over in a spreadsheet before sending. Nothing to download

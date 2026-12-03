@@ -1,12 +1,19 @@
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import type { CspApi } from './client'
+/*
+ * The session decides which dashboard a console may call, so the query hooks
+ * read it — which makes this module and auth.tsx import each other. That
+ * cycle is safe: neither module touches the other's binding while it is being
+ * evaluated; both are used only inside function bodies, after both have loaded.
+ */
+import { useAuth } from './auth'
 import { useApi } from './provider'
 import type {
   AssistedJoining, BatchDetail, BenefitCase, BenefitCaseQueueItem, BeneficiarySet,
   ConsentReadBack, CycleRow, DemoOutbox, IngestResult, Leaver,
   Ledger, MandateRegister, MandateView, MemberDetail, MemberSummary, MyBenefitCase, OutboxMessage, PayrollBatches, ProtectionCard, ReconcileResult, Reconciliation, RollFile,
   Roster,
-  ScheduleBatch, ScheduleRow, SponsorBenefitCases, SponsorDashboard,
+  ScheduleBatch, ScheduleRow, SchemeDashboard, SponsorBenefitCases, SponsorDashboard,
 } from './types'
 
 /**
@@ -32,6 +39,7 @@ export const keys = {
   benefitCase: (ref: string) => ['benefit-case', ref] as const,
   sponsor: () => ['sponsor'] as const,
   dashboard: () => [...keys.sponsor(), 'dashboard'] as const,
+  schemeDashboard: () => ['scheme', 'dashboard'] as const,
   roster: (sponsorId: string, search: string, limit = 50) => [...keys.sponsor(), 'roster', sponsorId, search, limit] as const,
   memberDetail: (sponsorId: string, memberId: string) =>
     [...keys.sponsor(), 'member', sponsorId, memberId] as const,
@@ -341,15 +349,60 @@ export function useRemoveDependant() {
  * Polled, unlike anything member-side: an officer leaves this open while a
  * colleague works the same queue, and a count that is five minutes stale is how
  * two people resolve the same exception twice.
+ *
+ * Which dashboard depends on the session, and the hook itself decides — a
+ * screen that fired `/sponsors/me/dashboard` for an unscoped session would
+ * 403 on every console screen, which is the wall Ops hit. A sponsor-scoped
+ * session reads its own MDA; an operations session reads the scheme
+ * dashboard and takes the sponsor under oversight from it, so the oversight
+ * screens keep working from the same shape and the same sponsor id the
+ * `/{sponsorId}` endpoints take; any other session reads nothing at all.
+ * The hook stays disabled until the session has loaded, so it never fires
+ * the sponsor endpoint before it knows the session has no sponsor.
  */
 export function useSponsorDashboard(): UseQueryResult<SponsorDashboard> {
   const { api } = useApi()
-  return useQuery({
+  const { session } = useAuth()
+  const scoped = session?.sponsorId != null
+  const isOps = session?.role === 'csp_admin'
+  const sponsorQuery = useQuery({
     queryKey: keys.dashboard(),
     queryFn: () => api!.sponsorDashboard(),
     staleTime: 15_000,
     refetchInterval: 60_000,
-    ...shared(api),
+    enabled: api !== null && session != null && scoped,
+  })
+  const schemeQuery = useQuery({
+    queryKey: keys.schemeDashboard(),
+    queryFn: () => api!.schemeDashboard(),
+    staleTime: 15_000,
+    refetchInterval: 60_000,
+    enabled: api !== null && session != null && !scoped && isOps,
+  })
+  if (scoped) return sponsorQuery
+  // One MDA in the demo: the sponsor under oversight is the scheme's first.
+  // The scheme view itself comes from useSchemeDashboard, not from here.
+  return { ...schemeQuery, data: schemeQuery.data?.sponsors[0] } as UseQueryResult<SponsorDashboard>
+}
+
+/**
+ * The scheme-wide dashboard for CSP operations: every sponsor's dashboard,
+ * summed, plus the benefit-case queue counts.
+ *
+ * Operations only, and the hook stays disabled for any other session — the
+ * endpoint refuses a sponsor officer, and the assessor's dashboard is the
+ * benefit-case queue, not this. Polled like the sponsor dashboard, for the
+ * same reason: two people working one queue.
+ */
+export function useSchemeDashboard(): UseQueryResult<SchemeDashboard> {
+  const { api } = useApi()
+  const { session } = useAuth()
+  return useQuery({
+    queryKey: keys.schemeDashboard(),
+    queryFn: () => api!.schemeDashboard(),
+    staleTime: 15_000,
+    refetchInterval: 60_000,
+    enabled: api !== null && session != null && session.role === 'csp_admin',
   })
 }
 
@@ -439,6 +492,7 @@ export function useCycles(sponsorId: string): UseQueryResult<{ cycles: CycleRow[
 export function usePayrollBatches(
   sponsorId: string,
   params: { month?: string; status?: string; type?: string } = {},
+  enabled = true,
 ): UseQueryResult<PayrollBatches> {
   const { api } = useApi()
   return useQuery({
@@ -446,6 +500,10 @@ export function usePayrollBatches(
     queryFn: () => api!.payrollBatches(sponsorId, params),
     staleTime: 60_000,
     ...sharedForSponsor(api, sponsorId),
+    // A caller that only wants the list for one role's next step — the
+    // approver's drafts on the dashboard — disables it for everyone else,
+    // so the read is never fired for a role that has no use for it.
+    enabled: enabled && api !== null && UUID.test(sponsorId),
   })
 }
 
@@ -568,15 +626,20 @@ export function useReconcileBatch(sponsorId: string) {
   })
 }
 
-/** The benefit officer's queue. A different role, reading every sponsor's benefit cases. */
+/** The benefit officer's queue. A different role, reading every sponsor's benefit cases.
+ *
+ * Gated on the permission, not just on the route: a sponsor officer holds no
+ * BENEFIT_CASE_READ_ANY, so the queue stays disabled for them rather than
+ * firing a call the endpoint refuses. */
 export function useBenefitCaseQueue(
 ): UseQueryResult<{ cases: BenefitCaseQueueItem[] }> {
   const { api } = useApi()
+  const { session } = useAuth()
   return useQuery({
     queryKey: keys.benefitCaseQueue(),
     queryFn: () => api!.benefitCaseQueue(),
     staleTime: 30_000,
-    ...shared(api),
+    enabled: api !== null && session?.permissions.includes('BENEFIT_CASE_READ_ANY') === true,
   })
 }
 

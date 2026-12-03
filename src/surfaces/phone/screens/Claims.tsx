@@ -259,7 +259,7 @@ export function BenefitCaseScreen() {
       <div style={{ display: 'flex', paddingTop: 12 }}>
         <button
           type="button"
-          className="btn btn-xl btn-primary"
+          className="btn btn-lg btn-primary"
           style={{ flex: 1, opacity: busy ? 0.7 : 1 }}
           /*
            * Barred while the case is being opened or a paper is in flight, and

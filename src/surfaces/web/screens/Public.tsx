@@ -309,8 +309,8 @@ export function WebSignIn() {
 
           <button
             type="button"
-            className="btn btn-primary"
-            style={{ marginTop: 22, height: 48, padding: '0 26px', fontSize: 15.5 }}
+            className="btn btn-lg btn-primary"
+            style={{ marginTop: 22 }}
             disabled={busy || resuming || identifier.trim() === ''}
             onClick={() => void find()}
           >
@@ -383,8 +383,8 @@ export function WebSignIn() {
               </div>
               <button
                 type="button"
-                className="btn btn-primary"
-                style={{ marginTop: 22, height: 48, padding: '0 26px', fontSize: 15.5 }}
+                className="btn btn-lg btn-primary"
+                style={{ marginTop: 22 }}
                 onClick={startAgain}
               >
                 Start again
@@ -430,8 +430,7 @@ export function WebSignIn() {
               <div style={{ display: 'flex', gap: 10, marginTop: 22, flexWrap: 'wrap' }}>
                 <button
                   type="button"
-                  className="btn btn-primary"
-                  style={{ height: 48, padding: '0 26px', fontSize: 15.5 }}
+                  className="btn btn-lg btn-primary"
                   disabled={busy || !resolved.maskedPhone}
                   onClick={() => void send()}
                 >
@@ -439,8 +438,7 @@ export function WebSignIn() {
                 </button>
                 <button
                   type="button"
-                  className="btn btn-secondary"
-                  style={{ height: 48, padding: '0 20px', fontSize: 15.5 }}
+                  className="btn btn-lg btn-secondary"
                   onClick={startAgain}
                 >
                   This isn’t me
@@ -544,8 +542,7 @@ export function WebSignIn() {
           <div style={{ display: 'flex', gap: 10, marginTop: 24, flexWrap: 'wrap' }}>
             <button
               type="button"
-              className="btn btn-primary"
-              style={{ height: 48, padding: '0 26px', fontSize: 15.5 }}
+              className="btn btn-lg btn-primary"
               disabled={busy || code.length !== 6}
               onClick={() => void verify()}
             >
@@ -576,8 +573,8 @@ export function WebSignIn() {
               </div>
               <button
                 type="button"
-                className="btn btn-primary"
-                style={{ marginTop: 22, height: 48, padding: '0 26px', fontSize: 15.5 }}
+                className="btn btn-lg btn-primary"
+                style={{ marginTop: 22 }}
                 onClick={startAgain}
               >
                 Done
@@ -637,8 +634,7 @@ export function WebSignIn() {
               <div style={{ display: 'flex', gap: 10, marginTop: 22, flexWrap: 'wrap' }}>
                 <button
                   type="button"
-                  className="btn btn-primary"
-                  style={{ height: 48, padding: '0 26px', fontSize: 15.5 }}
+                  className="btn btn-lg btn-primary"
                   disabled={busy || !preview || !tier}
                   onClick={() => void confirm()}
                 >
@@ -646,8 +642,7 @@ export function WebSignIn() {
                 </button>
                 <button
                   type="button"
-                  className="btn btn-secondary"
-                  style={{ height: 48, padding: '0 20px', fontSize: 15.5 }}
+                  className="btn btn-lg btn-secondary"
                   disabled={busy}
                   onClick={() => void decline()}
                 >
@@ -682,8 +677,8 @@ export function WebSignIn() {
           )}
           <button
             type="button"
-            className="btn btn-primary"
-            style={{ marginTop: 22, height: 48, padding: '0 26px', fontSize: 15.5 }}
+            className="btn btn-lg btn-primary"
+            style={{ marginTop: 22 }}
             onClick={() => go('home')}
           >
             Open my dashboard
@@ -830,8 +825,8 @@ export function WebNextOfKin() {
 
           <button
             type="button"
-            className="btn btn-primary"
-            style={{ marginTop: 20, height: 48, padding: '0 26px', fontSize: 15.5 }}
+            className="btn btn-lg btn-primary"
+            style={{ marginTop: 20 }}
             disabled={busy || cspId.length < 6 || msisdn.replace(/\D/g, '').length < 10}
             onClick={() => void ask()}
           >
@@ -863,8 +858,8 @@ export function WebNextOfKin() {
           </div>
           <button
             type="button"
-            className="btn btn-primary"
-            style={{ marginTop: 18, height: 48, padding: '0 26px', fontSize: 15.5 }}
+            className="btn btn-lg btn-primary"
+            style={{ marginTop: 18 }}
             disabled={busy || code.length !== 6}
             onClick={() => void verify()}
           >

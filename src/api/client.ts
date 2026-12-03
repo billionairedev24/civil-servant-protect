@@ -14,7 +14,7 @@ import type {
   JoiningChallenge, JoiningResolved, JoiningStatus, JoiningVerified, Leaver, Ledger, MandateRegister, MandateView, MemberDetail, MemberSummary, MyBenefitCase,
   IngestResult, Paid, PayrollBatches,
   ProtectionCard,
-  ReconcileResult, Reconciliation, RemovedDependant, Remittance, RollFile, Roster, ScheduleBatch, ScheduleRow, Session,
+  ReconcileResult, Reconciliation, RemovedDependant, Remittance, RollFile, Roster, ScheduleBatch, ScheduleRow, SchemeDashboard, Session,
   SponsorBenefitCases, SponsorDashboard, Tokens,
 } from './types'
 import { UserFacingError } from './problems'
@@ -69,8 +69,8 @@ export function webFile(file: File): UploadFile {
 }
 
 export interface TokenStore {
-  read(): { accessToken: string; refreshToken?: string } | null
-  write(tokens: { accessToken: string; refreshToken?: string }): void
+  read(): { accessToken: string; refreshToken?: string; idToken?: string } | null
+  write(tokens: { accessToken: string; refreshToken?: string; idToken?: string }): void
   clear(): void
 }
 
@@ -82,9 +82,14 @@ export interface TokenStore {
  * readable by any script that gets onto the page. Losing the session on refresh
  * is the correct trade here — the spec asks for a 20-minute idle timeout for
  * exactly this reason.
+ *
+ * The whole console token set lives here: the access token, the refresh token
+ * (revoked at sign-out — a retained one could mint a new access token after
+ * the server session ended), and the ID token, which sign-out hands back to
+ * the authorization server as the logout hint.
  */
 export function memoryTokenStore(): TokenStore {
-  let held: { accessToken: string; refreshToken?: string } | null = null
+  let held: { accessToken: string; refreshToken?: string; idToken?: string } | null = null
   return {
     read: () => held,
     write: (tokens) => {
@@ -165,6 +170,10 @@ export function deviceTokenStore(): TokenStore {
       }
       return null
     },
+    // A member holds an access token and nothing else: no refresh token, no
+    // ID token — the verification session is the whole session (Appendix
+    // B.1), so anything else a caller passes in is dropped here, and there
+    // is nothing to revoke or hand back at sign-out.
     write: (tokens) => {
       access = tokens.accessToken
       storeSession(access)
@@ -327,9 +336,28 @@ export class CspApi {
     return tokens
   }
 
-  /** For the console, whose tokens are minted by the authorization server rather than by us. */
-  adopt(accessToken: string): void {
-    this.tokens.write({ accessToken })
+  /**
+   * For the console, whose tokens are minted by the authorization server rather than by us.
+   *
+   * The whole set, not just the access token: the refresh token, which
+   * sign-out revokes before it is dropped (a retained one could mint a new
+   * access token after the server session ended), and the ID token, which
+   * sign-out hands back as the logout hint. All three live in memory only.
+   */
+  adopt(tokens: { accessToken: string; refreshToken?: string; idToken?: string }): void {
+    this.tokens.write(tokens)
+  }
+
+  /**
+   * The tokens this surface currently holds, for sign-out: the ID token is
+   * the logout hint and the refresh token is revoked before it is dropped.
+   *
+   * The object the store holds — read-only for the caller, and gone the
+   * moment signOut() runs, so read it first. A member surface holds an
+   * access token and nothing else.
+   */
+  heldTokens(): { accessToken: string; refreshToken?: string; idToken?: string } | null {
+    return this.tokens.read()
   }
 
   signOut(): void {
@@ -511,6 +539,18 @@ export class CspApi {
 
   sponsorDashboard(): Promise<SponsorDashboard> {
     return this.call('GET', '/v1/sponsors/me/dashboard')
+  }
+
+  /**
+   * The scheme-wide dashboard for CSP operations: every sponsor's dashboard,
+   * summed, plus the benefit-case queue counts.
+   *
+   * <p>Operations only, enforced server-side. A sponsor officer calling it is
+   * refused — their dashboard is {@link #sponsorDashboard} — and the
+   * assessor never calls it at all: the benefit-case queue is their dashboard.
+   */
+  schemeDashboard(): Promise<SchemeDashboard> {
+    return this.call('GET', '/v1/operations/dashboard')
   }
 
   reconciliation(sponsorId: string, cycleId: string): Promise<Reconciliation> {

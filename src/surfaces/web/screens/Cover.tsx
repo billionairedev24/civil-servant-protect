@@ -82,10 +82,10 @@ export function WebDashboard() {
         </div>
         <button
           type="button"
-          className="btn"
+          className="btn btn-sm"
           style={{
-            height: 42, padding: '0 20px', border: `1.5px solid ${C.clay}`,
-            background: C.white, color: C.clay, fontSize: 14, gap: 8,
+            border: `1.5px solid ${C.clay}`,
+            background: C.white, color: C.clay, gap: 8,
           }}
           onClick={() => go('claim')}
         >
@@ -107,8 +107,8 @@ export function WebDashboard() {
         </div>
         <button
           type="button"
-          className="btn"
-          style={{ height: 38, padding: '0 17px', border: 0, background: C.ochre, color: C.ochreBg, fontSize: 13.5 }}
+          className="btn btn-xs"
+          style={{ border: 0, background: C.ochre, color: C.ochreBg }}
           onClick={() => go(attn.to)}
         >
           {attn.cta}
@@ -124,8 +124,8 @@ export function WebDashboard() {
           </div>
           <button
             type="button"
-            className="btn btn-on-green"
-            style={{ marginTop: 16, height: 38, padding: '0 16px', fontSize: 13.5 }}
+            className="btn btn-xs btn-on-green"
+            style={{ marginTop: 16 }}
             onClick={() => go('benefits')}
           >
             {t.see_cover}
@@ -213,8 +213,8 @@ export function WebDashboard() {
           <div style={{ flex: 1 }} />
           <button
             type="button"
-            className="btn btn-secondary"
-            style={{ marginTop: 14, alignSelf: 'flex-start', height: 38, padding: '0 17px', fontSize: 13.5 }}
+            className="btn btn-xs btn-secondary"
+            style={{ marginTop: 14, alignSelf: 'flex-start' }}
             onClick={() => go('track')}
           >
             Open benefit case
@@ -413,8 +413,8 @@ export function WebCard() {
                 <button
                   key={a.label}
                   type="button"
-                  className={`btn ${a.primary ? 'btn-primary' : 'btn-secondary'}`}
-                  style={{ height: 38, padding: '0 15px', fontSize: 13, gap: 7 }}
+                  className={`btn btn-xs ${a.primary ? 'btn-primary' : 'btn-secondary'}`}
+                  style={{ gap: 7 }}
                   onClick={a.onClick}
                 >
                   <Icon name={a.icon} size={15} />
@@ -564,7 +564,7 @@ export function WebFamily() {
         <button
           type="button"
           className="btn btn-sm btn-primary"
-          style={{ height: 44, padding: '0 20px', fontSize: 15, gap: 8 }}
+          style={{ gap: 8 }}
           onClick={() => setAdding((open) => !open)}
         >
           <Icon name="ph ph-user-plus" size={17} />
@@ -620,7 +620,7 @@ export function WebFamily() {
           <button
             type="button"
             className="btn btn-sm btn-primary"
-            style={{ height: 44, padding: '0 20px', marginTop: 12 }}
+            style={{ marginTop: 12 }}
             disabled={!person.name.trim() || !person.relation.trim() || !person.dob || add.isPending}
             onClick={() =>
               add.mutate(

@@ -437,14 +437,14 @@ export function BeneConfirmScreen() {
       <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
         <button
           type="button"
-          className="btn btn-xl btn-primary"
+          className="btn btn-lg btn-primary"
           style={{ width: '100%' }}
           disabled={confirm.isPending}
           onClick={yes}
         >
           {confirm.isPending ? '…' : EN_ONLY.beneconf_yes}
         </button>
-        <button type="button" className="btn btn-lg btn-secondary" style={{ width: '100%' }} onClick={() => go('benes')}>
+        <button type="button" className="btn btn-md btn-secondary" style={{ width: '100%' }} onClick={() => go('benes')}>
           {EN_ONLY.beneconf_changed}
         </button>
       </div>

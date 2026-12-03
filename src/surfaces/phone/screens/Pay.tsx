@@ -265,7 +265,7 @@ export function ContributionsScreen() {
 
 
 
-      <button type="button" className="btn btn-lg btn-secondary" style={{ width: '100%', marginTop: 10, gap: 8 }} onClick={downloadStatement}>
+      <button type="button" className="btn btn-md btn-secondary" style={{ width: '100%', marginTop: 10, gap: 8 }} onClick={downloadStatement}>
         <Icon name="ph ph-download-simple" size={17} />
         {t.download}
       </button>

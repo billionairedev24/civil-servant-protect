@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { ApiError } from './client'
 import { clearStoredJoining } from './joiningStore'
+import { beginSignOut, configFromEnv, revokeRefreshToken, type OidcResult } from './oidc'
 import { useApi } from './provider'
 import { keys } from './queries'
 import type {
@@ -55,8 +56,8 @@ interface AuthActions {
   /** The same two steps for a relative claiming on a member who has died. */
   requestKinCode: (cspId: string, msisdn: string) => Promise<{ challengeId: string; devCode?: string }>
   submitKinCode: (challengeId: string, code: string) => Promise<boolean>
-  /** Console: hand over the token the authorization server issued. */
-  adoptConsoleToken: (accessToken: string) => void
+  /** Console: hand over the tokens the authorization server issued. */
+  adoptConsoleToken: (result: OidcResult) => void
   signOut: () => void
   clearError: () => void
   /**
@@ -254,8 +255,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   )
 
   const adoptConsoleToken = useCallback(
-    (accessToken: string) => {
-      api?.adopt(accessToken)
+    (result: OidcResult) => {
+      // The whole set: the access token for API calls, the refresh token
+      // sign-out revokes, and the ID token sign-out hands back as the logout
+      // hint. Until this change only the access token was kept, and the
+      // refresh token was dropped on the floor — nothing retained could
+      // resurrect the session, but nothing could end the server session
+      // either, because the ID token was gone with it.
+      api?.adopt(result)
       setHasToken(true)
       void queryClient.invalidateQueries()
     },
@@ -263,6 +270,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   )
 
   const signOut = useCallback(() => {
+    // The tokens go first: the console half below reads the ID token and the
+    // refresh token out of the store before they are gone.
+    const held = api?.heldTokens() ?? null
     api?.signOut()
     setHasToken(false)
     // A stored joining is a resume for the person who just left. On a shared
@@ -271,6 +281,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Nothing cached survives. On a shared office machine the next person must
     // not see the last one's roster.
     queryClient.clear()
+    // A console session holds an ID token; a member verification session
+    // never does (the member store drops everything but the access token),
+    // so this branch is console-only and the member sign-out above is
+    // already complete at this point.
+    if (held?.idToken) {
+      const { idToken, refreshToken } = held
+      void endConsoleSession({ idToken, refreshToken })
+    }
   }, [api, queryClient])
 
   const can = useCallback(
@@ -312,6 +330,53 @@ export function useAuth(): AuthState & AuthActions {
   const ctx = useContext(Ctx)
   if (!ctx) throw new Error('useAuth must be used inside <AuthProvider>')
   return ctx
+}
+
+/**
+ * End a console session at the authorization server, after the local tokens
+ * are already gone.
+ *
+ * Signing out locally was never enough: the authorization server keeps its
+ * own session in a cookie, and the next authorize request was approved
+ * without a password — signing in again logged straight back in. So this
+ * revokes the refresh token first (the server's logout ends the session but
+ * does not revoke tokens, and a live refresh token could mint a new access
+ * token after the session ended), then drives the browser through the
+ * server's RP-initiated logout, which invalidates the server session and
+ * sends the browser back to /console. The next sign-in is a fresh authorize
+ * request with no server session behind it, and the password is demanded
+ * again.
+ *
+ * Best effort throughout, and local-first: a revocation or logout that fails
+ * is logged, never thrown — the officer is already signed out locally, and a
+ * failed server logout must not sign them back in. When the server cannot be
+ * reached at all, its session lives until it expires on its own.
+ */
+async function endConsoleSession(held: { idToken: string; refreshToken?: string }): Promise<void> {
+  const config = configFromEnv()
+  if (!config) {
+    // eslint-disable-next-line no-console
+    console.error(
+      '[csp] console sign-out could not reach the sign-in service: no issuer configured; signed out locally only',
+    )
+    return
+  }
+  if (held.refreshToken) {
+    const revoked = await revokeRefreshToken(config, held.refreshToken)
+    if (!revoked) {
+      // eslint-disable-next-line no-console
+      console.error(
+        '[csp] console sign-out could not revoke the refresh token; it was dropped locally and expires on its own',
+      )
+    }
+  }
+  const navigated = await beginSignOut(config, held.idToken)
+  if (!navigated) {
+    // eslint-disable-next-line no-console
+    console.error(
+      '[csp] console sign-out could not reach the sign-in service; signed out locally only — the server session may still be live until it expires',
+    )
+  }
 }
 
 /**

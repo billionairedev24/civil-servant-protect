@@ -11,8 +11,11 @@ import { BP, useMediaQuery } from '../../components/useMediaQuery'
 import type { SponsorId } from '../../api/sponsor'
 import { C } from '../../theme/tokens'
 import {
-  CONSOLE_GROUPS, CONSOLE_NAV, CONSOLE_TABS, CONSOLE_URLS, consoleScreenForPath, type ConsoleScreen,
+  CONSOLE_GROUPS, CONSOLE_NAV, CONSOLE_SCREEN_NEEDS, CONSOLE_TABS, CONSOLE_URLS, consoleScreenForPath,
+  firstAvailableScreen, type ConsoleScreen,
 } from './nav'
+import { ADMIN_URLS } from '../admin/nav'
+import { ConsoleLoading, RoleNotAvailable } from './RoleGate'
 import { ConsoleStateProvider, useConsole } from './state'
 import { ConsoleDashboard } from './screens/Dashboard'
 import { ConsoleSchedule } from './screens/Schedule'
@@ -75,9 +78,69 @@ export function SponsorConsoleApp({
 }
 
 function Shell() {
-  const { screen } = useConsole()
+  const { screen, go } = useConsole()
+  const { session, loading, can } = useAuth()
+  const nav = useNavigate()
   const Body = SCREENS[screen]
   const wide = useMediaQuery(BP.smallDesktop)
+
+  /*
+   * /console is the HR console: one MDA's own work, so only a sponsor-scoped
+   * session belongs here. An unscoped officer — Ops, or the assessor — is
+   * sent to the same screen under /admin instead: that is where their work
+   * lives, and it is also where the sign-in callback lands them, because the
+   * callback URL is always /console/signed-in. A member who opened a console
+   * URL gets the refused state, not a redirect into a console that is not
+   * theirs either.
+   */
+  const scopeOk = session?.sponsorId != null
+  const isConsoleOfficer =
+    session != null && session.role !== 'member' && session.role !== 'next_of_kin'
+  const needs = CONSOLE_SCREEN_NEEDS[screen]
+  const allowed = scopeOk && (!needs || can(needs))
+  const first = firstAvailableScreen(CONSOLE_NAV, can)
+
+  useEffect(() => {
+    if (loading || !session || scopeOk || !isConsoleOfficer) return
+    nav({ pathname: ADMIN_URLS[screen] }, { replace: true })
+  }, [loading, session, scopeOk, isConsoleOfficer, screen, nav])
+
+  // The default landing redirects to the first screen the role may use,
+  // rather than showing a refusal on arrival. A deep link to a screen the
+  // role cannot use is refused below instead — the officer asked for that
+  // screen by name, and silently landing them elsewhere would hide the fact
+  // that their role cannot open it.
+  useEffect(() => {
+    if (loading || !session || !scopeOk || screen !== 'dash' || allowed || !first) return
+    go(first)
+  }, [loading, session, scopeOk, screen, allowed, first, go])
+
+  // While the session loads, or while the redirect above is about to fire:
+  // no nav, no screen, nothing that flashes into something else a beat later.
+  if (loading || !session || (!scopeOk && isConsoleOfficer)) return <ConsoleLoading />
+
+  const label = CONSOLE_NAV.find((n) => n.id === screen)?.label ?? 'This screen'
+
+  // A member who opened a console URL: no console screen is theirs, and the
+  // chrome would be an empty nav — the refusal on its own, with the way back.
+  if (!scopeOk) {
+    return (
+      <div
+        style={{
+          minHeight: '100dvh', background: C.surface,
+          padding: '26px clamp(20px, 2.5vw, 30px) 40px',
+        }}
+      >
+        <RoleNotAvailable screenLabel={label} homeLabel="Member app" homeTo="/" />
+      </div>
+    )
+  }
+
+  const content = !allowed ? (
+    <RoleNotAvailable screenLabel={label} homeLabel="Dashboard" homeTo="/console" />
+  ) : (
+    <Body />
+  )
 
   return (
     <div
@@ -99,7 +162,7 @@ function Shell() {
             padding: wide ? '26px clamp(20px, 2.5vw, 30px) 40px' : '16px 16px 30px',
           }}
         >
-          <Body />
+          {content}
         </main>
         {!wide && <MobileTabs />}
       </div>
@@ -244,6 +307,7 @@ function MobileHeader() {
 
 function MobileTabs() {
   const { screen, go } = useConsole()
+  const { can } = useAuth()
   return (
     <nav
       aria-label="Main"
@@ -254,7 +318,7 @@ function MobileTabs() {
         borderTop: `1px solid ${C.line}`,
       }}
     >
-      {CONSOLE_TABS.map((tb) => {
+      {CONSOLE_TABS.filter((tb) => !tb.needs || can(tb.needs)).map((tb) => {
         const on = screen === tb.to
         return (
           <button
@@ -287,13 +351,19 @@ function MobileTabs() {
  *
  * Sign-out is the real thing, not a navigation: it calls the auth
  * `signOut()`, which clears the in-memory officer token, drops the
- * session flag, clears the stored joining and wipes the query cache — so
- * the auth gate in `SponsorConsoleApp` lands back on the console sign-in
- * screen, and a refresh afterwards stays signed out, because the console
- * token is never written to sessionStorage or localStorage (see
- * `memoryTokenStore` and the console branch in `provider.tsx`).
+ * session flag, clears the stored joining and wipes the query cache — and
+ * then ends the session at the authorization server too, revoking the
+ * refresh token and driving the browser through the server's RP-initiated
+ * logout. Clearing the local token alone was not a sign-out: the server
+ * kept its session cookie and the next sign-in sailed straight back in
+ * without a password. Now the auth gate in `SponsorConsoleApp` lands back
+ * on the console sign-in screen, a refresh afterwards stays signed out,
+ * because the console token is never written to sessionStorage or
+ * localStorage (see `memoryTokenStore` and the console branch in
+ * `provider.tsx`), and signing in again demands the password, because the
+ * server session behind it is gone.
  */
-function OfficerMenu({
+export function OfficerMenu({
   officer,
   variant,
 }: {

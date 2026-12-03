@@ -2,6 +2,9 @@ package ng.csp.api.integration;
 
 import java.util.List;
 import java.util.Map;
+import ng.csp.api.auth.Role;
+import ng.csp.api.auth.SessionUser;
+import ng.csp.api.web.ApiException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -33,10 +36,21 @@ public class IntegrationController {
     this.replay = replay;
   }
 
+  /**
+   * Operations only. The annotation alone does not say that: a sponsor admin holds
+   * {@code ROLES_MANAGE} too, and the subject column carries CSP-IDs from every rail, which is
+   * exactly what a sponsor must not see — and there is no row-level policy on
+   * {@code integration_calls} underneath to catch it. Authorities are permissions only (see
+   * SecurityConfig), so no role can be named in the annotation; the role is checked here, on
+   * the session the server built. The annotation stays as the first gate.
+   */
   @GetMapping("/integration-calls/stuck")
   @PreAuthorize("hasAuthority('PERM_ROLES_MANAGE')")
   public Map<String, List<ReplayLog.Stuck>> stuck(
-      @RequestParam(defaultValue = "50") int limit) {
+      SessionUser session, @RequestParam(defaultValue = "50") int limit) {
+    if (session.role() != Role.CSP_ADMIN) {
+      throw ApiException.forbidden("Stuck integration calls are for scheme operations.");
+    }
     return Map.of("calls", replay.stuck(Math.clamp(limit, 1, 500)));
   }
 }

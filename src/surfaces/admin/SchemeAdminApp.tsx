@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../api/auth'
 import { ConsoleSignIn } from '../console/SignIn'
@@ -9,8 +10,11 @@ import { useLive } from '../../api/live'
 import { BP, useMediaQuery } from '../../components/useMediaQuery'
 import { C } from '../../theme/tokens'
 import {
-  ADMIN_GROUPS, ADMIN_NAV, ADMIN_TABS, ADMIN_URLS, adminScreenForPath,
+  ADMIN_GROUPS, ADMIN_NAV, ADMIN_SCREEN_NEEDS, ADMIN_TABS, ADMIN_URLS, adminScreenForPath,
 } from './nav'
+import { firstAvailableScreen } from '../console/nav'
+import { ConsoleLoading, RoleNotAvailable } from '../console/RoleGate'
+import { OfficerMenu } from '../console/SponsorConsoleApp'
 import type { ConsoleScreen } from '../console/nav'
 import { ConsoleStateProvider, useConsole } from '../console/state'
 import { ConsoleDashboard } from '../console/screens/Dashboard'
@@ -60,7 +64,7 @@ export function SchemeAdminApp({
   // Live and signed out: the front door, not a dashboard full of empty panels.
   // On fixtures `signedIn` is always true, so the demo is unchanged.
   const { signedIn } = useAuth()
-  if (!signedIn) return <ConsoleSignIn />
+  if (!signedIn) return <ConsoleSignIn title="Scheme admin" />
 
   return (
     <ConsoleStateProvider
@@ -75,9 +79,45 @@ export function SchemeAdminApp({
 }
 
 function Shell() {
-  const { screen } = useConsole()
+  const { screen, go } = useConsole()
+  const { session, loading, can } = useAuth()
   const Body = SCREENS[screen]
   const wide = useMediaQuery(BP.smallDesktop)
+
+  /*
+   * /admin has no scope rule of its own: the oversight screens are the same
+   * sponsor reads under a different URL, so a sponsor officer may use the
+   * ones their permissions allow — and Ibrahim's ROLES_MANAGE is only
+   * usable here, on settings. What guards a screen is its permission: the
+   * assessor holds no SPONSOR_READ, so every oversight screen and settings
+   * refuse them before a single query fires, and Ops holds everything.
+   */
+  const needs = ADMIN_SCREEN_NEEDS[screen]
+  const allowed = !needs || can(needs)
+  const first = firstAvailableScreen(ADMIN_NAV, can)
+
+  // The default landing redirects to the first screen the role may use: the
+  // assessor lands on the benefit-case queue, not on a dashboard that 403s.
+  // A deep link to a screen the role cannot use is refused below instead.
+  useEffect(() => {
+    if (loading || !session || screen !== 'dash' || allowed || !first) return
+    go(first)
+  }, [loading, session, screen, allowed, first, go])
+
+  if (loading || !session) return <ConsoleLoading />
+
+  const label = ADMIN_NAV.find((n) => n.id === screen)?.label ?? 'This screen'
+  const home = first
+    ? {
+        label: ADMIN_NAV.find((n) => n.id === first)?.label ?? 'Dashboard',
+        to: ADMIN_URLS[first],
+      }
+    : { label: 'Sponsor console', to: '/console' }
+  const content = !allowed ? (
+    <RoleNotAvailable screenLabel={label} homeLabel={home.label} homeTo={home.to} />
+  ) : (
+    <Body />
+  )
 
   return (
     <div
@@ -99,7 +139,7 @@ function Shell() {
             padding: wide ? '26px clamp(20px, 2.5vw, 30px) 40px' : '16px 16px 30px',
           }}
         >
-          <Body />
+          {content}
         </main>
         {!wide && <MobileTabs />}
       </div>
@@ -204,31 +244,7 @@ function SideNav() {
         ))}
       </div>
 
-      {officer && (
-        <div
-          style={{
-            flex: 'none', padding: '12px 14px', borderTop: `1px solid ${C.line}`,
-            display: 'flex', alignItems: 'center', gap: 9,
-          }}
-        >
-          <div
-            style={{
-              flex: 'none', width: 28, height: 28, borderRadius: '50%', background: C.hover,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: 11.5, fontWeight: 700, color: C.mut,
-            }}
-          >
-            {officer.initials}
-          </div>
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ fontSize: 12.5, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {officer.name}
-            </div>
-            <div style={{ fontSize: 11, color: C.faint }}>{officer.role}</div>
-          </div>
-          <Icon name="ph ph-caret-up-down" size={13} color={C.ghost2} />
-        </div>
-      )}
+      {officer && <OfficerMenu officer={officer} variant="sidebar" />}
     </nav>
   )
 }
@@ -256,24 +272,14 @@ function MobileHeader() {
         </div>
         <Mono size={9} color={C.g} style={{ letterSpacing: '.1em' }}>SCHEME ADMIN</Mono>
       </div>
-      {officer && (
-        <div
-          style={{
-            flex: 'none', width: 28, height: 28, borderRadius: '50%', background: C.hover,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: 11, fontWeight: 700, color: C.mut,
-          }}
-          title={`${officer.name} · ${officer.role}`}
-        >
-          {officer.initials}
-        </div>
-      )}
+      {officer && <OfficerMenu officer={officer} variant="mobile" />}
     </header>
   )
 }
 
 function MobileTabs() {
   const { screen, go } = useConsole()
+  const { can } = useAuth()
   return (
     <nav
       aria-label="Main"
@@ -284,7 +290,7 @@ function MobileTabs() {
         borderTop: `1px solid ${C.line}`,
       }}
     >
-      {ADMIN_TABS.map((tb) => {
+      {ADMIN_TABS.filter((tb) => !tb.needs || can(tb.needs)).map((tb) => {
         const on = screen === tb.to
         return (
           <button

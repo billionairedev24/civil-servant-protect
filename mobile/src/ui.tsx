@@ -106,7 +106,9 @@ export function Button({
         s.button,
         kind === 'primary' && { backgroundColor: C.g },
         kind === 'secondary' && { backgroundColor: C.white, borderWidth: 1, borderColor: C.line3 },
-        kind === 'quiet' && { backgroundColor: 'transparent' },
+        // Quiet is a text action, not a button: centred on its own line rather
+        // than a full-width transparent row under the primary.
+        kind === 'quiet' && { backgroundColor: 'transparent', alignSelf: 'center' },
         off && { opacity: 0.55 },
         pressed && !off && { opacity: 0.85 },
         style,
@@ -176,9 +178,14 @@ const s = StyleSheet.create({
   pickSub: { fontSize: 13, lineHeight: 19, color: C.mut, marginTop: 2 },
   button: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9,
-    minHeight: 52, borderRadius: 11, paddingHorizontal: 20,
+    // The primary size: 48px, matching the web's btn-lg. Compact actions
+    // (secondary "Remove", "Add a paper") override this to 44px at the call
+    // site — the same 48 / 44 split as the web scale. Full-width by default:
+    // on a phone a single primary action spans the screen, which is the one
+    // place the web scale allows a full-width button.
+    minHeight: 48, borderRadius: 11, paddingHorizontal: 20,
   },
-  buttonLabel: { fontSize: 16.5, fontWeight: '600' },
+  buttonLabel: { fontSize: 16, fontWeight: '600' },
   recordRow: {
     flexDirection: 'row', justifyContent: 'space-between', gap: 14,
     paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: '#EFEEE8',

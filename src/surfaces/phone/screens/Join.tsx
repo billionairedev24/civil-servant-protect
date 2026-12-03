@@ -79,7 +79,7 @@ export function SplashScreen() {
           </div>
         </div>
       </div>
-      <button type="button" className="btn btn-xl btn-primary" style={{ width: '100%' }} onClick={() => go('auth')}>
+      <button type="button" className="btn btn-lg btn-primary" style={{ width: '100%' }} onClick={() => go('auth')}>
         {t.continue}
       </button>
       <div style={{ textAlign: 'center', marginTop: 12, fontSize: 12.5, color: C.faint }}>{t.size_note}</div>
@@ -207,7 +207,7 @@ export function IdentifyScreen() {
       <div style={{ flex: 1 }} />
       <button
         type="button"
-        className="btn btn-xl btn-primary"
+        className="btn btn-lg btn-primary"
         style={{ width: '100%' }}
         disabled={busy || resuming || identifier.trim() === ''}
         onClick={() => void find()}
@@ -262,7 +262,7 @@ export function ResolveScreen() {
           There is no record open on this phone. Find your record to begin.
         </div>
         <div style={{ flex: 1 }} />
-        <button type="button" className="btn btn-xl btn-primary" style={{ width: '100%' }} onClick={() => go('auth')}>
+        <button type="button" className="btn btn-lg btn-primary" style={{ width: '100%' }} onClick={() => go('auth')}>
           Find my record
         </button>
       </Screen>
@@ -326,7 +326,7 @@ export function ResolveScreen() {
             </div>
           </div>
           <div style={{ flex: 1 }} />
-          <button type="button" className="btn btn-xl btn-primary" style={{ width: '100%' }} onClick={startAgain}>
+          <button type="button" className="btn btn-lg btn-primary" style={{ width: '100%' }} onClick={startAgain}>
             Start again
           </button>
         </>
@@ -371,7 +371,7 @@ export function ResolveScreen() {
           <div style={{ flex: 1 }} />
           <button
             type="button"
-            className="btn btn-xl btn-primary"
+            className="btn btn-lg btn-primary"
             style={{ width: '100%' }}
             disabled={busy || !resolved.maskedPhone}
             onClick={() => void send()}
@@ -380,11 +380,9 @@ export function ResolveScreen() {
           </button>
           <button
             type="button"
+            className="btn btn-ghost"
             onClick={startAgain}
-            style={{
-              width: '100%', marginTop: 9, padding: 15, border: 0, background: 'transparent',
-              color: C.mut, fontSize: 15, fontWeight: 500, cursor: 'pointer',
-            }}
+            style={{ alignSelf: 'center', marginTop: 4, height: 44, padding: '0 16px', fontSize: 15 }}
           >
             This isn’t me
           </button>
@@ -478,7 +476,7 @@ export function JoinOtpScreen() {
           There is no record open on this phone. Find your record to begin.
         </div>
         <div style={{ flex: 1 }} />
-        <button type="button" className="btn btn-xl btn-primary" style={{ width: '100%' }} onClick={() => go('auth')}>
+        <button type="button" className="btn btn-lg btn-primary" style={{ width: '100%' }} onClick={() => go('auth')}>
           Find my record
         </button>
       </Screen>
@@ -639,7 +637,7 @@ export function ConsentScreen() {
           There is no record open on this phone. Find your record to begin.
         </div>
         <div style={{ flex: 1 }} />
-        <button type="button" className="btn btn-xl btn-primary" style={{ width: '100%' }} onClick={() => go('auth')}>
+        <button type="button" className="btn btn-lg btn-primary" style={{ width: '100%' }} onClick={() => go('auth')}>
           Find my record
         </button>
       </Screen>
@@ -658,7 +656,7 @@ export function ConsentScreen() {
         </div>
         <button
           type="button"
-          className="btn btn-xl btn-primary"
+          className="btn btn-lg btn-primary"
           style={{ width: '100%' }}
           onClick={() => {
             signOut()
@@ -763,7 +761,7 @@ export function ConsentScreen() {
       <div style={{ flex: 1 }} />
       <button
         type="button"
-        className="btn btn-xl btn-primary"
+        className="btn btn-lg btn-primary"
         style={{ width: '100%' }}
         disabled={busy || !preview || !tier}
         onClick={() => void confirm()}
@@ -772,12 +770,10 @@ export function ConsentScreen() {
       </button>
       <button
         type="button"
+        className="btn btn-ghost"
         onClick={() => void decline()}
         disabled={busy}
-        style={{
-          width: '100%', marginTop: 9, padding: 15, border: 0, background: 'transparent',
-          color: C.mut, fontSize: 15, fontWeight: 500, cursor: 'pointer',
-        }}
+        style={{ alignSelf: 'center', marginTop: 4, height: 44, padding: '0 16px', fontSize: 15 }}
       >
         I don’t want to join
       </button>
@@ -799,7 +795,7 @@ export function EnrolledScreen() {
           There is no enrolment open on this phone. Find your record to begin.
         </div>
         <div style={{ flex: 1 }} />
-        <button type="button" className="btn btn-xl btn-primary" style={{ width: '100%' }} onClick={() => go('auth')}>
+        <button type="button" className="btn btn-lg btn-primary" style={{ width: '100%' }} onClick={() => go('auth')}>
           Find my record
         </button>
       </Screen>
@@ -836,7 +832,7 @@ export function EnrolledScreen() {
           </div>
         )}
       </div>
-      <button type="button" className="btn btn-xl btn-primary" style={{ width: '100%' }} onClick={() => go('home')}>
+      <button type="button" className="btn btn-lg btn-primary" style={{ width: '100%' }} onClick={() => go('home')}>
         Open my record
       </button>
     </Screen>

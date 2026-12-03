@@ -38,9 +38,11 @@ export interface Tokens {
   accessToken: string
   /**
    * Absent now: a member verification session issues no refresh token
-   * (Appendix B.1 — minutes, bound to one member), and the console adopts
-   * only an access token from the authorization server. The field survives
-   * as optional so a session written before this change still reads.
+   * (Appendix B.1 — minutes, bound to one member). The console adopts the
+   * full set from the authorization server — access, refresh and ID tokens
+   * (see {@link CspApi.adopt}) — and sign-out revokes the refresh token and
+   * hands the ID token back as the logout hint. The field survives as
+   * optional so a session written before this change still reads.
    */
   refreshToken?: string
   expiresIn: number
@@ -211,6 +213,17 @@ export interface BenefitSchedule {
     contributionMinor: number
     benefits: { key: string; valueMinor: number | null; text: string | null }[]
   }[]
+}
+
+/**
+ * The scheme-wide dashboard for CSP operations: every sponsor's dashboard,
+ * summed, plus the benefit-case queue counted by what it is waiting for.
+ * Only an operations session may call it — see `GET /v1/operations/dashboard`.
+ */
+export interface SchemeDashboard {
+  sponsors: SponsorDashboard[]
+  totals: { sponsors: number; members: number; openExceptions: number; scheduledMinor: number }
+  cases: { toDecide: number; toPay: number; waitingPapers: number; paidThisYear: number }
 }
 
 export interface SponsorDashboard {

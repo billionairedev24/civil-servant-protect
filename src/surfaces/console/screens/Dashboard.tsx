@@ -1,14 +1,32 @@
 import { Icon } from '../../../components/Icon'
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
-import { useRoster, useSponsorDashboard } from '../../../api/queries'
+import { usePayrollBatches, useRoster, useSponsorDashboard } from '../../../api/queries'
 import { NotLive, dayFirst, monthName, naira, periodLabel, useLive } from '../../../api/live'
+import { useAuth } from '../../../api/auth'
 import { C } from '../../../theme/tokens'
 import { tone } from '../data'
 import { useConsole } from '../state'
+import { SchemeDashboardView } from './SchemeDashboard'
 
+/**
+ * The console's home screen — which home depends on the role.
+ *
+ * A sponsor officer gets their MDA's deduction cycle. An unscoped
+ * operations session has no sponsor, so there is no sponsor dashboard to
+ * show: the scheme overview is its first screen, from the operations
+ * endpoint. The assessor never lands here at all — the route sends them to
+ * the benefit-case queue.
+ */
 export function ConsoleDashboard() {
+  const { session } = useAuth()
+  if (session?.role === 'csp_admin' && session?.sponsorId == null) return <SchemeDashboardView />
+  return <SponsorDashboardView />
+}
+
+function SponsorDashboardView() {
   const { profile, late, go } = useConsole()
+  const { can } = useAuth()
   /* Polled every minute — an officer leaves this open while a colleague works
      the same queue, and a count five minutes stale is how two people resolve
      the same exception twice. */
@@ -19,6 +37,15 @@ export function ConsoleDashboard() {
      starters are not all on the first page. The counts are the roster's own
      `status` field, so an invited member is one the server says is invited. */
   const { data: roster } = useLive(useRoster(dash?.sponsor.id ?? '', '', 200))
+  /*
+   * Draft batches, for the next step below: what is waiting for an
+   * authoriser, and whether the maker still has a batch to build. Read only
+   * for the two roles that work a batch — a viewer has no next step here,
+   * and the read is not fired for them.
+   */
+  const { data: drafts } = useLive(
+    usePayrollBatches(dash?.sponsor.id ?? '', { status: 'draft' }, can('BATCH_BUILD') || can('BATCH_AUTHORISE')),
+  )
   if (!dash) {
     return (
       <>
@@ -35,6 +62,48 @@ export function ConsoleDashboard() {
   const cycleState = overdue ? 'File overdue' : 'Reconciling'
   const cycleSkin = overdue ? tone('clay') : tone('ochre')
   const exceptions = String(dash.exceptions.open)
+
+  /*
+   * Your next step, by role — the first screen shows what this officer
+   * actually does, not the same generic page for everyone. The approver's
+   * is the batch waiting for a checker; the preparer's is the batch to
+   * build, or the draft waiting for an approver once it is built; the
+   * sponsor admin's is the starters still to enrol. A viewer has no next
+   * step: the status cards below are the whole of their view, and a button
+   * that led nowhere they may go would be the old dead end again.
+   */
+  const draftCount = drafts?.batches.length ?? 0
+  const draftMonth = drafts?.batches[0]?.payrollMonth
+  const nextStep =
+    can('BATCH_AUTHORISE') && draftCount > 0
+      ? {
+          title: `${draftCount} batch${draftCount === 1 ? '' : 'es'} waiting for authorisation`,
+          sub: 'You are the checker — a maker built these, and only a different approver can sign them off.',
+          action: 'Authorise the batch',
+          to: 'upload' as const,
+        }
+      : can('BATCH_BUILD') && draftCount > 0
+        ? {
+            title: `Draft batch for ${periodLabel(draftMonth)} is waiting for an approver`,
+            sub: 'Built and waiting. The checker cannot be the person who built it.',
+            action: 'Open the batch panel',
+            to: 'upload' as const,
+          }
+        : can('BATCH_BUILD')
+          ? {
+              title: 'Build this month’s batch',
+              sub: 'From the mandate register — one batch per MDA per month, built once.',
+              action: 'Build the batch',
+              to: 'upload' as const,
+            }
+          : can('MEMBERS_MANAGE')
+            ? {
+                title: 'New starters to enrol',
+                sub: 'Workers who were invited and have not joined yet — enrol them with HR assistance.',
+                action: 'Add or remove members',
+                to: 'members' as const,
+              }
+            : null
 
   const scheduled = dash.cycle?.scheduledCount ?? 0
   // Of what was scheduled, how much came back accounted for. Derived rather
@@ -160,6 +229,30 @@ export function ConsoleDashboard() {
       </div>
 
       {failed && <NotLive what="This cycle" />}
+
+      {nextStep && (
+        <div
+          style={{
+            display: 'flex', alignItems: 'center', gap: 12, marginTop: 18,
+            padding: '13px 15px', border: `1px solid ${C.gBorder}`, borderRadius: 12,
+            background: C.gTint, flexWrap: 'wrap',
+          }}
+        >
+          <Icon name="ph-fill ph-arrow-circle-right" size={19} color={C.g} style={{ flex: 'none' }} />
+          <div style={{ flex: 1, minWidth: 200 }}>
+            <div style={{ fontSize: 13.5, fontWeight: 700, color: C.gd }}>{nextStep.title}</div>
+            <div style={{ fontSize: 12.5, lineHeight: 1.45, color: C.mut, marginTop: 2 }}>{nextStep.sub}</div>
+          </div>
+          <button
+            type="button"
+            className="btn btn-md btn-primary"
+            style={{ height: 44, padding: '0 18px', gap: 7 }}
+            onClick={() => go(nextStep.to)}
+          >
+            {nextStep.action}
+          </button>
+        </div>
+      )}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(158px,1fr))', gap: 10, marginTop: 20 }}>
         {stats.map((s) => (

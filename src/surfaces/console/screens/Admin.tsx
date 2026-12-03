@@ -54,6 +54,13 @@ export function ConsoleSettings() {
       <PageSub style={{ lineHeight: 1.55, maxWidth: 640 }}>
         Who can act on behalf of {sponsor?.org ?? 'this sponsor'}, and the details that decide how money is collected.
       </PageSub>
+      {/* Roles are read-only in the demo: there is no endpoint to grant,
+          change or revoke a role, so this screen lists who can do what and
+          offers no controls to change it — "roles manage" means seeing the
+          list, not editing it. */}
+      <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.faint, marginTop: 8, maxWidth: 640 }}>
+        Roles are read-only here — this lists who can do what; it cannot grant or change a role.
+      </div>
 
       {failed && <NotLive what="This list" />}
 

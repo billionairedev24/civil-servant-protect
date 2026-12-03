@@ -156,10 +156,10 @@ export function WebProfile() {
 
       <button
         type="button"
-        className="btn"
+        className="btn btn-md"
         style={{
-          marginTop: 16, height: 44, padding: '0 20px', gap: 8,
-          border: '1.5px solid #E3C7BC', background: C.white, color: C.clay, fontSize: 15,
+          marginTop: 16, gap: 8,
+          border: '1.5px solid #E3C7BC', background: C.white, color: C.clay,
         }}
         onClick={() => {
           // Navigating alone does not sign out: the token lives in

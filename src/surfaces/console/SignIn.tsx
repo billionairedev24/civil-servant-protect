@@ -19,7 +19,7 @@ import { C } from '../../theme/tokens'
  * Shown when signed out. The console has no fixture mode: without a
  * session the front door is the sign-in.
  */
-export function ConsoleSignIn() {
+export function ConsoleSignIn({ title = 'Sponsor console' }: { title?: string }) {
   const { live } = useApi()
   const { adoptConsoleToken } = useAuth()
   const nav = useNavigate()
@@ -44,7 +44,7 @@ export function ConsoleSignIn() {
     completeSignIn(config)
       .then((result) => {
         if (!result) return
-        adoptConsoleToken(result.accessToken)
+        adoptConsoleToken(result)
         // Off the callback URL. Leaving an officer on /console/signed-in means
         // a reload sends them back through a sign-in they already completed,
         // and the address bar names a step rather than a place.
@@ -104,7 +104,7 @@ export function ConsoleSignIn() {
         </div>
 
         <h1 style={{ fontSize: 23, fontWeight: 700, letterSpacing: '-.02em', margin: '20px 0 6px' }}>
-          Sponsor console
+          {title}
         </h1>
         <p style={{ fontSize: 14, lineHeight: 1.55, color: C.mut, margin: 0 }}>
           Sign in with your ministry or scheme operations account.
