@@ -84,11 +84,17 @@ csp:
       config: ${HSM_CONFIG:}
       pin: ${HSM_PIN:}
   integrations:
-    # `stub` answers locally: no SMS leaves the machine, no NIN reaches NIMC and
-    # no money moves — but every call still goes through the replay log and the
-    # circuit breakers, so the recorded behaviour is the real behaviour.
+    # `mock` answers from the demo CSVs in demo/fixtures/: no SMS leaves the
+    # machine, no NIN reaches NIMC and no money moves — but every call still
+    # goes through the replay log and the circuit breakers where the replay
+    # log knows the system, so the recorded behaviour is the real behaviour.
+    # `stub` answers from rules instead of files (the tests use it).
     # `http` calls the endpoints below. See SETUP.md.
-    mode: ${INTEGRATIONS_MODE:stub}
+    mode: ${INTEGRATIONS_MODE:mock}
+    # Where the mock adapters read demo/fixtures/ from. Unset, the checkout
+    # layout decides: demo/fixtures from the repository root, ../demo/fixtures
+    # from api/. See MockIntegrations.
+    fixtures-dir: ${INTEGRATIONS_FIXTURES_DIR:}
     nimc-url: ${NIMC_URL:}
     comms-url: ${COMMS_URL:}
     comms-sender: ${COMMS_SENDER:CSProtect}
@@ -143,3 +149,16 @@ csp:
 logging:
   level:
     root: ${LOG_LEVEL:info}
+
+---
+# The tests run against the rule-based stubs, not the demo mocks: the
+# enrolment tests assert stub behaviour (any 11-digit NIN verifies, a NIN
+# ending in 0 is unknown to NIMC), and the mock verifier answers from the
+# demo roster instead. See MockIntegrations.
+spring:
+  config:
+    activate:
+      on-profile: test
+csp:
+  integrations:
+    mode: stub
