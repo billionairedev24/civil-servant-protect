@@ -14,18 +14,18 @@ import type { MemberSummary } from '../../src/api/types'
  */
 const store = createMMKV({ id: 'csp' })
 
-const REFRESH_KEY = 'session.refresh'
 const CARD_KEY = 'card.summary'
 const QR_KEY = 'card.qr'
 
 /**
- * The session, as the spec describes it: device-bound refresh token kept, access
- * token not.
+ * The session, as the spec describes it: a verification session, in memory
+ * only.
  *
- * The access token lives in memory and dies with the process. The refresh token
- * is what saves a member an SMS every time they open the app, and is bound to
- * this device server-side — stolen off a handset it is worth nothing on another
- * one.
+ * There is no refresh token to keep — a session lasts minutes, is bound to
+ * one member, and then expires (Appendix B.1). Closing the app ends it, and
+ * opening it again means identifying and verifying again, which is the
+ * design rather than a session lost by accident. What survives the app being
+ * closed is the protection card below, not the session.
  *
  * Not encrypted here. MMKV can encrypt with a key, but a key held beside the
  * data protects against nothing; the right answer is the Android keystore, and
@@ -34,17 +34,12 @@ const QR_KEY = 'card.qr'
 export function deviceTokenStore(): TokenStore {
   let access = ''
   return {
-    read: () => {
-      const refresh = store.getString(REFRESH_KEY) ?? ''
-      return access || refresh ? { accessToken: access, refreshToken: refresh } : null
-    },
+    read: () => (access ? { accessToken: access } : null),
     write: (tokens) => {
       access = tokens.accessToken
-      store.set(REFRESH_KEY, tokens.refreshToken)
     },
     clear: () => {
       access = ''
-      store.remove(REFRESH_KEY)
     },
   }
 }
@@ -102,7 +97,6 @@ export function rememberedQr(): string | null {
 
 /** Signing out takes the card with it. The next person on this handset is not them. */
 export function forgetEverything(): void {
-  store.remove(REFRESH_KEY)
   store.remove(CARD_KEY)
   store.remove(QR_KEY)
 }

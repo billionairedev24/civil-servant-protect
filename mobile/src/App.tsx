@@ -9,7 +9,7 @@ import { API_URL } from './env'
 import { deviceTokenStore, forgetEverything } from './storage'
 import { availableLock, lockName, unlock, type Lock } from './biometrics'
 import { Button, FixtureBadge, Screen, Sub, Title } from './ui'
-import { SignInScreen } from './screens/SignIn'
+import { JoinScreen } from './screens/Join'
 import { HomeScreen } from './screens/Home'
 import { CardScreen } from './screens/Card'
 import { ClaimScreen } from './screens/Claim'
@@ -93,7 +93,7 @@ function Shell() {
     <LangProvider lang={lang}>
       <View style={{ flex: 1, backgroundColor: C.surface }}>
         {!signedIn ? (
-          <SignInScreen onIn={() => setScreen('home')} />
+          <JoinScreen onIn={() => setScreen('home')} />
         ) : locked ? (
           <Screen>
             <Title style={{ marginTop: 80 }}>Locked</Title>
