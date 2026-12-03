@@ -7,8 +7,8 @@ import { useAuth } from '../../api/auth'
 import { PUBLIC_SCREENS, TABBED, TAB_ICONS, TAB_TARGETS, type PhoneScreen } from './nav'
 import { PhoneStateProvider, usePhone } from './state'
 import {
-  BiometricScreen, OtpScreen, PhoneNumberScreen, SignInScreen, SplashScreen,
-} from './screens/Auth'
+  ConsentScreen, EnrolledScreen, IdentifyScreen, JoinOtpScreen, ResolveScreen, SplashScreen,
+} from './screens/Join'
 import { HomeScreen } from './screens/Home'
 import {
   BeneConfirmScreen, BeneficiariesScreen, BenefitsScreen, FamilyScreen, ProtectionCardScreen,
@@ -19,10 +19,11 @@ import { ProfileScreen } from './screens/Other'
 
 const SCREENS: Record<PhoneScreen, () => JSX.Element> = {
   splash: SplashScreen,
-  auth: SignInScreen,
-  phone: PhoneNumberScreen,
-  otp: OtpScreen,
-  biometric: BiometricScreen,
+  auth: IdentifyScreen,
+  resolve: ResolveScreen,
+  otp: JoinOtpScreen,
+  consent: ConsentScreen,
+  enrolled: EnrolledScreen,
   home: HomeScreen,
   pay: PayScreen,
   contrib: ContributionsScreen,
@@ -67,14 +68,14 @@ export function MemberMobileApp({
   const asked = (screen && screen in SCREENS ? screen : 'home') as PhoneScreen
   const navigate = (to: PhoneScreen) => nav({ pathname: `/m/${to}`, search: window.location.search })
 
-  // Live and signed out, a deep link into the app goes to the phone-number
+  // Live and signed out, a deep link into the app goes to the identify
   // screen instead of a home screen whose every request would 401. A redirect
   // rather than a substitution, so the address bar says what is on screen —
-  // otherwise /m/home shows a sign-in form and a reload repeats the detour.
+  // otherwise /m/home shows a join form and a reload repeats the detour.
   // On fixtures `signedIn` is always true, so the demo still opens anywhere.
   const { signedIn } = useAuth()
   if (!signedIn && !PUBLIC_SCREENS.includes(asked)) {
-    return <Navigate to={{ pathname: '/m/phone', search: window.location.search }} replace />
+    return <Navigate to={{ pathname: '/m/auth', search: window.location.search }} replace />
   }
 
   return (

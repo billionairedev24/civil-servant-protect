@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useMemo, useState } from 'react
 import type { Lang, Strings } from '../../i18n'
 import { useT } from '../../i18n'
 import { sponsorById, type Sponsor, type SponsorId } from '../../data/sponsors'
+import type { ConsentPreview, Enrolled, JoiningResolved } from '../../api/types'
 import type { PhoneScreen } from './nav'
 
 interface PhoneStateShape {
@@ -24,6 +25,14 @@ interface PhoneStateShape {
   sun: boolean
   /** The sign-in challenge in flight, when running against the API. */
   challengeId: string | null
+  /** The joining lookup in flight — the bearer <redacted> the code is verified. */
+  joiningId: string | null
+  /** The record the source matched, for the worker to confirm. */
+  resolved: JoiningResolved | null
+  /** What the consent screen shows: tiers, take-home, the record. */
+  preview: ConsentPreview | null
+  /** The enrolment just completed, for the confirmation screen. */
+  enrolled: Enrolled | null
 }
 
 const INITIAL: PhoneStateShape = {
@@ -40,6 +49,10 @@ const INITIAL: PhoneStateShape = {
   late: false,
   sun: false,
   challengeId: null,
+  joiningId: null,
+  resolved: null,
+  preview: null,
+  enrolled: null,
 }
 
 export interface PhoneCtx extends PhoneStateShape {

@@ -1,5 +1,5 @@
 export type PhoneScreen =
-  | 'splash' | 'auth' | 'phone' | 'otp' | 'biometric'
+  | 'splash' | 'auth' | 'resolve' | 'otp' | 'consent' | 'enrolled'
   | 'home' | 'pay' | 'contrib' | 'id' | 'benefits' | 'benes' | 'family' | 'more'
   | 'beneconf' | 'whychanged'
   | 'accident' | 'claim' | 'track'
@@ -7,10 +7,11 @@ export type PhoneScreen =
 /** Left-rail index. Order and grouping are the design's. */
 export const NAV: readonly { id: PhoneScreen; label: string; group: string }[] = [
   { id: 'splash', label: 'Splash + language', group: 'AUTH' },
-  { id: 'auth', label: 'Sign in', group: 'AUTH' },
-  { id: 'phone', label: 'Phone number', group: 'AUTH' },
+  { id: 'auth', label: 'Find your record', group: 'AUTH' },
+  { id: 'resolve', label: 'Your record', group: 'AUTH' },
   { id: 'otp', label: 'SMS code', group: 'AUTH' },
-  { id: 'biometric', label: 'Fingerprint', group: 'AUTH' },
+  { id: 'consent', label: 'Choose a plan + consent', group: 'AUTH' },
+  { id: 'enrolled', label: 'Enrolled', group: 'AUTH' },
   { id: 'home', label: 'Home', group: 'APP' },
   { id: 'pay', label: 'How you pay', group: 'APP' },
   { id: 'contrib', label: 'Contributions', group: 'APP' },
@@ -27,16 +28,19 @@ export const NAV: readonly { id: PhoneScreen; label: string; group: string }[] =
 ]
 
 /**
- * Screens reachable without a session: signing in, and nothing else.
+ * Screens reachable without a session: joining, and nothing else.
  *
- * The enrolment run that used to be here is gone. A member is enrolled from the
- * console by whoever employs them and invited by SMS — so there is no screen in
- * a member's app that creates a member, and no screen that asks one for their
- * NIN. Everything else needs a member behind it, and on a live build asking for
- * one of those while signed out sends you here rather than to a screen whose
- * every request would 401.
+ * A member joins here now: identify by NIN or service number, confirm the
+ * record, verify the code, consent, enrol. There is no sign-in screen any
+ * more — a member never has an account — and no screen that asks for a phone
+ * number to sign in with: the code goes to the number already on the payroll
+ * record, never to one somebody typed. Everything else needs a member behind
+ * it, and on a live build asking for one of those while signed out sends you
+ * here rather than to a screen whose every request would 401.
  */
-export const PUBLIC_SCREENS: readonly PhoneScreen[] = ['splash', 'auth', 'phone', 'otp']
+export const PUBLIC_SCREENS: readonly PhoneScreen[] = [
+  'splash', 'auth', 'resolve', 'otp', 'consent', 'enrolled',
+]
 
 /** Screens that keep the bottom tab bar. Wizards and auth deliberately do not. */
 export const TABBED: readonly PhoneScreen[] = [

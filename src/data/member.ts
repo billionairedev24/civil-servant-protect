@@ -8,45 +8,57 @@
  * joined to these records at render time.
  */
 
-export const MEMBER = {
+/**
+ * The payroll record, read-only.
+ *
+ * Everything the scheme holds about the worker before they join — name, grade,
+ * ministry, pay, the phone on record — comes from the source (IPPIS / NIN /
+ * roster) and is never edited in the product. This is the fixture twin of the
+ * server's SourceProfile: a snapshot of what the source returned, not a
+ * record the member owns or changes.
+ */
+export const SOURCE_PROFILE = {
   name: 'Adaeze Okafor',
   fullName: 'Adaeze N. Okafor',
   initials: 'AO',
   /**
-   * The CSP-ID is the product's identity artefact, so it has exactly one value
-   * and all three applications read it from here. The design bundle gave the
-   * phone `4471-2098` and the web `CSP-114-88214` for the same person, and the
-   * console used both — including inside one screen, where the exception route
-   * said one and its detail panel said the other.
-   *
    * `serviceNo` is what we hold. The August file says 4471209 — one digit out —
    * which is the console's unmatched-deduction story: real money, deducted from
    * a real person, that cannot be tied to a CSP-ID until someone decides.
    */
-  cspId: 'CSP-114-88214',
   serviceNo: '4471208',
   grade: 'GL 12',
   ministry: 'Fed. Min. of Education',
   role: 'Principal Education Officer',
   dob: '04.11.1987',
   gross: '₦318,400',
-  inForceSince: '16.07.2025',
-  device: 'Tecno Spark 10',
   phoneMasked: '0803 •• •• 214',
-  // The national number without the leading 0, grouped as it is keyed in. Must
-  // stay consistent with phoneMasked above and with the seeded +2348030000214
-  // on the API — a digit out here is a sign-in that fails for no visible reason.
-  phoneEntry: '803 0000 214',
+} as const
+
+/**
+ * The product's own state for that worker — what joining created.
+ *
+ * The CSP-ID is the product's identity artefact, so it has exactly one value
+ * and all three applications read it from here. The design bundle gave the
+ * phone `4471-2098` and the web `CSP-114-88214` for the same person, and the
+ * console used both — including inside one screen, where the exception route
+ * said one and its detail panel said the other.
+ */
+export const MEMBER_STATE = {
+  cspId: 'CSP-114-88214',
+  status: 'enrolled',
+  tier: 'standard',
+  inForceSince: '16.07.2025',
   bank: 'GTBank ••4471',
 } as const
 
 /** Values for the payroll record shown at enrolment step 1 (keys are i18n rec_k). */
 export const RECORD_VALUES = [
-  MEMBER.fullName,
-  MEMBER.grade,
-  MEMBER.ministry,
-  MEMBER.dob,
-  MEMBER.gross,
+  SOURCE_PROFILE.fullName,
+  SOURCE_PROFILE.grade,
+  SOURCE_PROFILE.ministry,
+  SOURCE_PROFILE.dob,
+  SOURCE_PROFILE.gross,
 ] as const
 
 export const TIER_NAMES = ['Basic', 'Standard', 'Enhanced', 'Executive'] as const
@@ -110,7 +122,7 @@ export const FAMILY_COVER = [
 /** Claim wizard review rows; keys are i18n `sum_k`. */
 export const CLAIM_SUMMARY_VALUES = [
   'Death of the member',
-  `${MEMBER.name} · ${MEMBER.cspId}`,
+  `${SOURCE_PROFILE.name} · ${MEMBER_STATE.cspId}`,
   'Chinedu Okafor',
   '3 / 4',
   'GTBank ••4471',
