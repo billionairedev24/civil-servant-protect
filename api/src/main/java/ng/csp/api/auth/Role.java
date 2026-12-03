@@ -34,7 +34,8 @@ public enum Role {
   SPONSOR_VIEWER("Viewer", Set.of(Permission.SPONSOR_READ)),
   /**
    * Does the month's work and proposes decisions. Cannot commit one — {@link
-   * Permission#EXCEPTION_RESOLVE} and {@link Permission#CYCLE_CLOSE} are deliberately absent.
+   * Permission#EXCEPTION_RESOLVE}, {@link Permission#BATCH_AUTHORISE} and {@link
+   * Permission#CYCLE_CLOSE} are deliberately absent.
    */
   SPONSOR_PREPARER("Preparer", Permission.PREPARER_SET),
   SPONSOR_APPROVER("Approver", Permission.APPROVER_SET),

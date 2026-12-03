@@ -97,6 +97,42 @@ public class StubIntegrations {
   }
 
   @Bean
+  IppisDeduction stubIppisDeduction() {
+    return new IppisDeduction() {
+      @Override
+      public void submit(DeductionInstruction instruction, String subject) {
+        // The deduction happens on the payroll run; submitting validates, it
+        // does not apply. A stub answers from rules, like the other stubs: a
+        // line with no service number or no positive amount is refused, and
+        // anything else is accepted — the ledger is posted from the
+        // remittance, never from this call, so accepting here proves nothing
+        // about the money.
+        for (var line : instruction.lines()) {
+          if (line.serviceNo() == null || line.serviceNo().isBlank()) {
+            throw new IntegrationException.Refused(
+                "ippis", "INVALID_SERVICE_NO", "A deduction line needs a service number.");
+          }
+          if (line.amountMinor() <= 0) {
+            throw new IntegrationException.Refused(
+                "ippis", "INVALID_AMOUNT", "A deduction line must be a positive amount.");
+          }
+        }
+        log.info(
+            "IPPIS (stub): deduction instruction {} for {} accepted: {} lines",
+            instruction.batchId(), instruction.mda(), instruction.lines().size());
+      }
+
+      @Override
+      public Remittance readRemittance(String batchId, String subject) {
+        // No file yet is the file-overdue state, not an error: an empty
+        // remittance, and the ledger posts nothing until the file arrives.
+        log.info("IPPIS (stub): no remittance file yet for batch {}", batchId);
+        return new Remittance(batchId, List.of());
+      }
+    };
+  }
+
+  @Bean
   Payout stubPayout(ReplayLog replay) {
     return new Payout() {
       @Override

@@ -307,8 +307,9 @@ public class EnrolmentService {
               db.sql(
                       """
                       INSERT INTO mandates
-                        (member_id, tier_id, mda, effective_from, status, authorisation_ref)
-                      VALUES (:m, :t, :mda, :from, 'active', :consent)
+                        (member_id, tier_id, mda, effective_from, status, authorisation_ref,
+                         monthly_contribution_minor)
+                      VALUES (:m, :t, :mda, :from, 'active', :consent, :amt)
                       RETURNING mandate_id
                       """)
                   .param("m", memberId)
@@ -316,6 +317,7 @@ public class EnrolmentService {
                   .param("mda", member.mda())
                   .param("from", inForce)
                   .param("consent", consentRecordId)
+                  .param("amt", tier.contributionMinor())
                   .query(UUID.class)
                   .single();
 
