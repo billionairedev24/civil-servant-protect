@@ -26,6 +26,13 @@ services:
         value: seed
       - key: CSP_OTP_STORE
         value: memory
+      # Demo only: a one-hour verification session so the member app can be
+      # tested without re-verifying every ten minutes. Production keeps the
+      # 10-minute default (CspProperties.verificationSessionTtl). There is no
+      # separate idle timeout to align: the session is a stateless JWT whose
+      # lifetime is exactly this TTL, and nothing else ends it early.
+      - key: CSP_VERIFICATION_SESSION_TTL
+        value: 1h
       # OTP_ECHO and OTP_FIXED_CODE are deliberately absent: a fixed
       # sign-in code in a public blueprint hands every member account
       # to anyone who reads it. They are local-only opt-ins.

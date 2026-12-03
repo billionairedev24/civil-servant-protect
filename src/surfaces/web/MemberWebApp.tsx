@@ -136,7 +136,7 @@ function PublicPage() {
   const points = [
     { icon: 'ph ph-buildings', text: 'Your contribution is deducted by whoever pays your salary. This app never asks you to pay twice.' },
     { icon: 'ph ph-printer', text: 'Print your protection card, statements and benefit-request papers at A4.' },
-    { icon: 'ph ph-timer', text: 'Sessions last ten minutes. Verify again with a code when yours ends.' },
+    { icon: 'ph ph-timer', text: 'Sessions last one hour. Verify again with a code when yours ends.' },
   ]
 
   return (
@@ -411,7 +411,7 @@ function SideNav() {
       <div style={{ padding: 11, borderRadius: 9, background: C.gTint, border: '1px solid #D8E6DE' }}>
         <Kicker size={9} color={C.g}>SESSION</Kicker>
         <div style={{ fontSize: 11.5, lineHeight: 1.5, color: C.gd, marginTop: 4 }}>
-          Your session ends after ten minutes. Built for shared machines.
+          Your session ends after one hour. Built for shared machines.
         </div>
       </div>
     </nav>

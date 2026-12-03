@@ -62,7 +62,8 @@ function reviewReasonText(reason: string | null): string {
  * Deliberately weaker than it could be: there is no fingerprint and no
  * trusted-device shortcut here, because a browser session may well be on a
  * shared secretariat or cyber-cafe machine. Every web session is a code, and
- * it lasts ten minutes.
+ * it lasts one hour in the demo; ten minutes is the production default
+ * (CspProperties.verificationSessionTtl, set to 1h in render.yaml).
  *
  * The copy here is English literals, not i18n keys: Phase 4 owns the language
  * rewrite, and this flow did not exist when the table was written.
