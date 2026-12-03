@@ -38,7 +38,7 @@ export function BenefitCaseTrackScreen() {
       {failed && (
         <Card tone="ochre">
           <Text style={{ color: C.ochreInk, fontSize: 13.5, lineHeight: 20 }}>
-            This benefit case could not be loaded, so what is shown is not live. Nothing here has changed.
+            This benefit request could not be loaded, so what is shown is not live. Nothing here has changed.
           </Text>
         </Card>
       )}

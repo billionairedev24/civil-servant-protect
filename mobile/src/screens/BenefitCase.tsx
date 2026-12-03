@@ -78,7 +78,7 @@ export function BenefitCaseScreen({ onDone }: { onDone: () => void }) {
           {docs.length === 0 ? (
             <Card tone="ochre">
               <Text style={{ color: C.ochreInk, fontSize: 13.5, lineHeight: 20 }}>
-                This build has no API address, so there is no case to attach papers to. Set
+                This build has no API address, so there is no benefit request to attach papers to. Set
                 CSP_API_URL and rebuild.
               </Text>
             </Card>

@@ -48,7 +48,7 @@ export const EN_ONLY = {
   beneconf_unreachable: 'This number has not been reachable since June',
   beneconf_ignore_title: 'If you do not confirm',
   beneconf_ignore_body:
-    'Your membership carries on as normal — this is not about payment. But if a benefit case is opened on an unconfirmed record, the Benefit Fund has to verify the beneficiaries first, and that adds weeks at the worst possible time.',
+    'Your membership carries on as normal — this is not about payment. But if a benefit request is made on an unconfirmed record, the Benefit Fund has to verify the beneficiaries first, and that adds weeks at the worst possible time.',
   beneconf_yes: 'Yes, these are still correct',
   beneconf_changed: 'Something has changed',
   beneconf_footnote:
@@ -74,8 +74,8 @@ export const EN_ONLY = {
     'A month, taken from your salary. Three things changed at once, which is why it looks like a big jump.',
   why_breakdown: 'WHAT MADE UP THE DIFFERENCE',
   why_tier_title: 'You moved to Enhanced',
-  why_tier_body: 'You asked for this on 12 August. Cover went from ₦2m to ₦5m.',
-  why_family_title: 'Ngozi was added to family cover',
+  why_tier_body: 'You asked for this on 12 August. Family benefit went from ₦2m to ₦5m.',
+  why_family_title: 'Ngozi was added to the family benefit',
   why_family_body: 'Added 20 August, active from 1 September.',
   why_discount_title: 'Group discount applied',
   why_total: 'New monthly total',
@@ -89,13 +89,13 @@ export const EN_ONLY = {
   /*
    * What each required document is called, keyed the way the server names it.
    *
-   * The list a claim asks for comes from the API and changes with the
-   * underwriter's wording version — a client that hard-codes it asks a grieving
-   * family for the wrong papers after a policy change. So the app holds names
+   * The list a benefit request asks for comes from the API and changes with the
+   * Benefit Fund's wording version — a client that hard-codes it asks a grieving
+   * family for the wrong papers after a scheme-rule change. So the app holds names
    * for keys it may be sent and nothing about which ones are needed.
    *
    * `t.docs_n` is not this: it is four fixed papers from the mockup, in five
-   * languages, that do not correspond to any claim type the API serves. These
+   * languages, that do not correspond to any benefit-request type the API serves. These
    * are English-only and go into the translation pass with the rest.
    */
   doc_death_certificate: 'Death certificate',
@@ -117,8 +117,8 @@ export const EN_ONLY = {
   doc_all_in: 'Everything is in. A benefit officer has it now.',
   doc_failed: 'That file did not reach us. Try it again.',
 
-  benefit_case_opening: 'Opening your benefit case…',
-  benefit_case_open_failed: 'We could not open the benefit case. Try again, or call the Benefit Fund office.',
+  benefit_case_opening: 'Opening your benefit request…',
+  benefit_case_open_failed: 'We could not open the benefit request. Try again, or call the benefit office.',
   benefit_case_send_first: 'Send the papers before you finish.',
 
   // Sponsor console (desktop) — English-only in the bundle

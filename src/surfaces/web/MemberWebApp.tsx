@@ -133,7 +133,7 @@ function PublicPage() {
    */
   const points = [
     { icon: 'ph ph-buildings', text: 'Your contribution is deducted by whoever pays your salary. This app never asks you to pay twice.' },
-    { icon: 'ph ph-printer', text: 'Print your protection card, statements and benefit papers at A4.' },
+    { icon: 'ph ph-printer', text: 'Print your protection card, statements and benefit-request papers at A4.' },
     { icon: 'ph ph-timer', text: 'Sessions last ten minutes. Verify again with a code when yours ends.' },
   ]
 

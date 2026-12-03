@@ -42,7 +42,7 @@ function standingOf(m: RosterMember): {
    */
   if (m.leftOn) {
     return {
-      label: m.graceUntil ? `Left · membership to ${dayFirst(m.graceUntil)}` : 'Left the payroll',
+      label: m.graceUntil ? `Left · membership until ${dayFirst(m.graceUntil)}` : 'Left the payroll',
       tone: 'ochre',
       icon: 'ph ph-sign-out',
     }
@@ -720,10 +720,10 @@ export function ConsoleBenefitCases() {
 
   return (
     <>
-      <PageTitle>Benefit cases</PageTitle>
+      <PageTitle>Benefit requests</PageTitle>
       <PageSub style={{ lineHeight: 1.55, maxWidth: 660 }}>
-        Benefit cases are between the member's family and the Benefit Fund. You see enough to confirm membership was
-        in force and to support the family — nothing more.
+        Benefit requests are between the member's family and the Benefit Fund. You see enough to confirm membership was active and to
+        support the family — nothing more.
       </PageSub>
 
       <div
@@ -753,7 +753,7 @@ export function ConsoleBenefitCases() {
         ))}
       </div>
 
-      {failed && <NotLive what="These benefit cases" />}
+      {failed && <NotLive what="These benefit requests" />}
 
       <Kicker size={9.5} style={{ marginTop: 24 }}>OPEN BENEFIT CASES ON YOUR MEMBERS</Kicker>
       <div style={{ marginTop: 9, display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -832,7 +832,7 @@ function caseLook(cl: SponsorBenefitCase): {
   tone: 'green' | 'ochre' | 'clay' | 'neutral'
   icon: string
 } {
-  const kind = 'Death benefit · family claiming'
+  const kind = 'Family benefit · family requesting'
 
   if (cl.awaitingSponsor) {
     return { kind, state: 'Awaiting you', tone: 'ochre', icon: 'ph-fill ph-hand-waving' }

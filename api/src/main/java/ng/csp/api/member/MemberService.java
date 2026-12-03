@@ -40,10 +40,11 @@ public class MemberService {
       UUID id, String type, String name, String shortName, String method, String rail, String ref) {}
 
   /**
-   * The benefit a member holds, and what it costs them.
+   * The family benefit a member holds, and what it costs them.
    *
-   * <p>The contribution is here rather than worked out by a screen: a figure a client computes is
-   * a figure an out-of-date app gets wrong.
+   * <p>The contribution is here rather than worked out by a screen: the family-benefit page adds
+   * it to the dependants' contributions to show one figure somebody is deciding about, and a
+   * client that multiplies is a client that can be out of date about money.
    */
   public record BenefitInfo(String tier, long benefitAmountMinor, long contributionMinor, LocalDate memberSince) {}
 
@@ -280,7 +281,7 @@ public class MemberService {
    *
    * <p>No NIN. It is L3 and stored only as an HMAC plus ciphertext, so there is nothing to show
    * that is not either useless or a leak. {@code ninOnFile} is what a member actually needs to
-   * know — whether a benefit case will move in days or in weeks.
+   * know — whether a benefit request will move in days or in weeks.
    */
   public record Person(
       UUID id, String name, String relation, String msisdn, boolean ninOnFile, int sharePct) {}
@@ -455,7 +456,7 @@ public class MemberService {
             .param("m", memberId)
             .query(String.class)
             .optional()
-            .orElseThrow(() -> ApiException.notFound("No such dependant on your record."));
+            .orElseThrow(() -> ApiException.notFound("No such dependant on your membership."));
 
     db.sql("UPDATE dependants SET active = false WHERE id = :d AND member_id = :m")
         .param("d", dependantId)

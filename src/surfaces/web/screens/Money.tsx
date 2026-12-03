@@ -41,7 +41,7 @@ export function WebContributions() {
   const stats = [
     { label: 'PAID TO DATE', value: naira(ledger.totals.paidMinor), sub: t.across_months, alert: false },
     {
-      label: 'MONTHS COVERED',
+      label: 'MONTHS PAID',
       value: `${ledger.totals.monthsCovered} / ${ledger.rows.length}`,
       sub: `No gap in membership since ${periodLabel(ledger.rows[ledger.rows.length - 1]?.period)}`,
       alert: false,

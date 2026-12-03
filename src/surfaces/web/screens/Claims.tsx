@@ -320,7 +320,7 @@ export function WebBenefitCaseTrack() {
             <PageTitle>{t.claim_status}</PageTitle>
           </div>
           <div style={{ fontSize: 14, color: C.mut, marginTop: 4 }}>{t.claim_status_sub}</div>
-          {failed && <NotLive what="This benefit case" />}
+          {failed && <NotLive what="This benefit request" />}
         </div>
         <button type="button" className="btn btn-secondary" style={{ height: 42, padding: '0 18px', fontSize: 14, gap: 8 }}>
           <Icon name="ph ph-chat-circle-text" size={16} color={C.g} />

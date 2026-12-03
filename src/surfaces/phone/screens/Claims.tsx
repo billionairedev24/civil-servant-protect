@@ -310,7 +310,7 @@ export function BenefitCaseTrackScreen() {
       <div style={{ fontSize: 36, fontWeight: 700, letterSpacing: '-.035em', marginTop: 2 }}>
         {naira(benefitCase.amountMinor)}
       </div>
-      {failed && <NotLive what="This benefit case" />}
+      {failed && <NotLive what="This benefit request" />}
 
       <div style={{ marginTop: 18, padding: 16, borderRadius: 14, background: C.gTint2 }}>
         <Mono size={9.5} color={C.gInk} style={{ display: 'block', letterSpacing: '.12em' }}>{t.now_title}</Mono>

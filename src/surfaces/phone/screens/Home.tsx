@@ -92,7 +92,7 @@ export function HomeScreen() {
           is credibility, and this card carries most of it. */}
       <div style={{ marginTop: 18, padding: 20, borderRadius: 16, background: C.g, color: '#F2F7F4' }}>
         <Kicker size={9.5} color="inherit" style={{ opacity: 0.85 }}>{t.if_you_die}</Kicker>
-        {/* The member's own benefit, from their record — not a number written
+        {/* The member's own family benefit, from their record — not a number written
             here. This card said ₦5,500,000 while the schedule two taps away
             said ₦5,000,000, which is the kind of disagreement a family finds
             out about at the worst possible moment. */}

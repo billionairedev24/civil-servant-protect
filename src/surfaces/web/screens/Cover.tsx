@@ -33,7 +33,7 @@ export function WebDashboard() {
   const attn = sponsorLate
     ? {
         title: `Your sponsor has not sent ${period} yet`,
-        body: `${sponsor.org} has not returned the ${period} schedule. Your membership stays in force through the 60-day grace period.`,
+        body: `${sponsor.org} has not returned the ${period} schedule. Your membership stays active through the 60-day grace period.`,
         cta: 'What this means',
         to: 'contrib' as const,
       }
@@ -475,7 +475,7 @@ export function WebFamily() {
     <div className="rise page">
       <PageTitle>{t.fam_title}</PageTitle>
       <PageSub>{t.fam_sub}</PageSub>
-      {failed && <NotLive what="Your family cover" />}
+      {failed && <NotLive what="Your family benefit" />}
 
       <div style={{ marginTop: 18 }}>
         <Table>
@@ -620,7 +620,7 @@ export function WebFamily() {
               )
             }
           >
-            {add.isPending ? 'Adding…' : 'Add to my family'}
+            {add.isPending ? 'Adding…' : 'Add to my family benefit'}
           </button>
 
           {add.data && (

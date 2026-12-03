@@ -31,7 +31,7 @@ export const CONSOLE_NAV: readonly ConsoleNavItem[] = [
   { id: 'remit', label: 'Remittances', group: 'COLLECT', icon: 'ph ph-receipt' },
   { id: 'roster', label: 'Members', group: 'PEOPLE', icon: 'ph ph-users-three' },
   { id: 'members', label: 'Add / remove', group: 'PEOPLE', icon: 'ph ph-user-plus' },
-  { id: 'claims', label: 'Benefit cases', group: 'PEOPLE', icon: 'ph ph-first-aid-kit', badge: 'claims' },
+  { id: 'claims', label: 'Benefit requests', group: 'PEOPLE', icon: 'ph ph-first-aid-kit', badge: 'claims' },
   { id: 'reports', label: 'Reports', group: 'ADMIN', icon: 'ph ph-chart-bar' },
 ]
 
