@@ -30,7 +30,6 @@ class DemoModeUnitTest {
             null,
             null,
             null,
-            null,
             new CspProperties.Otp(true, "000000", "memory"));
     var store = new OtpStore(empty, props);
 

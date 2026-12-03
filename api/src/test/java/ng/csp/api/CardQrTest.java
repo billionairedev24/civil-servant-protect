@@ -33,7 +33,7 @@ class CardQrTest {
       new CardService(
           new CspProperties(
               "test-secret-that-is-at-least-32-characters-long",
-              null, null, null, null, null, null, null));
+              null, null, null, null, null, null));
 
   @Test
   @DisplayName("a scanner pointed at the card gets back exactly the signed token")
