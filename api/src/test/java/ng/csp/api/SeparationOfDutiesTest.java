@@ -155,6 +155,8 @@ class SeparationOfDutiesTest {
     assertThat(viewer.role().can(Permission.EXCEPTION_PROPOSE)).isFalse();
     assertThat(viewer.role().can(Permission.EXCEPTION_RESOLVE)).isFalse();
     assertThat(viewer.role().can(Permission.CYCLE_CLOSE)).isFalse();
+    assertThat(viewer.role().can(Permission.BATCH_BUILD)).isFalse();
+    assertThat(viewer.role().can(Permission.BATCH_AUTHORISE)).isFalse();
   }
 
   @Test
@@ -166,6 +168,7 @@ class SeparationOfDutiesTest {
     // Otherwise one account is both halves of the two-person rule.
     assertThat(admin.can(Permission.EXCEPTION_RESOLVE)).isFalse();
     assertThat(admin.can(Permission.CYCLE_CLOSE)).isFalse();
+    assertThat(admin.can(Permission.BATCH_AUTHORISE)).isFalse();
   }
 
   @Test
