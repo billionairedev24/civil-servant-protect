@@ -296,14 +296,16 @@ class RollFileTest {
             """
             INSERT INTO members
               (csp_id, sponsor_id, service_no, full_name, display_name, date_of_birth, msisdn,
-               tier, in_force_since)
-            VALUES (:csp, :s, :sn, :n, :n, DATE '1985-01-01', :m, 'standard', DATE '2025-08-01')
+               tier, in_force_since, status, enrolled_at, mda)
+            VALUES (:csp, :s, :sn, :n, :n, DATE '1985-01-01', :m, 'standard', DATE '2025-08-01',
+                    'enrolled', DATE '2025-08-01', :mda)
             """)
         .param("csp", "CSP-114-%05d".formatted(n))
         .param("s", sponsorId)
         .param("sn", serviceNo)
         .param("n", name)
         .param("m", "+23480300000%02d".formatted(n))
+        .param("mda", "Fed. Min. of Education")
         .update();
   }
 

@@ -58,7 +58,7 @@ class SeparationOfDutiesTest {
     for (var table :
         List.of("integration_calls", "audit_log", "reconciliation_exceptions", "schedule_batches", "claim_documents",
             "claim_stages", "claims", "beneficiary_events", "beneficiaries", "dependants",
-            "contributions", "collection_cycles", "devices", "users", "members", "sponsors")) {
+            "contributions", "collection_cycles", "users", "members", "sponsors")) {
       db.sql("TRUNCATE TABLE " + table + " CASCADE").update();
     }
 
@@ -70,9 +70,10 @@ class SeparationOfDutiesTest {
                 """
                 INSERT INTO members
                   (csp_id, sponsor_id, service_no, full_name, display_name, date_of_birth,
-                   msisdn, tier, in_force_since)
+                   msisdn, tier, in_force_since, status, enrolled_at, mda)
                 VALUES ('CSP-114-88214', :s, '4471208', 'Adaeze Nkiru Okafor', 'Adaeze Okafor',
-                        DATE '1987-11-04', '+2348030000214', 'standard', DATE '2025-08-01')
+                        DATE '1987-11-04', '+2348030000214', 'standard', DATE '2025-08-01',
+                        'enrolled', DATE '2025-08-01', 'Fed. Min. of Education')
                 RETURNING id
                 """)
             .param("s", sponsorId)
@@ -620,9 +621,10 @@ class SeparationOfDutiesTest {
                 """
                 INSERT INTO members
                   (csp_id, sponsor_id, service_no, full_name, display_name, date_of_birth,
-                   msisdn, tier, in_force_since)
+                   msisdn, tier, in_force_since, status, enrolled_at, mda)
                 VALUES ('CSP-115-00001', :s, '9990001', 'Other Person', 'Other Person',
-                        DATE '1990-01-01', '+2348039990001', 'basic', DATE '2025-08-01')
+                        DATE '1990-01-01', '+2348039990001', 'basic', DATE '2025-08-01',
+                        'enrolled', DATE '2025-08-01', 'Lagos State Head of Service')
                 RETURNING id
                 """)
             .param("s", otherSponsorId)

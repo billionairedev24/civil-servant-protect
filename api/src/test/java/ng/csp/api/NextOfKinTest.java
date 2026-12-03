@@ -12,7 +12,9 @@ import ng.csp.api.auth.AuthService;
 import ng.csp.api.auth.Role;
 import ng.csp.api.claim.ClaimService;
 import ng.csp.api.config.RlsScope;
+import ng.csp.api.domain.Nin;
 import ng.csp.api.enrolment.EnrolmentService;
+import ng.csp.api.enrolment.JoiningService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -41,6 +43,8 @@ class NextOfKinTest {
   @Autowired AuthService auth;
   @Autowired ClaimService claims;
   @Autowired EnrolmentService enrolment;
+  @Autowired JoiningService joining;
+  @Autowired Nin nin;
   @Autowired JdbcClient db;
 
   private UUID memberId;
@@ -71,9 +75,10 @@ class NextOfKinTest {
             .single();
 
     var enrolled =
-        enrolment.enrol(
-            "22233344801", "Emeka Obiora", LocalDate.of(1968, 7, 2), "+2348031234701",
-            sponsorId, "5512500", "GL 14", "standard",
+        JoiningFixture.enrol(
+            db, nin, joining, enrolment, "22233344801", "Emeka Obiora",
+            LocalDate.of(1968, 7, 2), "+2348031234701", sponsorId, "5512500", "GL 14",
+            "standard",
             List.of(
                 new EnrolmentService.NewBeneficiary("Chioma Obiora", "spouse", KIN_NUMBER, 60),
                 new EnrolmentService.NewBeneficiary("Uche Obiora", "son", null, 40)));
@@ -139,9 +144,10 @@ class NextOfKinTest {
   void theRightNumberOnTheWrongMemberIsRefused() {
     var otherSponsor = db.sql("SELECT id FROM sponsors LIMIT 1").query(UUID.class).single();
     var other =
-        enrolment.enrol(
-            "22233344803", "Bisi Adeleke", LocalDate.of(1975, 1, 9), "+2348031234702",
-            otherSponsor, "5512501", "GL 10", "standard", List.of());
+        JoiningFixture.enrol(
+            db, nin, joining, enrolment, "22233344803", "Bisi Adeleke",
+            LocalDate.of(1975, 1, 9), "+2348031234702", otherSponsor, "5512501", "GL 10",
+            "standard", List.of());
 
     assertThatThrownBy(() -> signIn(other.cspId(), KIN_NUMBER))
         .hasMessageContaining("could not sign you in");
@@ -232,51 +238,57 @@ class NextOfKinTest {
   }
 
   @Test
-  @DisplayName("a relative who is themselves a member keeps both accounts")
+  @DisplayName("a relative who is themselves a member keeps both — and no account is made for either")
   void aRelativeCanAlsoBeAMember() {
     /*
      * Two civil servants married to each other name each other, which is the
-     * common case rather than the odd one. Their number already has a `users`
-     * row, and `users.msisdn` is UNIQUE — so writing it a second time would
-     * fail on the first claim of this kind.
+     * common case rather than the odd one. Neither of them holds an account:
+     * a member is a verified session and a relative is a verified session,
+     * and there is no users row for a number to collide on.
      */
     var sponsorId = db.sql("SELECT id FROM sponsors LIMIT 1").query(UUID.class).single();
     var spouse =
-        enrolment.enrol(
-            "22233344804", "Chioma Obiora", LocalDate.of(1972, 3, 3), KIN_NUMBER,
-            sponsorId, "5512502", "GL 12", "standard", List.of());
-    // Enrolment already gave her a member account on this number — that is the
-    // row this test is about colliding with.
+        JoiningFixture.enrol(
+            db, nin, joining, enrolment, "22233344804", "Chioma Obiora",
+            LocalDate.of(1972, 3, 3), KIN_NUMBER, sponsorId, "5512502", "GL 12", "standard",
+            List.of());
+    // Enrolment made her a member and no account: the users table holds
+    // administrators only.
     assertThat(
-            db.sql("SELECT count(*)::int FROM users WHERE msisdn = :m").param("m", KIN_NUMBER)
+            db.sql("SELECT count(*)::int FROM users WHERE role = 'member'")
                 .query(Integer.class)
                 .single())
-        .isEqualTo(1);
+        .isZero();
 
     var session = signIn(cspId, KIN_NUMBER);
     assertThat(session.role()).isEqualTo(Role.NEXT_OF_KIN);
     assertThat(session.memberId()).isEqualTo(memberId);
 
-    // And her own member account is untouched and still the only row her number
-    // signs in as — the kin account is identified by its subject, not a number.
-    var rows =
-        db.sql("SELECT count(*)::int FROM users WHERE msisdn = :m").param("m", KIN_NUMBER)
-            .query(Integer.class)
-            .single();
-    assertThat(rows).isEqualTo(1);
+    // And her own membership is untouched: signing in as kin for her husband
+    // does not disturb her own member record, and the two members are distinct.
     assertThat(spouse.memberId()).isNotEqualTo(memberId);
+    assertThat(
+            db.sql("SELECT status::text FROM members WHERE id = :id")
+                .param("id", spouse.memberId())
+                .query(String.class)
+                .single())
+        .isEqualTo("enrolled");
   }
 
   @Test
-  @DisplayName("signing in twice reuses the one account rather than making another")
+  @DisplayName("signing in twice creates no account at all")
   void theKinAccountIsNotCreatedTwice() {
-    signIn(cspId, KIN_NUMBER);
-    signIn(cspId, KIN_NUMBER);
+    var first = signIn(cspId, KIN_NUMBER);
+    var second = signIn(cspId, KIN_NUMBER);
 
+    assertThat(second.memberId()).isEqualTo(first.memberId());
+    assertThat(second.role()).isEqualTo(Role.NEXT_OF_KIN);
+    // There is no account to create twice: kin sign-in is a verification
+    // session, and the users table holds administrators only.
     var accounts =
         db.sql("SELECT count(*)::int FROM users WHERE role = 'next_of_kin'")
             .query(Integer.class)
             .single();
-    assertThat(accounts).isEqualTo(1);
+    assertThat(accounts).isZero();
   }
 }

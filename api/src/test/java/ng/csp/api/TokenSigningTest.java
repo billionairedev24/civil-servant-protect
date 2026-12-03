@@ -43,7 +43,7 @@ class TokenSigningTest {
   @DisplayName("a config-derived vault signs HS256")
   void hmacVaultSignsHs256() throws Exception {
     var tokens = serviceFor(new KeyVault.Signing.Hmac(SECRET));
-    var token = tokens.issue(MEMBER).accessToken();
+    var token = tokens.issueVerification(MEMBER).accessToken();
 
     assertThat(JWTParser.parse(token).getHeader().getAlgorithm().getName()).isEqualTo("HS256");
   }
@@ -52,7 +52,7 @@ class TokenSigningTest {
   @DisplayName("an HSM-shaped vault signs ES256, and names the key it used")
   void ecdsaVaultSignsEs256() throws Exception {
     var key = ecdsaKey("kid-1");
-    var token = serviceFor(key).issue(MEMBER).accessToken();
+    var token = serviceFor(key).issueVerification(MEMBER).accessToken();
 
     var header = (com.nimbusds.jose.JWSHeader) JWTParser.parse(token).getHeader();
     assertThat(header.getAlgorithm().getName()).isEqualTo("ES256");
@@ -65,7 +65,7 @@ class TokenSigningTest {
   @DisplayName("an ES256 token verifies against the public key alone")
   void es256VerifiesWithoutThePrivateKey() {
     var key = ecdsaKey("kid-1");
-    var token = serviceFor(key).issue(MEMBER).accessToken();
+    var token = serviceFor(key).issueVerification(MEMBER).accessToken();
 
     /*
      * The decoder is built from the same Signing record, but only its public
@@ -86,7 +86,7 @@ class TokenSigningTest {
   @Test
   @DisplayName("a token signed by one key does not verify against another")
   void aDifferentKeyIsRefused() {
-    var token = serviceFor(ecdsaKey("kid-1")).issue(MEMBER).accessToken();
+    var token = serviceFor(ecdsaKey("kid-1")).issueVerification(MEMBER).accessToken();
     var somebodyElse = TokenKeys.decoder(List.of(ecdsaKey("kid-2")));
 
     assertThatThrownBy(() -> somebodyElse.decode(token)).isInstanceOf(JwtException.class);
@@ -95,9 +95,9 @@ class TokenSigningTest {
   @Test
   @DisplayName("a service that accepts only ES256 refuses an HS256 token, and the reverse")
   void algorithmsAreNotInterchangeable() {
-    var hmacToken = serviceFor(new KeyVault.Signing.Hmac(SECRET)).issue(MEMBER).accessToken();
+    var hmacToken = serviceFor(new KeyVault.Signing.Hmac(SECRET)).issueVerification(MEMBER).accessToken();
     var ecdsaKey = ecdsaKey("kid-1");
-    var ecdsaToken = serviceFor(ecdsaKey).issue(MEMBER).accessToken();
+    var ecdsaToken = serviceFor(ecdsaKey).issueVerification(MEMBER).accessToken();
 
     /*
      * The decoder dispatches on the unverified `alg` header, which is only safe
@@ -118,15 +118,15 @@ class TokenSigningTest {
   @Test
   @DisplayName("a cutover accepts both, so nobody is signed out mid-deploy")
   void cutoverAcceptsBoth() {
-    var hmacToken = serviceFor(new KeyVault.Signing.Hmac(SECRET)).issue(MEMBER).accessToken();
+    var hmacToken = serviceFor(new KeyVault.Signing.Hmac(SECRET)).issueVerification(MEMBER).accessToken();
     var ecdsaKey = ecdsaKey("kid-1");
-    var ecdsaToken = serviceFor(ecdsaKey).issue(MEMBER).accessToken();
+    var ecdsaToken = serviceFor(ecdsaKey).issueVerification(MEMBER).accessToken();
 
     /*
      * Moving to the HSM changes the algorithm. A deploy that only accepted the
-     * new one would invalidate every token minted a minute earlier — an
-     * eight-hour refresh token worthless at the moment of cutover, including
-     * for the member halfway through a claim.
+     * new one would invalidate every token minted a minute earlier — a
+     * verification session worthless at the moment of cutover, including for
+     * the member halfway through joining.
      */
     var duringCutover = TokenKeys.decoder(List.of(ecdsaKey, new KeyVault.Signing.Hmac(SECRET)));
 
@@ -135,18 +135,26 @@ class TokenSigningTest {
   }
 
   @Test
-  @DisplayName("a refresh token is not an access token, whichever algorithm signed it")
-  void kindSurvivesTheAlgorithm() {
+  @DisplayName("a verification token is an access token bound to one member, and expires in minutes")
+  void verificationTokenIsBoundAndShortLived() {
     for (var key : List.of(new KeyVault.Signing.Hmac(SECRET), ecdsaKey("kid-1"))) {
-      var issued = serviceFor(key).issue(MEMBER);
+      var issued = serviceFor(key).issueVerification(MEMBER);
       var decoder = TokenKeys.decoder(List.of(key));
 
-      // Accepting a refresh token where an access token is expected quietly
-      // turns a 20-minute window into eight hours.
+      // The kind is still "access": the session filter and the controllers
+      // accept it the way they always did. What changed is what is not
+      // there — no refresh token is minted with it, so a stolen token is
+      // minutes of access, not eight hours.
       assertThat(TokenService.sessionOf(decoder.decode(issued.accessToken()), "access")).isNotNull();
       assertThat(TokenService.sessionOf(decoder.decode(issued.accessToken()), "refresh")).isNull();
-      assertThat(TokenService.sessionOf(decoder.decode(issued.refreshToken()), "refresh")).isNotNull();
-      assertThat(TokenService.sessionOf(decoder.decode(issued.refreshToken()), "access")).isNull();
+      // Bound to the member: the session it decodes to carries that member,
+      // and the issue response names them too.
+      assertThat(
+              TokenService.sessionOf(decoder.decode(issued.accessToken()), "access").memberId())
+          .isEqualTo(MEMBER.memberId());
+      assertThat(issued.memberId()).isEqualTo(MEMBER.memberId().toString());
+      // Ten minutes, not eight hours.
+      assertThat(issued.expiresIn()).isEqualTo(Duration.ofMinutes(10).toSeconds());
     }
   }
 
@@ -182,8 +190,7 @@ class TokenSigningTest {
     var props =
         new CspProperties(
             "a-development-secret-that-is-long-enough",
-            Duration.ofMinutes(20),
-            Duration.ofHours(8),
+            Duration.ofMinutes(10),
             List.of("http://localhost:[*]"),
             "https://member-auth.csp.test",
             null,
