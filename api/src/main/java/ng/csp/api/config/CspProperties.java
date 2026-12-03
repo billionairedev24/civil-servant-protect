@@ -45,7 +45,8 @@ public record CspProperties(
             ? List.of("http://localhost:[*]", "http://127.0.0.1:[*]")
             : corsOrigins;
     tokenIssuer = tokenIssuer == null || tokenIssuer.isBlank() ? "https://member-auth.csp.local" : tokenIssuer;
-    integrations = integrations == null ? new Integrations("stub", null, null, null, null) : integrations;
+    integrations =
+        integrations == null ? new Integrations("mock", null, null, null, null, null) : integrations;
     evidence =
         evidence == null
             ? new Evidence("local", null, null, null, null, null, null, null)
@@ -54,17 +55,25 @@ public record CspProperties(
   }
 
   /**
-   * Where the four external systems live, and whether we are really calling them.
+   * Where the external systems live, and whether we are really calling them.
    *
-   * <p>{@code stub} is the default because a working checkout should be a working system: a
+   * <p>{@code mock} is the default because a working checkout should be a working system: a
    * developer with Postgres and Redis can enrol, sign in and pay a claim without an account at an
-   * SMS aggregator. It is refused under the {@code prod} profile — see {@link
+   * SMS aggregator — and the demo runs against the CSV files in {@code demo/fixtures/}, so what
+   * it shows is the demo's own data. {@code stub} answers from rules instead of files, and is
+   * what the tests use. Both are refused under the {@code prod} profile — see {@link
    * ProductionSafetyCheck} — because a production deploy that silently stops sending SMS is a
    * scheme whose members are never told anything.
+   *
+   * @param fixturesDir where the mock adapters read the demo CSV files from. Blank means the
+   *     checkout layout decides — see MockIntegrations.
    */
   public record Integrations(
-      @Pattern(regexp = "stub|http", message = "csp.integrations.mode is 'stub' or 'http'")
+      @Pattern(
+              regexp = "stub|http|mock",
+              message = "csp.integrations.mode is 'stub', 'http' or 'mock'")
           String mode,
+      String fixturesDir,
       String nimcUrl,
       String commsUrl,
       String commsSender,
