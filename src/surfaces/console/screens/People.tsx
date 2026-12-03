@@ -42,7 +42,7 @@ function standingOf(m: RosterMember): {
    */
   if (m.leftOn) {
     return {
-      label: m.graceUntil ? `Left · covered to ${dayFirst(m.graceUntil)}` : 'Left the payroll',
+      label: m.graceUntil ? `Left · membership to ${dayFirst(m.graceUntil)}` : 'Left the payroll',
       tone: 'ochre',
       icon: 'ph ph-sign-out',
     }
@@ -67,7 +67,7 @@ function standingOf(m: RosterMember): {
 }
 
 export function ConsoleRoster() {
-  const { payroll, rfilter, set, go } = useConsole()
+  const { rfilter, set, go } = useConsole()
   const [search, setSearch] = useState('')
   const { data: dash } = useLive(useSponsorDashboard(SPONSOR_DASHBOARD), SPONSOR_DASHBOARD)
   const { data: roster, failed } = useLive(
@@ -103,8 +103,7 @@ export function ConsoleRoster() {
           <PageSub style={{ lineHeight: 1.5 }}>
             {counts.all.toLocaleString('en-NG')} on this sponsor ·{' '}
             {counts.noBeneficiary.toLocaleString('en-NG')} with no beneficiary named ·{' '}
-            {counts.notDeducted.toLocaleString('en-NG')}{' '}
-            {payroll ? 'not in the last file' : 'with a failed collection'}
+            {counts.notDeducted.toLocaleString('en-NG')} not in the last file
           </PageSub>
         </div>
         <button
@@ -266,14 +265,14 @@ const LEAVE_REASONS = [
   { code: 'dismissed', label: 'Dismissed' },
 ] as const satisfies readonly { code: Leaver['reason']; label: string }[]
 
-/** Green for the ones who keep cover easily, clay for the one who may not. */
+/** Green for the ones who keep membership easily, clay for the one who may not. */
 function reasonTone(reason: Leaver['reason']) {
   return tone(reason === 'retired' ? 'green' : reason === 'dismissed' ? 'clay' : 'ochre')
 }
 
 /**
  * Add and remove. The important half is removal: taking someone off the
- * schedule stops the deduction, it does not cancel their cover.
+ * schedule stops the deduction, it does not end their membership.
  *
  * <p>Adding here is HR-assisted joining (§4.3), and only that: the officer
  * verifies one worker in person, with documents, and their agreement is
@@ -284,7 +283,7 @@ function reasonTone(reason: Leaver['reason']) {
  * number on that record; this screen is for the ones who cannot.
  */
 export function ConsoleMembers() {
-  const { payroll, tier, set, go } = useConsole()
+  const { tier, set, go } = useConsole()
   const { can } = useAuth()
   const { live } = useApi()
   const { data: dash, provisional } = useLive(useSponsorDashboard(SPONSOR_DASHBOARD), SPONSOR_DASHBOARD)
@@ -387,7 +386,7 @@ export function ConsoleMembers() {
       <PageTitle>Add and remove members</PageTitle>
       <PageSub style={{ lineHeight: 1.55, maxWidth: 640 }}>
         Changes here take effect on the next schedule, not today. Anyone added after the payroll cut-off starts on the
-        following month unless you collect their first contribution by card.
+        following month.
       </PageSub>
 
       <div
@@ -423,7 +422,7 @@ export function ConsoleMembers() {
               note="11 digits, or a 16-character vNIN token. Checked against the roster before anyone is enrolled."
             />
             <Field
-              label={payroll ? 'SERVICE / IPPIS NUMBER' : 'SERVICE NUMBER'}
+              label="SERVICE / IPPIS NUMBER"
               placeholder="4471208"
               value={form.serviceNo}
               onChange={field('serviceNo')}
@@ -487,7 +486,7 @@ export function ConsoleMembers() {
             <div style={{ fontSize: 16, fontWeight: 700 }}>Remove from the schedule</div>
           </div>
           <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 7 }}>
-            Removing someone stops the payroll deduction. It does <strong>not</strong> cancel their cover — what happens
+            Removing someone stops the payroll deduction. It does <strong>not</strong> end their membership — what happens
             next depends on why they left.
           </div>
 
@@ -503,7 +502,7 @@ export function ConsoleMembers() {
                 found
                   ? `${found.name} · ${found.cspId}${found.grade ? ` · ${found.grade}` : ''}`
                   : search.length > 1
-                    ? 'Nobody on this employer matches that.'
+                    ? 'Nobody in this MDA matches that.'
                     : undefined
               }
             />
@@ -544,7 +543,7 @@ export function ConsoleMembers() {
               type="date"
               value={lastDay}
               onChange={(e) => setLastDay(e.target.value)}
-              note="Cover continues for sixty days from this date, whatever happens next."
+              note="Membership continues for sixty days from this date, whatever happens next."
             />
           </div>
 
@@ -674,7 +673,7 @@ function EnrolledNote({ enrolled }: { enrolled: Enrolled }) {
  * Somebody taken off the schedule.
  *
  * Green, not red. The officer has just done a correct and ordinary thing, and
- * the member is still covered — a warning colour here would teach the desk that
+ * the member is still in membership — a warning colour here would teach the desk that
  * removing a retiree is a kind of damage.
  */
 function LeftNote({ leaver }: { leaver: Leaver }) {
@@ -702,7 +701,7 @@ function LeftNote({ leaver }: { leaver: Leaver }) {
 
 /**
  * Benefit cases, as much of them as a sponsor is allowed to see. The one thing
- * only the employer can give is confirmation of service on a date — and that
+ * only the MDA can give is confirmation of service on a date — and that
  * single answer is what turns a stuck benefit case into a payment.
  */
 export function ConsoleBenefitCases() {
@@ -799,7 +798,7 @@ export function ConsoleBenefitCases() {
                       Confirm {cl.memberName.split(' ')[0]} was in service on the date of the incident
                     </div>
                     <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.mut, marginTop: 2 }}>
-                      The Benefit Fund needs one line from the employer. Nothing medical is asked of you.
+                      The Benefit Fund needs one line from the MDA. Nothing medical is asked of you.
                     </div>
                   </div>
                   <button type="button" className="btn btn-outline" style={{ flex: 'none', height: 38, padding: '0 15px', fontSize: 13 }}>
@@ -813,7 +812,7 @@ export function ConsoleBenefitCases() {
       </div>
 
       <div style={{ marginTop: 14, fontSize: 12.5, lineHeight: 1.55, color: C.faint, maxWidth: 640 }}>
-        Employer confirmation is the one thing only you can give: whether the person was in service on the date of the
+        MDA confirmation is the one thing only you can give: whether the person was in service on the date of the
         incident. That single answer is what turns a stuck benefit case into a payment.
       </div>
     </>

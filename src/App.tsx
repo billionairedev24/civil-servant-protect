@@ -8,29 +8,32 @@ import type { SponsorId } from './data/sponsors'
 import { MemberMobileApp } from './surfaces/phone/MemberMobileApp'
 import { MemberWebApp } from './surfaces/web/MemberWebApp'
 import { SponsorConsoleApp } from './surfaces/console/SponsorConsoleApp'
+import { SchemeAdminApp } from './surfaces/admin/SchemeAdminApp'
 
 const LANGS: Lang[] = ['en', 'ha', 'yo', 'ig', 'pcm']
-const SPONSORS: SponsorId[] = ['federal', 'state', 'employer', 'self']
+/**
+ * The sponsor is fixed: federal, from the member's source record (§1 —
+ * federal first). There is no rail switcher and no `?rail=` parameter; the
+ * demo used to switch sponsors that way, which let any screen pretend to be
+ * a different MDA.
+ */
+const SPONSOR_ID: SponsorId = 'federal'
 
 /**
- * Three applications, three route trees.
+ * Four applications, four route trees.
  *
  *   /         member web — a desk browser, responsive down to 360
  *   /m        member app — mobile-first; the native Android build's web twin
- *   /console  sponsor console — desktop-first, usable on an HR officer's phone
+ *   /console  HR console (§8.7) — one MDA's own work, desktop-first
+ *   /admin    scheme admin console (§8.8) — the whole scheme, all MDAs
  *
- * Until there is a backend, the member's language and collection rail come from
- * the query string rather than a session: `/?rail=self&lang=ha`. That is also
- * how the demo drives all four rails without a rail switcher living in the
- * product chrome, where it would not belong.
+ * Until there is a backend, the member's language comes from the query
+ * string rather than a session: `/?lang=ha`.
  */
 export function App() {
   const [params, setParams] = useSearchParams()
 
   const lang = (LANGS.includes(params.get('lang') as Lang) ? params.get('lang') : 'en') as Lang
-  const sponsorId = (
-    SPONSORS.includes(params.get('rail') as SponsorId) ? params.get('rail') : 'federal'
-  ) as SponsorId
 
   const setParam = useCallback(
     (key: string, value: string) => {
@@ -42,7 +45,6 @@ export function App() {
   )
 
   const setLang = useCallback((l: Lang) => setParam('lang', l), [setParam])
-  const setSponsor = useCallback((id: SponsorId) => setParam('rail', id), [setParam])
 
   /** Scenario flags the screens read, e.g. `?demo=late,offline`. */
   const demo = useMemo(() => {
@@ -50,7 +52,7 @@ export function App() {
     return { late: flags.has('late'), offline: flags.has('offline'), sun: flags.has('sun') }
   }, [params])
 
-  const shared = { lang, setLang, sponsorId, setSponsor, demo }
+  const shared = { lang, setLang, sponsorId: SPONSOR_ID, demo }
 
   return (
     <LangProvider lang={lang}>
@@ -59,7 +61,8 @@ export function App() {
           <Routes>
           <Route path="/m" element={<MemberMobileApp {...shared} />} />
           <Route path="/m/:screen" element={<MemberMobileApp {...shared} />} />
-          <Route path="/console/*" element={<SponsorConsoleApp sponsorId={sponsorId} setSponsor={setSponsor} demo={demo} />} />
+          <Route path="/console/*" element={<SponsorConsoleApp sponsorId={SPONSOR_ID} demo={demo} />} />
+          <Route path="/admin/*" element={<SchemeAdminApp demo={demo} />} />
           <Route path="/*" element={<MemberWebApp {...shared} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

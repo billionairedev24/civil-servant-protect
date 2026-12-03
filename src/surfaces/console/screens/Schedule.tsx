@@ -21,7 +21,7 @@ import { useApi } from '../../../api/provider'
  * anywhere in this rail, and that single fact shapes every timeline in the app.
  */
 export function ConsoleSchedule() {
-  const { payroll, profile, format, set, go } = useConsole()
+  const { profile, format, set } = useConsole()
   const { live } = useApi()
   const { can } = useAuth()
   const { data: dash } = useLive(useSponsorDashboard(SPONSOR_DASHBOARD), SPONSOR_DASHBOARD)
@@ -74,37 +74,8 @@ export function ConsoleSchedule() {
     <>
       <PageTitle>Monthly deduction schedule</PageTitle>
       <PageSub style={{ lineHeight: 1.55, maxWidth: 640 }}>
-        {payroll
-          ? 'One row per member: service number, NIN, name, amount and the deduction code. It goes out before the payroll cut-off, and the money follows weeks later as a single credit.'
-          : 'Self-paying members are collected by direct debit, so there is no schedule to prepare — this screen only shows the run that replaces it.'}
+        One row per member: service number, NIN, name, amount and the deduction code. It goes out before the payroll cut-off, and the money follows weeks later as a single credit.
       </PageSub>
-
-      {!payroll && (
-        <div
-          style={{
-            display: 'flex', gap: 11, alignItems: 'flex-start', marginTop: 18, padding: '14px 15px',
-            border: `1.5px solid ${C.ochreBorder}`, borderRadius: 12, background: C.ochreBg,
-          }}
-        >
-          <Icon name="ph-fill ph-info" size={19} color={C.ochre} />
-          <div>
-            <div style={{ fontSize: 13.5, fontWeight: 700, color: C.ochreInk }}>
-              Self-paying sponsors have no schedule to send
-            </div>
-            <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.ochre, marginTop: 3 }}>
-              There is no payroll office in this rail. Money is collected by direct debit — use the{' '}
-              <button
-                type="button"
-                onClick={() => go('debit')}
-                style={{ border: 0, background: 'transparent', padding: 0, color: C.g, font: 'inherit', fontWeight: 600, cursor: 'pointer', textDecoration: 'underline' }}
-              >
-                collection run
-              </button>{' '}
-              instead.
-            </div>
-          </div>
-        </div>
-      )}
 
       <div
         style={{
@@ -167,9 +138,7 @@ export function ConsoleSchedule() {
           <Kicker size={9.5}>STEP 2 · WHERE IT GOES</Kicker>
           <div style={{ fontSize: 16, fontWeight: 700, marginTop: 8 }}>{profile.dest}</div>
           <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 6 }}>
-            {payroll
-              ? 'The schedule leaves our system as a file and arrives on someone’s desk. There is no live endpoint anywhere in this rail — that single fact shapes every timeline in the app.'
-              : 'Nothing is sent to an employer. Mandates go straight to the banks through NIBSS and answer the same day.'}
+            The schedule leaves our system as a file and arrives on someone’s desk. There is no live endpoint anywhere in this rail — that single fact shapes every timeline in the app.
           </div>
 
           <div
@@ -185,7 +154,7 @@ export function ConsoleSchedule() {
 
           {/* Live, the schedule is a file an officer chooses. On fixtures the
               button stands on its own, because the demo has no file to read. */}
-          {live && payroll && (
+          {live && (
             <>
               <input
                 ref={file}
@@ -222,9 +191,7 @@ export function ConsoleSchedule() {
               onClick={send}
             >
               <Icon name="ph ph-paper-plane-tilt" size={17} />
-              {upload.isPending
-                ? 'Sending…'
-                : payroll ? `Send to ${profile.destShort}` : 'Present the debit run'}
+              {upload.isPending ? 'Sending…' : `Send to ${profile.destShort}`}
             </button>
             <button type="button" className="btn btn-secondary" style={{ width: '100%', height: 46, fontSize: 14, gap: 8 }}>
               <Icon name="ph ph-download-simple" size={16} />
@@ -279,7 +246,7 @@ export function ConsoleSchedule() {
         })}
         <div style={{ padding: '12px 0 14px', fontSize: 12, lineHeight: 1.5, color: C.faint }}>
           A cycle is only closed when the return file has been reconciled — not when the money lands. One credit covers
-          thousands of members, so the file is the only thing that says who is actually covered.
+          thousands of members, so the file is the only thing that says who was actually deducted.
         </div>
       </Panel>
     </>
@@ -307,8 +274,7 @@ function Problem({ message }: { message: string }) {
  *
  * Including which column each field came from. Payroll exports name their
  * columns differently and this guesses; showing the guess is what lets an
- * officer catch it reading "premium" as the amount when the file also has a
- * "deduction" column.
+ * officer catch it reading the wrong column as the amount.
  */
 function ParsedSummary({ parsed }: { parsed: ParseResult }) {
   return (

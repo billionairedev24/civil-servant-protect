@@ -22,9 +22,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * stops the deduction. It does not end the membership.</b> A member who retires on the 30th is a member
  * on the 1st, and their family is owed the same money they were owed a week earlier.
  *
- * <p>What actually changes is who collects the contribution and how long there is to arrange it.
- * Sixty days of grace from the last day on the payroll: time to set up a direct debit, and time for
- * somebody to deal with it if the first attempt fails. A member who has a benefit case open when
+ * <p>What actually changes is that the deduction stops. The membership continues for sixty days
+ * of grace from the last day on the payroll — run-off, not a conversion: there is no other way to
+ * collect, so after the grace date the membership ends. A member who has a benefit case open when
  * their employment ends is still owed that benefit, and the grace date on the record is the evidence
  * rather than an argument.
  *
@@ -38,7 +38,7 @@ public class LeaverService {
   private static final Logger log = LoggerFactory.getLogger(LeaverService.class);
 
   /**
-   * How long cover continues after the last payday, for a leaver.
+   * How long membership continues after the last payday, for a leaver.
    *
    * <p>A leaver-domain figure, kept here rather than in the batch engine: the payroll batch engine
    * has no grace period — a member is either in the batch or not. Whether a leaver keeps any
@@ -111,7 +111,7 @@ public class LeaverService {
                       String.valueOf(rs.getObject("left_payroll_on", LocalDate.class))
                     })
             .optional()
-            .orElseThrow(() -> ApiException.notFound("No such member on this employer."));
+            .orElseThrow(() -> ApiException.notFound("No such member in this MDA."));
 
     if (!"null".equals(member[4])) {
       throw ApiException.conflict(
@@ -136,7 +136,7 @@ public class LeaverService {
         .update();
 
     var outcome = outcomeOf(reason, graceUntil);
-    log.info("{} left the payroll on {} ({}), cover to {}", member[0], lastDay, reason, graceUntil);
+    log.info("{} left the payroll on {} ({}), membership to {}", member[0], lastDay, reason, graceUntil);
     tell(member[3], member[0], member[1], graceUntil, outcome);
 
     return new Leaver(
@@ -147,7 +147,7 @@ public class LeaverService {
    * Who has left, most recent first.
    *
    * <p>The screen's real content. An officer opening it wants the people whose grace runs out next,
-   * because those are the ones to chase about a direct debit — not a list of everyone who has ever
+   * because those are the ones whose run-off is about to end — not a list of everyone who has ever
    * left the ministry.
    */
   public List<Leaver> leavers(UUID sponsorId, int limit) {
@@ -190,13 +190,14 @@ public class LeaverService {
     return covered
         + switch (reason) {
           case "retired" ->
-              "A retiree keeps their CSP-ID, their start date and their price — set up a direct "
-                  + "debit before then and nothing else changes.";
+              "A retiree keeps their CSP-ID, their start date and their price until then. "
+                  + "After that the membership ends.";
           case "transferred" ->
-              "If the new MDA runs the scheme they go onto its schedule; otherwise a direct debit. "
-                  + "Either way they keep their CSP-ID and their start date.";
+              "If the new MDA runs the scheme they go onto its schedule and membership continues. "
+                  + "Otherwise it ends at the end of grace — either way they keep their CSP-ID "
+                  + "and their start date until then.";
           default ->
-              "After that membership ends unless they set up a direct debit themselves. Contributions "
+              "After that membership ends. Contributions "
                   + "already made are not refunded and not lost — the membership was in "
                   + "force for those months.";
         };
@@ -206,7 +207,7 @@ public class LeaverService {
    * Tell them, after the commit.
    *
    * <p>They are about to stop seeing a deduction on a payslip, and the difference between "your
-   * membership ended" and "your membership continues to the 28th of November if you do this one thing" is the
+   * membership ended" and "your membership continues to the 28th of November" is the
    * whole value of the grace period. A member who is not told simply discovers it later, at the
    * worst moment.
    */

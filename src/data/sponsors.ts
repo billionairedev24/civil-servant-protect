@@ -1,16 +1,15 @@
 /**
- * The collection model. Money does not come from one API — it comes from four
- * rails, and the rail a member sits on keys the entire downstream experience:
- * the enrolment door, the pay screen, the ID card, the contributions ledger and
- * the whole sponsor console.
+ * The sponsor model. There is one sponsor type now: federal (§1 — federal
+ * first; state and local return later as adapters, not as live rails).
  *
- *   Sponsor (employer / MDA / state / none) → Collection method → Member
+ *   Sponsor (federal MDA) → payroll collection → Member
  *
- * Identity, CSP-ID, membership and benefit cases are identical in all four. Only the payment
- * source and the enrolment door differ, which is what lets a member who
- * transfers, retires or fails a deduction roll onto card without losing cover.
+ * Identity, CSP-ID, membership and benefit cases are the same for every
+ * member. The sponsor a member sits under is read from the member's source
+ * record, never from a query string.
  */
-export type SponsorId = 'federal' | 'state' | 'employer' | 'self'
+
+export type SponsorId = 'federal'
 
 export interface Sponsor {
   id: SponsorId
@@ -22,15 +21,10 @@ export interface Sponsor {
   org: string
   /** How collection reads on the member's card. */
   short: string
-  /** The actual rail reference — deduction code, schedule ref or mandate. */
+  /** The actual rail reference — the IPPIS deduction code. */
   rail: string
   /** What the contributions ledger cites as the source of a cleared month. */
   ledger: string
-  /**
-   * True when money arrives as a monthly batch the sponsor controls. False only
-   * for self-pay, the one rail that answers the same day.
-   */
-  payroll: boolean
   icon: string
 }
 
@@ -43,41 +37,7 @@ export const SPONSORS: readonly Sponsor[] = [
     short: 'IPPIS · Fed. Min. of Education',
     rail: 'IPPIS deduction code CSP-114 · OAGF approved',
     ledger: 'IPPIS',
-    payroll: true,
     icon: 'ph ph-bank',
-  },
-  {
-    id: 'state',
-    name: 'State',
-    tag: 'STATE',
-    org: 'Lagos State Head of Service',
-    short: 'Lagos State payroll',
-    rail: 'Schedule CSP-LA-07 · State Accountant-General',
-    ledger: 'LAG PAYROLL',
-    payroll: true,
-    icon: 'ph ph-map-trifold',
-  },
-  {
-    id: 'employer',
-    name: 'Employer',
-    tag: 'EMPLOYER',
-    org: 'Nightingale Hospital, Ikeja',
-    short: 'Employer payroll',
-    rail: 'Schedule CSP-EM-2214 · monthly CSV + invoice',
-    ledger: 'CSV SCHEDULE',
-    payroll: true,
-    icon: 'ph ph-buildings',
-  },
-  {
-    id: 'self',
-    name: 'Self-pay',
-    tag: 'SELF',
-    org: 'No sponsor · self-paying members',
-    short: 'Direct debit · GTBank ••4471',
-    rail: 'NIBSS e-mandate MND-88214 · card on file',
-    ledger: 'DIRECT DEBIT',
-    payroll: false,
-    icon: 'ph ph-user',
   },
 ]
 

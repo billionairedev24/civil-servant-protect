@@ -4,7 +4,7 @@ import { CONSOLE_PROFILE, type ConsoleProfile } from './data'
 import type { ConsoleScreen } from './nav'
 
 interface ConsoleStateShape {
-  /** Harness: the payroll return file has not arrived (or debits failed). */
+  /** Harness: the payroll return file has not arrived. */
   late: boolean
   format: number
   tier: number
@@ -28,10 +28,7 @@ export interface ConsoleCtx extends ConsoleStateShape {
   /** Owned by the router. */
   screen: ConsoleScreen
   sponsor: Sponsor
-  setSponsor: (id: SponsorId) => void
   profile: ConsoleProfile
-  /** True for every rail except self-pay. */
-  payroll: boolean
   set: (patch: Partial<ConsoleStateShape>) => void
   go: (screen: ConsoleScreen) => void
 }
@@ -46,14 +43,12 @@ export function useConsole(): ConsoleCtx {
 
 export function ConsoleStateProvider({
   sponsorId,
-  setSponsor,
   screen,
   navigate,
   demo,
   children,
 }: {
   sponsorId: SponsorId
-  setSponsor: (id: SponsorId) => void
   screen: ConsoleScreen
   navigate: (screen: ConsoleScreen) => void
   /** Scenario flags from `?demo=`; there is no in-product toggle for these. */
@@ -71,13 +66,11 @@ export function ConsoleStateProvider({
       ...state,
       screen,
       sponsor,
-      setSponsor,
       profile: CONSOLE_PROFILE[sponsor.id],
-      payroll: sponsor.payroll,
       set,
       go,
     }
-  }, [state, screen, sponsorId, setSponsor, set, go])
+  }, [state, screen, sponsorId, set, go])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

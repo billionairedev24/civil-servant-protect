@@ -48,30 +48,9 @@ export const WEB_FAMILY = FAMILY_COVER.map((f, i) => ({
   rel: REL[f.relIndex],
 }))
 
-export type LedgerStatus = 'Received' | 'Pending' | 'Retried'
-
-/** Whole ledger, as a desk browser can afford to show it. */
-export function ledgerFor(payroll: boolean, late: boolean): { month: string; amount: string; status: LedgerStatus }[] {
-  return [
-    { month: 'Aug 2026', amount: '₦2,500', status: late && payroll ? 'Pending' : 'Received' },
-    { month: 'Jul 2026', amount: '₦2,500', status: 'Received' },
-    { month: 'Jun 2026', amount: '₦2,500', status: 'Received' },
-    { month: 'May 2026', amount: '₦2,500', status: 'Received' },
-    { month: 'Apr 2026', amount: '₦2,500', status: payroll ? 'Received' : 'Retried' },
-    { month: 'Mar 2026', amount: '₦2,500', status: 'Received' },
-    { month: 'Feb 2026', amount: '₦2,500', status: 'Received' },
-    { month: 'Jan 2026', amount: '₦2,500', status: 'Received' },
-  ]
-}
-
-/** Payment reference per rail, as it appears on a ledger row. */
-export function railRef(sponsor: Sponsor): string {
-  return {
-    federal: 'IPPIS-AUG-2026',
-    state: 'CSP-LA-07/08',
-    employer: 'CSP-EM-2214',
-    self: 'MND-88214',
-  }[sponsor.id]
+/** Payment reference, as it appears on a ledger row. */
+export function railRef(_sponsor: Sponsor): string {
+  return 'IPPIS-AUG-2026'
 }
 
 export const BENE_RULES = [

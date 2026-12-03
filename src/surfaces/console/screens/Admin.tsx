@@ -30,7 +30,7 @@ function lastSeen(at: string | null): string {
 }
 
 export function ConsoleSettings() {
-  const { payroll, profile, sponsor } = useConsole()
+  const { profile, sponsor } = useConsole()
   const { data: dash } = useLive(useSponsorDashboard(SPONSOR_DASHBOARD), SPONSOR_DASHBOARD)
   const { data: people, failed } = useLive(
     useConsoleUsers(dash.sponsor.id, CONSOLE_USERS_FIXTURE),
@@ -40,21 +40,16 @@ export function ConsoleSettings() {
 
   const settings = [
     { k: 'Deduction code', v: profile.code, note: 'Quoted on every row of the schedule' },
-    { k: 'Payroll cut-off', v: payroll ? '5th' : '28th', note: payroll ? 'Schedule must be with them by this date' : 'Debits presented on this date' },
-    { k: 'Expected return', v: payroll ? '28th' : 'same day', note: payroll ? 'When the file should come back' : 'Direct debit answers immediately' },
-    { k: 'Grace period', v: '60 days', note: 'Before cover lapses for non-payment' },
+    { k: 'Payroll cut-off', v: '5th', note: 'Schedule must be with them by this date' },
+    { k: 'Expected return', v: '28th', note: 'When the file should come back' },
+    { k: 'Grace period', v: '60 days', note: 'Before membership ends for non-payment' },
     { k: 'Collections account', v: 'GTB ••4471', note: 'Where the remittance lands' },
   ]
 
-  const contacts = payroll
-    ? [
-        { name: 'Mrs O. Adeleke', role: `${profile.dest} · deduction desk`, icon: 'ph ph-user-circle' },
-        { name: 'Payroll helpdesk', role: 'Escalation after 7 days overdue', icon: 'ph ph-phone' },
-      ]
-    : [
-        { name: 'NIBSS support', role: 'Mandate and settlement queries', icon: 'ph ph-bank' },
-        { name: 'CSP operations', role: 'Failed debit escalation', icon: 'ph ph-headset' },
-      ]
+  const contacts = [
+    { name: 'Mrs O. Adeleke', role: `${profile.dest} · deduction desk`, icon: 'ph ph-user-circle' },
+    { name: 'Payroll helpdesk', role: 'Escalation after 7 days overdue', icon: 'ph ph-phone' },
+  ]
 
   return (
     <>
@@ -344,7 +339,7 @@ export function ConsoleReports() {
       {!live && (
         <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 12 }}>
           Demonstration data. With an API configured, each of these downloads the real file for this
-          employer.
+          MDA.
         </div>
       )}
 

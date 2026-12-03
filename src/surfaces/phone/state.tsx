@@ -57,7 +57,6 @@ export interface PhoneCtx extends PhoneStateShape {
   lang: Lang
   setLang: (l: Lang) => void
   sponsor: Sponsor
-  setSponsor: (id: SponsorId) => void
   set: (patch: Partial<PhoneStateShape>) => void
   go: (screen: PhoneScreen) => void
   pressKey: (digit: string) => void
@@ -75,7 +74,6 @@ export function PhoneStateProvider({
   lang,
   setLang,
   sponsorId,
-  setSponsor,
   screen,
   navigate,
   demo,
@@ -84,7 +82,6 @@ export function PhoneStateProvider({
   lang: Lang
   setLang: (l: Lang) => void
   sponsorId: SponsorId
-  setSponsor: (id: SponsorId) => void
   screen: PhoneScreen
   navigate: (screen: PhoneScreen) => void
   /** Scenario flags from `?demo=`; there is no in-product toggle for these. */
@@ -135,12 +132,11 @@ export function PhoneStateProvider({
       lang,
       setLang,
       sponsor: sponsorById(sponsorId),
-      setSponsor,
       set,
       go,
       pressKey,
     }),
-    [state, screen, t, lang, setLang, sponsorId, setSponsor, set, go, pressKey],
+    [state, screen, t, lang, setLang, sponsorId, set, go, pressKey],
   )
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

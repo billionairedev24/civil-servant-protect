@@ -44,18 +44,16 @@ export function MemberWebApp({
   lang,
   setLang,
   sponsorId,
-  setSponsor,
   demo,
 }: {
   lang: Lang
   setLang: (l: Lang) => void
   sponsorId: SponsorId
-  setSponsor: (id: SponsorId) => void
   demo: { late: boolean; offline: boolean; sun: boolean }
 }) {
   // Every page is a real address — /dashboard, /contributions, /benefit-cases/new —
   // so a member can bookmark one, and the browser's Back button means what it
-  // says. The demo's language and rail ride along in the query string.
+  // says. The demo's language rides along in the query string.
   const { pathname } = useLocation()
   const nav = useNavigate()
   const navigate = (to: WebScreen) => nav({ pathname: URLS[to], search: window.location.search })
@@ -101,7 +99,6 @@ export function MemberWebApp({
       lang={lang}
       setLang={setLang}
       sponsorId={sponsorId}
-      setSponsor={setSponsor}
       screen={asked}
       navigate={navigate}
       demo={demo}
@@ -126,8 +123,8 @@ function PublicPage() {
   /*
    * Nothing here names an employer, and nothing here is about one member.
    *
-   * This panel used to read "Collected by IPPIS · Fed. Min. of Education",
-   * which came from the demo's rail switcher. Before anybody has signed in the
+   * This panel used to read "Collected by IPPIS · Fed. Min. of Education".
+   * Before anybody has signed in the
    * app does not know who is looking at it — it has a browser and no session —
    * so naming a ministry was both unknowable and, on a page every sponsor's
    * staff reach, wrong for almost everyone who read it. Which rail collects

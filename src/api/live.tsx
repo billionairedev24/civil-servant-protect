@@ -41,11 +41,9 @@ export function useLive<T>(
     /*
      * For the few places where the demo and the product legitimately differ.
      *
-     * The rail switcher (`?rail=state`) is a demo control: it re-renders every
-     * screen as a different sponsor, which is how four collection rails get
-     * reviewed without four backends. A live screen must ignore it and show the
-     * member's actual sponsor. Screens that read a sponsor field need to know
-     * which of the two they are in.
+     * The sponsor comes from the member's source record, not from a query
+     * parameter. A live screen must show the member's actual sponsor. Screens
+     * that read a sponsor field need to know which of the two they are in.
      */
     live,
     /*
@@ -73,7 +71,7 @@ export function useLive<T>(
  *
  * Absent entirely when an API is configured, so it costs the real product
  * nothing. It is not a warning: fixtures are how the design is reviewed and how
- * the rail tests run. It is a label.
+ * the phase-4 tests run. It is a label.
  */
 export function DataSourceBadge() {
   const { live } = useApi()

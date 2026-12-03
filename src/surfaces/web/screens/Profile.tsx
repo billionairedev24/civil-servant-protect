@@ -7,14 +7,13 @@ import { FeatureRow, PageSub, PageTitle, Panel } from '../../../components/surfa
 import { useWeb } from '../state'
 
 /**
- * Profile and settings. The honest bit here is the payroll record: on a payroll
- * rail the member cannot edit their own name, grade or gross pay — those are
+ * Profile and settings. The honest bit here is the payroll record: on payroll
+ * the member cannot edit their own name, grade or gross pay — those are
  * read from the monthly file, and only HR can change them. Saying so prevents a
  * support queue full of "why can't I fix my own name".
  */
 export function WebProfile() {
   const { t, lang, setLang, sponsor, go } = useWeb()
-  const payroll = sponsor.payroll
 
   const record: [string, string][] = [
     [t.rec_k[0], WEB_MEMBER.fullName],
@@ -31,7 +30,7 @@ export function WebProfile() {
     <div className="rise page">
       <PageTitle>Profile and settings</PageTitle>
       <PageSub>
-        Your record comes from {payroll ? `${sponsor.org}'s payroll file` : 'what you gave us at sign-up'}. Some
+        Your record comes from {`${sponsor.org}'s payroll file`}. Some
         fields only they can change.
       </PageSub>
 
@@ -50,9 +49,7 @@ export function WebProfile() {
             ))}
           </div>
           <div style={{ marginTop: 11, fontSize: 12.5, lineHeight: 1.5, color: C.faint }}>
-            {payroll
-              ? 'Name, grade and gross pay are read from the payroll file each month. To change them, your HR officer edits the record — we cannot.'
-              : 'You maintain these yourself. A change to your bank details re-verifies the mandate with NIBSS before the next debit.'}
+            {'Name, grade and gross pay are read from the payroll file each month. To change them, your HR officer edits the record — we cannot.'}
           </div>
         </Panel>
 

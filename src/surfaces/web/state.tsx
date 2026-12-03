@@ -28,7 +28,6 @@ export interface WebCtx extends WebStateShape {
   lang: Lang
   setLang: (l: Lang) => void
   sponsor: Sponsor
-  setSponsor: (id: SponsorId) => void
   set: (patch: Partial<WebStateShape>) => void
   go: (screen: WebScreen) => void
 }
@@ -45,7 +44,6 @@ export function WebStateProvider({
   lang,
   setLang,
   sponsorId,
-  setSponsor,
   screen,
   navigate,
   demo,
@@ -54,7 +52,6 @@ export function WebStateProvider({
   lang: Lang
   setLang: (l: Lang) => void
   sponsorId: SponsorId
-  setSponsor: (id: SponsorId) => void
   screen: WebScreen
   navigate: (screen: WebScreen) => void
   /** Scenario flags from `?demo=`; there is no in-product toggle for these. */
@@ -68,8 +65,8 @@ export function WebStateProvider({
   const go = navigate
 
   const value = useMemo<WebCtx>(
-    () => ({ ...state, screen, t, lang, setLang, sponsor: sponsorById(sponsorId), setSponsor, set, go }),
-    [state, screen, t, lang, setLang, sponsorId, setSponsor, set, go],
+    () => ({ ...state, screen, t, lang, setLang, sponsor: sponsorById(sponsorId), set, go }),
+    [state, screen, t, lang, setLang, sponsorId, set, go],
   )
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

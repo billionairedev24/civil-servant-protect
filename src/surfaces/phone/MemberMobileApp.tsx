@@ -50,13 +50,11 @@ export function MemberMobileApp({
   lang,
   setLang,
   sponsorId,
-  setSponsor,
   demo,
 }: {
   lang: Lang
   setLang: (l: Lang) => void
   sponsorId: SponsorId
-  setSponsor: (id: SponsorId) => void
   demo: { late: boolean; offline: boolean; sun: boolean }
 }) {
   // Every screen is a real URL: /m/home, /m/claim, /m/track. Deep links,
@@ -82,7 +80,6 @@ export function MemberMobileApp({
       lang={lang}
       setLang={setLang}
       sponsorId={sponsorId}
-      setSponsor={setSponsor}
       screen={asked}
       navigate={navigate}
       demo={demo}

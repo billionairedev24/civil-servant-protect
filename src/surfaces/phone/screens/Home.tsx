@@ -10,7 +10,7 @@ import { Screen } from '../Screen'
 import { usePhone } from '../state'
 
 export function HomeScreen() {
-  const { t, sponsor, offline, late, go } = usePhone()
+  const { t, offline, late, go } = usePhone()
 
   /* Live when VITE_API_URL is set, the fixture otherwise — and the fixture also
      shows while the request is in flight. A member opening this screen to check
@@ -26,18 +26,15 @@ export function HomeScreen() {
   const memberName = summary?.member.name ?? SOURCE_PROFILE.name
 
   /* The pay row is the first thing a member checks when a payslip looks wrong,
-     so it states the rail's status plainly rather than assuming success. */
+     so it states the payroll file's status plainly rather than assuming success. */
   const payRow = late
     ? {
-        // "The deduction has not arrived" names a payroll event. On self-pay
-        // what failed is the bank debit, and saying otherwise sends the member
-        // to an HR office that was never involved.
-        head: sponsor.payroll ? t.home_pay_head : t.home_pay_head_self,
+        head: t.home_pay_head,
         sub: t.home_pay_sub, icon: 'ph-fill ph-warning-circle',
         ic: C.ochre, bc: C.ochreBorder, bg: C.ochreBg, fg: C.ochreInk, subFg: C.ochre,
       }
     : {
-        head: sponsor.payroll ? t.pay_p_head : t.pay_s_head, sub: t.home_pay_ok,
+        head: t.pay_p_head, sub: t.home_pay_ok,
         icon: 'ph ph-credit-card', ic: C.g, bc: C.gBorder, bg: C.gTint, fg: C.ink, subFg: C.mut,
       }
 

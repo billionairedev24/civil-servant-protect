@@ -26,9 +26,9 @@ export function fill(template: string, values: Record<string, string>): string {
 }
 
 /**
- * Copy that the design bundle never routed through csp-i18n.js. The four newest
- * member screens (beneficiary re-confirmation, employer onboarding, why your
- * contribution changed, sunlight mode) plus the console shipped English-only,
+ * Copy that the design bundle never routed through csp-i18n.js. The three newest
+ * member screens (beneficiary re-confirmation, why your contribution changed,
+ * sunlight mode) plus the console shipped English-only,
  * and the spec records 34 keys as outstanding. Keeping those strings here rather
  * than scattered through JSX means the translation pass has one file to work
  * through, and `npm run build` fails loudly if a key is dropped.
@@ -85,28 +85,6 @@ export const EN_ONLY = {
   why_dispute_cta: 'Dispute this change',
   why_entry_title: 'Your deduction changes in September',
   why_entry_sub: '₦2,500 becomes ₦3,700 — see exactly why',
-
-  // Private employer onboarding
-  onboard_step: 'STEP 2 OF 3 · YOUR EMPLOYER',
-  onboard_title: 'Is this where you work?',
-  onboard_sub:
-    'Your employer gave us this code. Check the details before you join their scheme — this decides who pays for your cover.',
-  onboard_scheme_code: 'Scheme code',
-  onboard_staff_no: 'Your staff number',
-  onboard_started: 'Started',
-  onboard_split: 'WHO PAYS WHAT',
-  onboard_employer_pays: 'Nightingale pays',
-  onboard_you_pay: 'You top up',
-  onboard_split_note:
-    "Your share comes out of salary with the employer's — one deduction, not two. Standard plan, ₦2,500 of cover a month for ₦1,000 of your own money.",
-  onboard_privacy_title: 'What Nightingale can see',
-  onboard_privacy_body:
-    'Your name, staff number and which plan you are on — they are paying for it. They never see your NIN, your beneficiaries, your health, or anything about a benefit case beyond whether you were in service.',
-  onboard_leave_title: 'If you leave Nightingale',
-  onboard_leave_body:
-    'The cover is yours, not theirs. It moves to direct debit at the full ₦2,500 with the same ID and start date, and you have 60 days to decide.',
-  onboard_join: 'Yes, join this scheme',
-  onboard_not_mine: 'This is not my employer',
 
   /*
    * What each required document is called, keyed the way the server names it.

@@ -3,7 +3,7 @@ import type { CspApi } from './client'
 import { useApi } from './provider'
 import type {
   AssistedJoining, AuditEntry, BenefitCase, BenefitCaseQueueItem, BenefitSchedule, BeneficiarySet,
-  ConsoleUser, DebitRun,
+  ConsoleUser,
   Dependant, Leaver,
   Ledger, MemberSummary, MyBenefitCase, ProtectionCard, Reconciliation, Remittance, RollFile,
   Roster,
@@ -34,7 +34,6 @@ export const keys = {
   benefitCaseQueue: () => ['benefit-cases', 'queue'] as const,
   sponsorBenefitCases: (sponsorId: string) => [...keys.sponsor(), 'benefit-cases', sponsorId] as const,
   leavers: (sponsorId: string) => [...keys.sponsor(), 'leavers', sponsorId] as const,
-  debitRun: (sponsorId: string) => [...keys.sponsor(), 'debit', sponsorId] as const,
   consoleUsers: (sponsorId: string) => [...keys.sponsor(), 'users', sponsorId] as const,
   remittances: (sponsorId: string) => [...keys.sponsor(), 'remittances', sponsorId] as const,
   audit: (sponsorId: string) => [...keys.sponsor(), 'audit', sponsorId] as const,
@@ -469,24 +468,6 @@ export function useLeave(sponsorId: string) {
     mutationFn: (input: { memberId: string; reason: Leaver['reason']; lastDay: string }) =>
       api!.leave(sponsorId, input.memberId, { reason: input.reason, lastDay: input.lastDay }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.sponsor() }),
-  })
-}
-
-/**
- * The direct-debit run.
- *
- * <p>Polled while an officer watches it, like the dashboard: a debit rail
- * answers the same day, so these numbers move during the morning somebody is
- * looking at them.
- */
-export function useDebitRun(sponsorId: string, fixture: DebitRun) {
-  const { api } = useApi()
-  return useQuery({
-    queryKey: keys.debitRun(sponsorId),
-    queryFn: () => api!.debitRun(sponsorId),
-    staleTime: 30_000,
-    refetchInterval: 120_000,
-    ...sharedForSponsor(api, fixture, sponsorId),
   })
 }
 

@@ -48,7 +48,7 @@ export function dayFirst(iso: string | null | undefined): string {
  * Intl's "short" month for en-NG is "Sept" — four letters for one month out of
  * twelve — which put "AUG 2025" and "SEPT 2026" at either end of the same axis.
  * It is also an ICU-version detail, so the same build could render differently
- * on a different machine, and these strings are asserted in the rail tests.
+ * on a different machine, and these strings are asserted in the phase-4 tests.
  */
 const SHORT_MONTHS = [
   'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC',

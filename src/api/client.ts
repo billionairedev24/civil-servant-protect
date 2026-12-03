@@ -10,7 +10,7 @@
 import type {
   AddedDependant, AssistedJoining, AuditEntry, BenefitCase, BenefitCaseQueueItem,
   BenefitCaseUpload, BenefitSchedule, BeneficiarySet, ConsentPreview, Consented, ConsoleUser,
-  DebitRun, Dependant, Enrolled,
+  Dependant, Enrolled,
   JoiningChallenge, JoiningResolved, JoiningVerified, Leaver, Ledger, MemberSummary, MyBenefitCase,
   Paid,
   ProtectionCard,
@@ -587,12 +587,7 @@ export class CspApi {
     return this.call('GET', `/v1/sponsors/${sponsorId}/audit`)
   }
 
-  /** What the bank said this month — and who is on grace with nothing set up. */
-  debitRun(sponsorId: string): Promise<DebitRun> {
-    return this.call('GET', `/v1/sponsors/${sponsorId}/collection/direct-debit`)
-  }
-
-  /** Benefit cases on one sponsor's members, thinned to what an employer may see. */
+  /** Benefit cases on one sponsor's members, thinned to what an MDA may see. */
   sponsorBenefitCases(sponsorId: string): Promise<SponsorBenefitCases> {
     return this.call('GET', `/v1/sponsors/${sponsorId}/benefit-cases`)
   }

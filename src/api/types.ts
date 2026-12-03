@@ -8,21 +8,19 @@
  * float. ₦2,500 is 250000.
  */
 
-export type Rail = 'federal' | 'state' | 'employer' | 'self'
-export type Method = 'payroll' | 'direct_debit'
+export type Rail = 'federal'
+export type Method = 'payroll'
 
 /**
- * Which of these arrives decides what the member is told. `awaiting_file` and
- * `awaiting_bank` are separate on purpose: one means an office has not sent
- * something, the other means a bank has not answered, and only one of them is
- * anyone's fault.
+ * Which of these arrives decides what the member is told. Three states, not
+ * five: a period is confirmed, or the file has not arrived yet, or it is late
+ * (server: Rails.CollectionState). There is no state in which membership
+ * silently ends because a collection did not arrive.
  */
 export type CollectionState =
   | 'confirmed'
   | 'awaiting_file'
-  | 'awaiting_bank'
   | 'late'
-  | 'lapsed'
 
 export interface Session {
   userId: string
@@ -69,7 +67,6 @@ export interface MemberSummary {
     lastPeriod: string | null
     nextDate: string
     answerDueAt: string
-    cardFallbackAt: string
     gracePeriodEndsAt: string
   }
   /** Server-ranked. The client renders at most one and never decides priority. */
@@ -79,7 +76,7 @@ export interface MemberSummary {
 export interface LedgerRow {
   period: string
   amountMinor: number
-  source: 'payroll' | 'direct_debit' | 'card' | 'transfer' | 'reversal'
+  source: 'payroll' | 'reversal'
   status: 'expected' | 'confirmed' | 'failed' | 'reversed'
   railRef: string | null
   receivedAt: string | null
@@ -283,8 +280,7 @@ export interface RosterMember {
   hasBeneficiary: boolean
   /*
    * Null for almost everybody, and set together when they are not. The second
-   * is the date that matters: cover continues to it whatever happens, so it is
-   * what an officer chases a direct debit against.
+   * is the date that matters: membership continues to it whatever happens.
    */
   leftOn?: string | null
   graceUntil?: string | null
@@ -293,7 +289,7 @@ export interface RosterMember {
 /**
  * Somebody who has come off the schedule.
  *
- * Not somebody who has been deleted — the deduction stops, the cover does not.
+ * Not somebody who has been deleted — the deduction stops, the membership does not.
  * `outcome` is the sentence the server composes for this reason and this date,
  * kept there rather than here so the console and the SMS cannot disagree about
  * what a member was told.
@@ -309,31 +305,6 @@ export interface Leaver {
   outcome: string
 }
 
-/**
- * The direct-debit run for the month being collected.
- *
- * Counted from the ledger rather than reported by the rail: a presentment is a
- * contribution row, a settlement is that row confirmed, a failure is an
- * exception raised against the cycle. A screen fed by NIBSS's own summary would
- * agree with NIBSS and disagree with the ledger — and the ledger is what pays a
- * benefit.
- */
-export interface DebitRun {
-  period: string
-  method: Method
-  counts: { presented: number; settled: number; awaiting: number; failed: number }
-  failures: {
-    kind: string
-    count: number
-    /** Nobody can retry a revoked mandate into working. The member has to act. */
-    memberMustAct: boolean
-  }[]
-  /** presented → retried → cardFallback → graceEnds, in that order. */
-  timeline: Record<string, string>
-  /** Leavers whose cover is on grace and who have not paid this month. */
-  grace: { cspId: string; name: string; graceUntil: string; daysLeft: number }[]
-}
-
 export interface Roster {
   members: RosterMember[]
   /** Over the whole sponsor, not the page — a chip counting the page would lie. */
@@ -343,11 +314,11 @@ export interface Roster {
 /**
  * One month's money.
  *
- * A credit arriving is not cover. On a payroll rail a single transfer covers
- * thousands of members and only becomes cover once it is matched to the return
- * file, member by member — so `receivedMinor` is what was credited to members,
- * not what a bank statement said. `varianceMinor` is negative when less arrived
- * than was asked for, which is the direction that costs somebody their cover.
+ * A credit arriving does not make a month paid. One remittance carries
+ * thousands of members and only becomes paid months once it is matched to the
+ * return file, member by member — so `receivedMinor` is what was credited to
+ * members, not what a bank statement said. `varianceMinor` is negative when
+ * less arrived than was asked for.
  */
 export interface Remittance {
   cycleId: string
@@ -391,7 +362,7 @@ export interface BenefitCaseQueueItem {
  * A benefit case on a sponsor's member, as a sponsor may see it.
  *
  * No amount, no cause, no documents — see BenefitCaseService.SponsorCase on the
- * server. An employer knowing their late colleague's household received
+ * server. An MDA knowing their late colleague's household received
  * ₦5,000,000 is a disclosure nobody consented to.
  */
 export interface SponsorBenefitCase {
@@ -400,7 +371,7 @@ export interface SponsorBenefitCase {
   reportedAt: string
   memberName: string
   cspId: string
-  /** The scheme is waiting on the employer for something. */
+  /** The scheme is waiting on the member's MDA for something. */
   awaitingSponsor: boolean
 }
 
@@ -422,9 +393,9 @@ export interface ScheduleRow {
 export type Tier = 'basic' | 'standard' | 'enhanced' | 'executive'
 
 /**
- * Somebody a sponsor is putting on the scheme.
+ * Somebody an MDA is putting on the scheme.
  *
- * The sponsor already holds all of this — it is a staff record, not a form the
+ * The MDA already holds all of this — it is a staff record, not a form the
  * member fills in. There is no self-service version: membership follows payroll,
  * and a public enrolment endpoint would only be a way to attach a phone number
  * you control to a civil servant whose details you have read.
@@ -447,7 +418,7 @@ export interface NewMember {
  *
  * The mandate is the payroll deduction: `contributionMinor` is what leaves
  * the pay each month from `memberSince`, authorised by the consent record
- * that produced `mandateId`. There is no collection rail to choose — a
+ * that produced `mandateId`. There is no collection method to choose — a
  * mandate is always a payroll deduction.
  */
 export interface Enrolled {

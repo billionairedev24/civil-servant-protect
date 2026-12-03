@@ -87,9 +87,6 @@ const STATES: Record<LedgerRow['status'], { label: string; color: string }> = {
 
 const SOURCES: Record<LedgerRow['source'], string> = {
   payroll: 'From your salary',
-  direct_debit: 'Direct debit',
-  card: 'Card',
-  transfer: 'Transfer',
   reversal: 'Reversal',
 }
 

@@ -57,7 +57,6 @@ const KINDS: Record<string, { label: string; tone: 'clay' | 'ochre'; icon: strin
   left_service: { label: 'Left service', tone: 'clay', icon: 'ph ph-sign-out', bg: '#D98F6A' },
   no_funds: { label: 'No funds', tone: 'ochre', icon: 'ph ph-clock-countdown', bg: C.ochre },
   mandate_revoked: { label: 'Mandate revoked', tone: 'clay', icon: 'ph-fill ph-warning-diamond', bg: C.clay },
-  card_expired: { label: 'Card expired', tone: 'ochre', icon: 'ph ph-credit-card', bg: C.ochreBorder },
 }
 
 const kindOf = (key: string) =>
@@ -97,7 +96,7 @@ function detailFor(e: ReconciliationException): string {
  * match. The cycle stays blocked until every row here has an answer.
  */
 export function ConsoleRecon() {
-  const { payroll, filter, set, go } = useConsole()
+  const { filter, set, go } = useConsole()
   const { can } = useAuth()
 
   /* Two reads. The dashboard carries which cycle is open — there is no cycle id
@@ -114,7 +113,7 @@ export function ConsoleRecon() {
      chips and the rows were four hand-kept lists that had already drifted
      apart; now a kind that appears in the data appears in all four or in none. */
   const kinds = Object.entries(recon.summary.byKind).filter(([, n]) => n > 0)
-  const settledLabel = payroll ? 'Matched' : 'Settled'
+  const settledLabel = 'Matched'
 
   const matchBar = [
     { key: 'matched', flex: recon.matched, bg: C.g },
@@ -140,7 +139,7 @@ export function ConsoleRecon() {
 
   const total = recon.matched + recon.summary.total
 
-  /* Closing the cycle is the moment money becomes cover for everybody on it, so
+  /* Closing the cycle is the moment money becomes membership for everybody on it, so
      it has three gates and they are not the same gate:
        — the role may not be allowed to close at all (a preparer is not),
        — the cycle may still have undecided rows, which the server refuses with
@@ -161,42 +160,21 @@ export function ConsoleRecon() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
         <div>
           <PageTitle>
-            {payroll ? 'Return file' : 'Debit results'} · {periodLabel(dash.cycle?.period)}
+            Return file · {periodLabel(dash.cycle?.period)}
           </PageTitle>
           <PageSub style={{ lineHeight: 1.5 }}>
-            {payroll
-              ? `Received ${dayFirst(dash.cycle?.returnedAt)} · ${total.toLocaleString('en-NG')} rows · matched against ${(dash.cycle?.scheduledCount ?? 0).toLocaleString('en-NG')} scheduled members.`
-              : `Answered ${dayFirst(dash.cycle?.returnedAt)} · ${(dash.cycle?.scheduledCount ?? 0).toLocaleString('en-NG')} mandates presented · settled the same day.`}
+            {`Received ${dayFirst(dash.cycle?.returnedAt)} · ${total.toLocaleString('en-NG')} rows · matched against ${(dash.cycle?.scheduledCount ?? 0).toLocaleString('en-NG')} scheduled members.`}
           </PageSub>
         </div>
         <button
           type="button"
           className="btn btn-sm btn-secondary"
           style={{ height: 44, padding: '0 18px', gap: 8 }}
-          onClick={() => !payroll && go('debit')}
         >
-          <Icon name={payroll ? 'ph ph-upload-simple' : 'ph ph-arrows-clockwise'} size={16} />
-          {payroll ? 'Replace file' : 'The debit run'}
+          <Icon name="ph ph-upload-simple" size={16} />
+          Replace file
         </button>
       </div>
-
-      {!payroll && (
-        <div
-          style={{
-            display: 'flex', gap: 11, alignItems: 'flex-start', marginTop: 18, padding: '14px 15px',
-            border: `1.5px solid ${C.ochreBorder}`, borderRadius: 12, background: C.ochreBg,
-          }}
-        >
-          <Icon name="ph-fill ph-info" size={19} color={C.ochre} />
-          <div>
-            <div style={{ fontSize: 13.5, fontWeight: 700, color: C.ochreInk }}>There is no return file on this rail</div>
-            <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.ochre, marginTop: 3 }}>
-              Self-paying members are answered by their bank the same day, so reconciliation is only ever about failed
-              debits — never a payroll office. The exceptions below are bank responses.
-            </div>
-          </div>
-        </div>
-      )}
 
       <Panel pad={18} style={{ marginTop: 20 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
@@ -302,7 +280,7 @@ export function ConsoleRecon() {
           onClick={closeCycle}
         >
           <Icon name="ph ph-check-circle" size={16} />
-          {close.isPending ? 'Closing…' : payroll ? 'Close the cycle' : 'Close the run'}
+          {close.isPending ? 'Closing…' : 'Close the cycle'}
         </button>
       </div>
 
@@ -339,9 +317,7 @@ export function ConsoleRecon() {
       <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.faint, marginTop: 10, maxWidth: 620 }}>
         {!mayClose
           ? 'Closing a cycle is an approver\u2019s decision. Yours is to clear the rows above; an approver signs off the month.'
-          : payroll
-            ? `Closing the cycle tells ${recon.matched.toLocaleString('en-NG')} members their ${monthName(dash.cycle?.period)} contribution cleared, and starts the 7-day card fallback for those who were not deducted.${blocked ? ` It is blocked while ${recon.summary.open} row(s) above are undecided.` : ''}`
-            : `Closing the run tells ${recon.matched.toLocaleString('en-NG')} members their contribution cleared, and puts the failed debits on the retry ladder.${blocked ? ` It is blocked while ${recon.summary.open} row(s) above are undecided.` : ''}`}
+          : `Closing the cycle tells ${recon.matched.toLocaleString('en-NG')} members their ${monthName(dash.cycle?.period)} contribution cleared.${blocked ? ` It is blocked while ${recon.summary.open} row(s) above are undecided.` : ''}`}
       </div>
     </>
   )
@@ -349,10 +325,10 @@ export function ConsoleRecon() {
 
 /**
  * A single exception, with the file row and the member record side by side and
- * four decisions. This is where money becomes cover — or does not.
+ * four decisions. This is where money becomes membership — or does not.
  */
 export function ConsoleException() {
-  const { payroll, profile, go } = useConsole()
+  const { profile, go } = useConsole()
   /* Maker-checker, in the console as well as in the aspect layer and the DB
      constraint. Three places, because the first two are conveniences and only
      the third cannot be gone around.
@@ -401,55 +377,30 @@ export function ConsoleException() {
     else if (mayPropose) propose.mutate({ exceptionId: exception.id, action, note })
   }
 
-  const filePanel = payroll
-    ? [
-        { k: 'Name as written', v: 'ADAEZE N OKAFOR', alert: true },
-        { k: 'Service number', v: '4471209', alert: true },
-        { k: 'NIN', v: '•••• •••• 4471', alert: false },
-        { k: 'Grade level', v: 'GL 12', alert: false },
-        { k: 'Amount deducted', v: '₦2,500', alert: false },
-        { k: 'Deduction code', v: profile.code, alert: false },
-      ]
-    : [
-        { k: 'Response', v: '51 · INSUFFICIENT FUNDS', alert: true },
-        { k: 'Presented', v: '28.08.2026 06:00', alert: false },
-        { k: 'Bank', v: 'GTBank ••4471', alert: false },
-        { k: 'Amount requested', v: '₦2,500', alert: false },
-        { k: 'Collected', v: '₦0', alert: true },
-        { k: 'Mandate', v: profile.code, alert: false },
-      ]
+  const filePanel = [
+    { k: 'Name as written', v: 'ADAEZE N OKAFOR', alert: true },
+    { k: 'Service number', v: '4471209', alert: true },
+    { k: 'NIN', v: '•••• •••• 4471', alert: false },
+    { k: 'Grade level', v: 'GL 12', alert: false },
+    { k: 'Amount deducted', v: '₦2,500', alert: false },
+    { k: 'Deduction code', v: profile.code, alert: false },
+  ]
 
-  const memberPanel = payroll
-    ? [
-        { k: 'Name on our record', v: 'Adaeze Nkiru Okafor', match: true },
-        { k: 'Service number', v: SOURCE_PROFILE.serviceNo, match: false },
-        { k: 'NIN', v: '•••• •••• 4471', match: true },
-        { k: 'Grade level', v: 'GL 12', match: true },
-        { k: 'Plan amount', v: '₦2,500', match: true },
-        { k: 'CSP-ID', v: MEMBER_STATE.cspId, match: null },
-      ]
-    : [
-        { k: 'Member', v: 'Adaeze Nkiru Okafor', match: true },
-        { k: 'CSP-ID', v: MEMBER_STATE.cspId, match: null },
-        { k: 'Mandate authorised', v: '04.03.2024', match: true },
-        { k: 'Paid on time', v: '28 of 30 months', match: true },
-        { k: 'Plan amount', v: '₦2,500', match: true },
-        { k: 'Grace ends', v: '27.10.2026', match: false },
-      ]
+  const memberPanel = [
+    { k: 'Name on our record', v: 'Adaeze Nkiru Okafor', match: true },
+    { k: 'Service number', v: SOURCE_PROFILE.serviceNo, match: false },
+    { k: 'NIN', v: '•••• •••• 4471', match: true },
+    { k: 'Grade level', v: 'GL 12', match: true },
+    { k: 'Plan amount', v: '₦2,500', match: true },
+    { k: 'CSP-ID', v: MEMBER_STATE.cspId, match: null },
+  ]
 
-  const actions = payroll
-    ? [
-        { title: 'Link this deduction to Adaeze Nkiru Okafor', sub: 'Credits her August contribution and corrects the service number on our record. She gets an SMS today.', icon: 'ph-fill ph-link', t: 'green' as const, action: 'match' as const },
-        { title: 'Create a new member from the file row', sub: 'Use only if this really is a different person. Enrolment still needs their NIN verified and a beneficiary named.', icon: 'ph ph-user-plus', t: 'neutral' as const, action: 'remove' as const },
-        { title: 'Return the money to payroll', sub: '₦2,500 goes back on next month’s schedule as a credit. Use when nobody should have been deducted.', icon: 'ph ph-arrow-u-up-left', t: 'ochre' as const, action: 'waive' as const },
-        { title: `Hold and ask ${profile.destShort}`, sub: 'Parks the row and drafts a query with the file reference. The cycle stays open until it comes back.', icon: 'ph ph-chat-circle-text', t: 'neutral' as const, action: 'chase' as const },
-      ]
-    : [
-        { title: 'Retry on 4 September', sub: 'The standard second attempt, after salaries land. Most no-funds failures clear here and she is never told anything went wrong.', icon: 'ph ph-arrows-clockwise', t: 'green' as const, action: 'chase' as const },
-        { title: 'Move her collection date to the 30th', sub: 'Permanent fix if her salary date has changed. Needs no new mandate — only the presentation day changes.', icon: 'ph ph-calendar-dot', t: 'neutral' as const, action: 'match' as const },
-        { title: 'Try the card on file instead', sub: 'Card ••4471 is on file as the backup. It costs more to collect, so it is the second choice, not the first.', icon: 'ph ph-credit-card', t: 'ochre' as const, action: 'match' as const },
-        { title: 'Send the USSD prompt', sub: 'SMS with a string she can dial without a smartphone. Use when two retries have already failed.', icon: 'ph ph-device-mobile', t: 'neutral' as const, action: 'chase' as const },
-      ]
+  const actions = [
+    { title: 'Link this deduction to Adaeze Nkiru Okafor', sub: 'Credits her August contribution and corrects the service number on our record. She gets an SMS today.', icon: 'ph-fill ph-link', t: 'green' as const, action: 'match' as const },
+    { title: 'Create a new member from the file row', sub: 'Use only if this really is a different person. Enrolment still needs their NIN verified and a beneficiary named.', icon: 'ph ph-user-plus', t: 'neutral' as const, action: 'remove' as const },
+    { title: 'Return the money to payroll', sub: '₦2,500 goes back on next month’s schedule as a credit. Use when nobody should have been deducted.', icon: 'ph ph-arrow-u-up-left', t: 'ochre' as const, action: 'waive' as const },
+    { title: `Hold and ask ${profile.destShort}`, sub: 'Parks the row and drafts a query with the file reference. The cycle stays open until it comes back.', icon: 'ph ph-chat-circle-text', t: 'neutral' as const, action: 'chase' as const },
+  ]
 
   return (
     <>
@@ -464,22 +415,18 @@ export function ConsoleException() {
           color={C.clay}
           style={{ letterSpacing: '.1em', border: `1px solid ${C.clayBorder}`, borderRadius: 5, padding: '3px 8px' }}
         >
-          {payroll ? 'UNMATCHED DEDUCTION' : 'FAILED DEBIT'}
+          UNMATCHED DEDUCTION
         </Mono>
         <Mono size={11.5} color={C.faint}>
-          {payroll ? 'EXC-2608-0031 · 1 of 31' : 'EXC-2608-0041 · 1 of 41'}
+          EXC-2608-0031 · 1 of 31
         </Mono>
       </div>
 
       <div style={{ fontSize: 23, fontWeight: 700, letterSpacing: '-.02em', marginTop: 8, textWrap: 'balance' }}>
-        {payroll
-          ? '₦2,500 was deducted from someone we cannot identify'
-          : "₦2,500 was refused by the member's bank"}
+        ₦2,500 was deducted from someone we cannot identify
       </div>
       <div style={{ fontSize: 13.5, lineHeight: 1.55, color: C.mut, marginTop: 6, maxWidth: 660 }}>
-        {payroll
-          ? 'The payroll file has a deduction under this name and service number, but nothing in our member list matches it. Until it is resolved the money sits unallocated and nobody gets credited for August.'
-          : 'The mandate is valid but the account had no funds on presentation day. Nothing has been collected for August yet, and her 60-day grace clock started the moment the debit failed.'}
+        The payroll file has a deduction under this name and service number, but nothing in our member list matches it. Until it is resolved the money sits unallocated and nobody gets credited for August.
       </div>
 
       <div
@@ -490,7 +437,7 @@ export function ConsoleException() {
       >
         <div style={{ padding: 17, border: `1.5px solid ${C.clayBorder}`, borderRadius: 12, background: C.white }}>
           <Kicker size={9.5} color={C.clay}>
-            {payroll ? 'FROM THE PAYROLL FILE' : 'FROM THE BANK RESPONSE'}
+            FROM THE PAYROLL FILE
           </Kicker>
           {filePanel.map((r) => (
             <div
@@ -502,23 +449,21 @@ export function ConsoleException() {
             </div>
           ))}
           <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 11 }}>
-            {payroll
-              ? `Row 4,208 of the August return file, exactly as sent by ${profile.destShort}.`
-              : `NIBSS response code 51 against mandate ${profile.code}, returned within the hour.`}
+            {`Row 4,208 of the August return file, exactly as sent by ${profile.destShort}.`}
           </div>
         </div>
 
         <div style={{ padding: 17, border: `1px solid ${C.gBorder}`, borderRadius: 12, background: C.white }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
             <Kicker size={9.5} color={C.g}>
-              {payroll ? 'CLOSEST MEMBER MATCH' : 'THE MEMBER AND HER MANDATE'}
+              CLOSEST MEMBER MATCH
             </Kicker>
             <Mono
               size={10.5}
               color={C.g}
               style={{ background: C.gTint, border: `1px solid ${C.gBorder}`, borderRadius: 99, padding: '2px 8px' }}
             >
-              {payroll ? '94% LIKELY' : 'MANDATE VALID'}
+              94% LIKELY
             </Mono>
           </div>
           {memberPanel.map((r) => (
@@ -538,9 +483,7 @@ export function ConsoleException() {
             </div>
           ))}
           <div style={{ fontSize: 12, lineHeight: 1.5, color: C.mut, marginTop: 11 }}>
-            {payroll
-              ? 'Same NIN, same grade level, name spelled differently and one digit out on the service number — almost certainly a payroll typo, not a different person.'
-              : 'The mandate itself is fine, so nothing needs re-authorising. This is a timing problem: she is paid on the 30th and we presented on the 28th.'}
+            Same NIN, same grade level, name spelled differently and one digit out on the service number — almost certainly a payroll typo, not a different person.
           </div>
         </div>
       </div>
@@ -590,11 +533,7 @@ export function ConsoleException() {
           aria-label="Why did this happen?"
           value={note}
           onChange={(e) => setNote(e.target.value)}
-          placeholder={
-            payroll
-              ? 'e.g. name corrected on payroll in July, our record not updated'
-              : 'e.g. member says salary now lands on the 30th'
-          }
+          placeholder="e.g. name corrected on payroll in July, our record not updated"
           style={{
             width: '100%', boxSizing: 'border-box', marginTop: 9, padding: '11px 12px',
             border: `1px solid ${C.line3}`, borderRadius: 9, background: '#FDFDFB',

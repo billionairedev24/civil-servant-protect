@@ -25,7 +25,7 @@ import { MEMBER_STATE, SOURCE_PROFILE, TIER_CODES, TIER_NAMES } from '../data/me
  *
  * On fixtures (`VITE_API_URL` unset) none of this runs: `signedIn` is true, the
  * screens render their fixtures, and the demo needs no backend. That is what
- * keeps the design reviewable and the rail tests runnable without Postgres.
+ * keeps the design reviewable and the phase-4 tests runnable without Postgres.
  */
 
 interface AuthState {

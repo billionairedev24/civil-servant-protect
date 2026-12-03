@@ -19,7 +19,6 @@ import { useWeb } from '../state'
 
 export function WebDashboard() {
   const { t, sponsor, late, go } = useWeb()
-  const payroll = sponsor.payroll
   const { data: summary, failed } = useLive(useSummary(MEMBER_SUMMARY), MEMBER_SUMMARY)
   const { data: paid } = useLive(useContributions(LEDGER_FIXTURE), LEDGER_FIXTURE)
   const { data: nominated } = useLive(useBeneficiaries(BENEFICIARY_SET), BENEFICIARY_SET)
@@ -29,7 +28,7 @@ export function WebDashboard() {
   /* The banner shows whichever is more urgent: a sponsor that has not remitted,
      or the beneficiary confirmation that is overdue. */
   // The record's own view of the month, not only the demo flag.
-  const sponsorLate = (late || summary.collection.state === 'late') && payroll
+  const sponsorLate = late || summary.collection.state === 'late'
   const period = periodLabel(summary.collection.lastPeriod)
   const attn = sponsorLate
     ? {
@@ -129,17 +128,15 @@ export function WebDashboard() {
         </div>
 
         <Panel pad={20} style={{ display: 'flex', flexDirection: 'column' }}>
-          <Kicker size={9.5}>{payroll ? 'HOW YOU PAY' : 'YOUR DIRECT DEBIT'}</Kicker>
+          <Kicker size={9.5}>HOW YOU PAY</Kicker>
           <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginTop: 9 }}>
             <span style={{ width: 9, height: 9, borderRadius: '50%', background: sponsorLate ? C.ochre : C.g }} />
             <span style={{ fontSize: 17, fontWeight: 600 }}>
-              {sponsorLate ? 'August not received' : payroll ? 'Deducted from payslip' : 'Debit collected'}
+              {sponsorLate ? 'August not received' : 'Deducted from payslip'}
             </span>
           </div>
           <div style={{ fontSize: 13.5, lineHeight: 1.5, color: C.mut, marginTop: 7 }}>
-            {payroll
-              ? `₦2,500 leaves your salary before it reaches you. ${sponsor.org} sends the schedule to us each month.`
-              : '₦2,500 on the 28th from GTBank ••4471. Retried twice before your membership is touched.'}
+            {`₦2,500 leaves your salary before it reaches you. ${sponsor.org} sends the schedule to us each month.`}
           </div>
           <div style={{ flex: 1 }} />
           <Mono
@@ -179,13 +176,7 @@ export function WebDashboard() {
                 <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                   <Mono size={13} color={C.mut}>{naira(r.amountMinor)}</Mono>
                   <StatusPill
-                    status={
-                      r.status !== 'confirmed'
-                        ? 'Pending'
-                        : r.source === 'card'
-                          ? 'Retried'
-                          : 'Received'
-                    }
+                    status={r.status !== 'confirmed' ? 'Pending' : 'Received'}
                   />
                 </span>
               </div>
@@ -250,8 +241,7 @@ export function WebDashboard() {
 
 /** Cover detail — all four tiers side by side, which the phone shows one at a time. */
 export function WebBenefits() {
-  const { t, tier, sponsor } = useWeb()
-  const payroll = sponsor.payroll
+  const { t, tier } = useWeb()
   const template = '1.6fr repeat(4,1fr)'
   const { data: schedule, failed } = useLive(useSchedule(BENEFIT_SCHEDULE), BENEFIT_SCHEDULE)
 
@@ -335,16 +325,14 @@ export function WebBenefits() {
                     <Mono size={11.5} color={C.mut} style={{ display: 'block', marginTop: 1 }}>{TIER_PRICES[i]}</Mono>
                   </span>
                   <button type="button" className="btn btn-secondary" style={{ height: 34, padding: '0 14px', fontSize: 12.5 }}>
-                    {payroll ? 'Request through HR' : 'Change my debit'}
+                    {'Request through HR'}
                   </button>
                 </div>
               ),
             )}
           </div>
           <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint, marginTop: 11 }}>
-            {payroll
-              ? t.plan_note
-              : 'You pay this yourself, so a change takes effect on your next debit date — no HR approval needed.'}
+            {t.plan_note}
           </div>
         </Panel>
 
@@ -466,8 +454,7 @@ const FIELD: React.CSSProperties = {
 }
 
 export function WebFamily() {
-  const { t, sponsor } = useWeb()
-  const payroll = sponsor.payroll
+  const { t } = useWeb()
   const template = '1.5fr 1fr 96px'
 
   const { data: family, failed } = useLive(useDependants(DEPENDANTS), DEPENDANTS)
@@ -540,9 +527,7 @@ export function WebFamily() {
         <div>
           <div style={{ fontSize: 15.5, fontWeight: 600 }}>{t.new_total}</div>
           <div style={{ fontSize: 13, lineHeight: 1.5, color: C.mut, marginTop: 3 }}>
-            {payroll
-              ? t.new_total_sub
-              : `${naira(summary.benefit.contributionMinor)} a month, on the same mandate.`}
+            {t.new_total_sub}
           </div>
         </div>
         {/* One figure: the member's own monthly contribution. Dependants are

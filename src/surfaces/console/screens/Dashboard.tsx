@@ -9,7 +9,7 @@ import { MOVEMENT, tone } from '../data'
 import { useConsole } from '../state'
 
 export function ConsoleDashboard() {
-  const { payroll, profile, late, go } = useConsole()
+  const { profile, late, go } = useConsole()
   /* Polled every minute — an officer leaves this open while a colleague works
      the same queue, and a count five minutes stale is how two people resolve
      the same exception twice. */
@@ -19,7 +19,7 @@ export function ConsoleDashboard() {
      flag, which only exists so the overdue story can be shown without waiting a
      month for it. `late` still drives the fixture demo. */
   const overdue = late || dash.cycle?.state === 'overdue'
-  const cycleState = payroll ? (overdue ? 'File overdue' : 'Reconciling') : 'Retrying'
+  const cycleState = overdue ? 'File overdue' : 'Reconciling'
   const cycleSkin = overdue ? tone('clay') : tone('ochre')
   const exceptions = String(dash.exceptions.open)
 
@@ -30,41 +30,31 @@ export function ConsoleDashboard() {
   const returnedPct =
     scheduled === 0 ? '—' : `${(((scheduled - dash.exceptions.total) / scheduled) * 100).toFixed(1)}%`
 
-  const stats = payroll
-    ? [
-        {
-          v: dash.roster.members.toLocaleString('en-NG'),
-          k: 'Members on this sponsor', tag: 'ROSTER', icon: 'ph ph-users-three', alert: false,
-        },
-        { v: millions(dash.cycle?.scheduledMinor), k: `Scheduled for ${monthName(dash.cycle?.period)}`, tag: 'SCHEDULED', icon: 'ph ph-arrow-up-right', alert: false },
-        {
-          v: overdue ? '—' : returnedPct,
-          k: overdue ? 'No file returned yet' : `Returned in the ${monthName(dash.cycle?.period)} file`,
-          tag: 'RETURNED', icon: 'ph ph-file-text', alert: overdue,
-        },
-        {
-          v: overdue ? scheduled.toLocaleString('en-NG') : exceptions,
-          k: overdue ? 'Members waiting on the file' : 'Exceptions to clear',
-          tag: 'EXCEPTIONS', icon: 'ph ph-warning-diamond', alert: true,
-        },
-      ]
-    : [
-        {
-          v: dash.roster.members.toLocaleString('en-NG'),
-          k: 'Self-paying members', tag: 'ROSTER', icon: 'ph ph-users-three', alert: false,
-        },
-        { v: millions(dash.cycle?.scheduledMinor), k: `Presented on ${dayFirst(dash.cycle?.sentAt)}`, tag: 'PRESENTED', icon: 'ph ph-arrow-up-right', alert: false },
-        { v: '96.0%', k: 'Settled the same day', tag: 'SETTLED', icon: 'ph ph-check-circle', alert: false },
-        { v: exceptions, k: 'Failed debits to work', tag: 'FAILED', icon: 'ph ph-warning-diamond', alert: true },
-      ]
+  const stats = [
+    {
+      v: dash.roster.members.toLocaleString('en-NG'),
+      k: 'Members on this sponsor', tag: 'ROSTER', icon: 'ph ph-users-three', alert: false,
+    },
+    { v: millions(dash.cycle?.scheduledMinor), k: `Scheduled for ${monthName(dash.cycle?.period)}`, tag: 'SCHEDULED', icon: 'ph ph-arrow-up-right', alert: false },
+    {
+      v: overdue ? '—' : returnedPct,
+      k: overdue ? 'No file returned yet' : `Returned in the ${monthName(dash.cycle?.period)} file`,
+      tag: 'RETURNED', icon: 'ph ph-file-text', alert: overdue,
+    },
+    {
+      v: overdue ? scheduled.toLocaleString('en-NG') : exceptions,
+      k: overdue ? 'Members waiting on the file' : 'Exceptions to clear',
+      tag: 'EXCEPTIONS', icon: 'ph ph-warning-diamond', alert: true,
+    },
+  ]
 
   const tasks = [
     {
-      title: payroll ? 'Clear the exceptions queue' : 'Retry the failed debits',
-      sub: payroll ? 'Blocks the next payroll run' : 'Second attempt due 04.09',
+      title: 'Clear the exceptions queue',
+      sub: 'Blocks the next payroll run',
       count: exceptions,
       icon: 'ph ph-git-diff', skin: tone('clay'),
-      to: payroll ? ('recon' as const) : ('debit' as const),
+      to: 'recon' as const,
     },
     {
       title: 'Members with no beneficiary',
@@ -85,57 +75,42 @@ export function ConsoleDashboard() {
   const returned = dayFirst(dash.cycle?.returnedAt)
   const scheduledLine = `${scheduled.toLocaleString('en-NG')} members · ${naira(dash.cycle?.scheduledMinor)}`
 
-  const cycle = payroll
-    ? [
-        { title: 'Schedule sent', sub: scheduledLine, when: sent, done: true },
-        {
-          title: `With ${profile.destShort}`,
-          sub: 'No API — the file sits on a desk for the month',
-          when: overdue ? `since ${sent}` : `${sent}–${returned}`,
-          done: true,
-        },
-        {
-          title: overdue ? 'Return file overdue' : 'Return file received',
-          sub: overdue
-            ? 'Chased twice · nothing back'
-            : `${(scheduled - dash.exceptions.total).toLocaleString('en-NG')} deductions · ${dash.exceptions.byKind.unmatched ?? 0} with no matching member`,
-          when: overdue ? 'overdue' : returned,
-          done: !overdue,
-        },
-        {
-          title: 'Reconciled and members told',
-          sub: overdue
-            ? 'Cannot start until the file arrives'
-            : `Blocked until the ${dash.exceptions.open} exceptions are cleared`,
-          when: 'pending', done: false,
-        },
-      ]
-    : [
-        { title: 'Mandate batch queued', sub: scheduledLine, when: sent, done: true },
-        { title: 'Debits presented', sub: 'NIBSS direct debit, card as fallback', when: sent, done: true },
-        { title: 'Results returned', sub: 'Same day — the one rail that answers live', when: returned, done: true },
-        {
-          title: 'Retries and dunning',
-          sub: `${dash.exceptions.open} to work · retry on the next presentation date`,
-          when: 'running', done: false,
-        },
-      ]
+  const cycle = [
+    { title: 'Schedule sent', sub: scheduledLine, when: sent, done: true },
+    {
+      title: `With ${profile.destShort}`,
+      sub: 'No API — the file sits on a desk for the month',
+      when: overdue ? `since ${sent}` : `${sent}–${returned}`,
+      done: true,
+    },
+    {
+      title: overdue ? 'Return file overdue' : 'Return file received',
+      sub: overdue
+        ? 'Chased twice · nothing back'
+        : `${(scheduled - dash.exceptions.total).toLocaleString('en-NG')} deductions · ${dash.exceptions.byKind.unmatched ?? 0} with no matching member`,
+      when: overdue ? 'overdue' : returned,
+      done: !overdue,
+    },
+    {
+      title: 'Reconciled and members told',
+      sub: overdue
+        ? 'Cannot start until the file arrives'
+        : `Blocked until the ${dash.exceptions.open} exceptions are cleared`,
+      when: 'pending', done: false,
+    },
+  ]
 
   return (
     <>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
         <div>
           <PageTitle>
-            {monthName(dash.cycle?.period)} {payroll ? 'deduction cycle' : 'collection run'}
+            {monthName(dash.cycle?.period)} deduction cycle
           </PageTitle>
           <PageSub style={{ lineHeight: 1.5 }}>
-            {payroll
-              ? `Schedule sent ${dayFirst(dash.cycle?.sentAt)} · return file ${
-                  overdue ? 'still outstanding' : `received ${dayFirst(dash.cycle?.returnedAt)}`
-                }`
-              : `${scheduled.toLocaleString('en-NG')} mandates presented ${dayFirst(
-                  dash.cycle?.sentAt,
-                )} · settled the same day`}
+            {`Schedule sent ${dayFirst(dash.cycle?.sentAt)} · return file ${
+              overdue ? 'still outstanding' : `received ${dayFirst(dash.cycle?.returnedAt)}`
+            }`}
           </PageSub>
         </div>
         <div
@@ -201,7 +176,7 @@ export function ConsoleDashboard() {
         }}
       >
         <div>
-          <Kicker size={9.5}>{payroll ? 'DEDUCTION CYCLE · AUGUST' : 'COLLECTION RUN · AUGUST'}</Kicker>
+          <Kicker size={9.5}>DEDUCTION CYCLE · AUGUST</Kicker>
           <Panel pad={16} style={{ marginTop: 9 }}>
             {cycle.map((c, i) => {
               const last = i === cycle.length - 1
@@ -246,16 +221,14 @@ export function ConsoleDashboard() {
                 type="button"
                 className="btn btn-sm btn-primary"
                 style={{ flex: '1 1 auto', minWidth: 'fit-content', gap: 7 }}
-                onClick={() => go(payroll ? 'recon' : 'debit')}
+                onClick={() => go('recon')}
               >
-                <Icon name={payroll ? 'ph ph-git-diff' : 'ph ph-arrows-clockwise'} size={16} />
-                {payroll ? 'Open reconciliation' : 'Open the debit run'}
+                <Icon name="ph ph-git-diff" size={16} />
+                Open reconciliation
               </button>
             </div>
             <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 11 }}>
-              {payroll
-                ? 'Federal MDAs send this to the IPPIS unit, states to the Accountant-General, employers to their own finance team. Same file, three doors, one exceptions queue.'
-                : 'Self-paying members reconcile the same day, so this console only ever chases failed debits — never a ministry.'}
+              {'A federal MDA sends this to the IPPIS unit. One file, one exceptions queue.'}
             </div>
           </Panel>
         </div>
@@ -280,7 +253,7 @@ export function ConsoleDashboard() {
               )
             })}
             <div style={{ padding: '12px 0 14px', fontSize: 12, lineHeight: 1.5, color: C.faint }}>
-              Movement changes next month's schedule total. Leavers keep cover for 60 days on direct debit unless you
+              Movement changes next month's schedule total. Leavers keep membership for 60 days of grace unless you
               close it.
             </div>
           </Panel>

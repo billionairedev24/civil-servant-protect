@@ -137,15 +137,14 @@ export const BENEFIT_CASE = {
 
 /**
  * Contribution history. A month is only `file` (full green) once the remittance
- * file has come back; `card` months were recovered by the fallback and are
- * marked separately; the current month is `waiting` and must never claim a
+ * file has come back; the current month is `waiting` and must never claim a
  * payment nobody has seen.
  */
-export type MonthState = 'file' | 'card' | 'waiting'
+export type MonthState = 'file' | 'waiting'
 
 export const CONTRIB_MONTHS: readonly MonthState[] = [
   'file', 'file', 'file', 'file', 'file', 'file', 'file', 'file', 'file',
-  'card', 'card', 'file', 'file', 'file',
+  'file', 'file', 'file', 'file', 'file',
   'waiting',
 ]
 
@@ -153,27 +152,15 @@ export const CONTRIB_TOTAL = '₦35,000'
 export const CONTRIB_RANGE = ['JUL 2025', 'SEP 2026'] as const
 
 /** Recent ledger rows. `src` indexes the i18n `src` state labels. */
-export const LEDGER: readonly { month: string; src: 0 | 1 | 2 }[] = [
-  { month: 'SEP 2026', src: 2 },
+export const LEDGER: readonly { month: string; src: 0 | 1 }[] = [
+  { month: 'SEP 2026', src: 1 },
   { month: 'AUG 2026', src: 0 },
-  { month: 'JUL 2026', src: 1 },
+  { month: 'JUL 2026', src: 0 },
   { month: 'JUN 2026', src: 0 },
 ]
 
 /** Benefit-case timeline state, one per i18n `stages` entry. */
 export const BENEFIT_CASE_STAGES = ['done', 'done', 'now', 'todo', 'todo'] as const
-
-export const EMPLOYER_ONBOARDING = {
-  name: 'Nightingale Hospital',
-  where: 'Ikeja, Lagos · 412 staff enrolled',
-  schemeCode: 'CSP-EM-2214',
-  staffNo: 'NH-0884',
-  started: '04.03.2024',
-  employerPays: '₦1,500',
-  memberPays: '₦1,000',
-  employerShare: 15,
-  memberShare: 10,
-} as const
 
 export const WHY_CHANGED = {
   was: '₦2,500',

@@ -15,40 +15,35 @@ import { useWeb } from '../state'
  * sparkline and the last four rows.
  *
  * The framing matters as much as the data: a missing month is almost never the
- * member's fault on a payroll rail, and the screen says so rather than leaving
+ * member's fault on payroll, and the screen says so rather than leaving
  * them to assume they are in arrears.
  */
 export function WebContributions() {
   const { t, sponsor, late, filter, set } = useWeb()
-  const payroll = sponsor.payroll
-  const sponsorLate = late && payroll
+  const sponsorLate = late
   const { data: ledger, failed } = useLive(useContributions(LEDGER_FIXTURE), LEDGER_FIXTURE)
   const { data: summary } = useLive(useSummary(MEMBER_SUMMARY), MEMBER_SUMMARY)
   const template = '1fr 1.5fr 1.2fr .9fr 1fr'
 
-  /* Statuses the member reads, from the row's own state and source. A month the
-     card fallback recovered is "Retried", not "Received": it did arrive, but
-     not the way it was supposed to, and that is the difference this screen
-     exists to show. */
-  const statusOf = (r: (typeof ledger.rows)[number]): 'Received' | 'Pending' | 'Retried' =>
-    r.status !== 'confirmed' ? 'Pending' : r.source === 'card' ? 'Retried' : 'Received'
+  /* Statuses the member reads, from the row's own state. */
+  const statusOf = (r: (typeof ledger.rows)[number]): 'Received' | 'Pending' =>
+    r.status !== 'confirmed' ? 'Pending' : 'Received'
 
   const received = ledger.rows.filter((r) => statusOf(r) === 'Received').length
-  const retried = ledger.rows.filter((r) => statusOf(r) === 'Retried').length
   const pending = ledger.rows.filter((r) => statusOf(r) === 'Pending').length
   const outstandingMinor = ledger.rows.find((r) => r.status === 'confirmed')?.amountMinor ?? 0
 
   const rows =
     filter === 0
       ? ledger.rows
-      : ledger.rows.filter((r) => statusOf(r) === (['', 'Received', payroll ? 'Pending' : 'Retried'][filter]))
+      : ledger.rows.filter((r) => statusOf(r) === (['', 'Received', 'Pending'][filter]))
 
   const stats = [
     { label: 'PAID TO DATE', value: naira(ledger.totals.paidMinor), sub: t.across_months, alert: false },
     {
       label: 'MONTHS COVERED',
       value: `${ledger.totals.monthsCovered} / ${ledger.rows.length}`,
-      sub: `No gap in cover since ${periodLabel(ledger.rows[ledger.rows.length - 1]?.period)}`,
+      sub: `No gap in membership since ${periodLabel(ledger.rows[ledger.rows.length - 1]?.period)}`,
       alert: false,
     },
     sponsorLate
@@ -61,7 +56,7 @@ export function WebContributions() {
       : {
           label: 'NEXT COLLECTION',
           value: dayFirst(summary.collection.nextDate),
-          sub: payroll ? 'From the next payslip' : 'GTBank ••4471',
+          sub: 'From the next payslip',
           alert: false,
         },
   ]
@@ -69,7 +64,7 @@ export function WebContributions() {
   const filters: [string, string][] = [
     ['All', String(ledger.rows.length)],
     ['Received', String(received)],
-    [payroll ? 'Pending' : 'Retried', String(payroll ? pending : retried)],
+    ['Pending', String(pending)],
     ['Adjustments', String(ledger.rows.filter((r) => r.status === 'reversed').length)],
   ]
 
@@ -78,7 +73,7 @@ export function WebContributions() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 20 }}>
         <div>
           <PageTitle>{t.paid_title}</PageTitle>
-          <PageSub>{payroll ? t.paid_sub : t.paid_sub_self}</PageSub>
+          <PageSub>{t.paid_sub}</PageSub>
         </div>
         <button type="button" className="btn btn-secondary" style={{ height: 42, padding: '0 18px', fontSize: 14, gap: 8 }}>
           <Icon name="ph ph-download-simple" size={16} color={C.g} />
@@ -143,13 +138,7 @@ export function WebContributions() {
             >
               <div style={{ padding: '12px 16px', fontSize: 14, fontWeight: 600 }}>{periodLabel(r.period)}</div>
               <div style={{ padding: '12px 16px', fontSize: 13.5, color: C.mut }}>
-                {/* What actually collected it, not what usually does. A card
-                    fallback on a payroll rail is the interesting row. */}
-                {r.source === 'card'
-                  ? 'Card fallback'
-                  : payroll
-                    ? sponsor.short
-                    : 'Direct debit · GTBank ••4471'}
+                {sponsor.short}
               </div>
               <div style={{ padding: '12px 16px', fontFamily: MONO, fontSize: 12, color: C.faint }}>
                 {r.railRef ?? railRef(sponsor)}
@@ -167,12 +156,10 @@ export function WebContributions() {
 
       <div style={{ marginTop: 14, padding: '15px 17px', borderRadius: 11, background: C.white, border: `1px solid ${C.line}` }}>
         <div style={{ fontSize: 14.5, fontWeight: 600 }}>
-          {payroll ? 'A month missing here is almost never your fault' : 'A failed debit is retried before anything changes'}
+          {'A month missing here is almost never your fault'}
         </div>
         <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 4 }}>
-          {payroll
-            ? `If a row says Pending, the sponsor has not sent that schedule line yet. Your cover runs for 60 days regardless, and we chase ${sponsor.org} — not you.`
-            : 'We retry on the 3rd and the 10th. Only after both fail does the 60-day grace period start, and you are told by SMS each time.'}
+          {`If a row says Pending, the sponsor has not sent that schedule line yet. Your membership runs for 60 days regardless, and we chase ${sponsor.org} — not you.`}
         </div>
         <button type="button" className="btn btn-secondary" style={{ marginTop: 11, height: 38, padding: '0 16px', fontSize: 13.5 }}>
           Ask my sponsor about this month

@@ -10,7 +10,7 @@
 import { BENEFICIARIES, BENEFIT_CASE, CONTRIB_MONTHS, MEMBER_STATE, SOURCE_PROFILE } from '../data/member'
 import type {
   AuditEntry, BenefitCase, BenefitCaseQueueItem, BenefitSchedule, BeneficiarySet, ConsoleUser,
-  DebitRun, Dependant, Leaver, Ledger, LedgerRow, MemberSummary, MyBenefitCase, ProtectionCard,
+  Dependant, Leaver, Ledger, LedgerRow, MemberSummary, MyBenefitCase, ProtectionCard,
   Reconciliation, Remittance, Roster, SponsorBenefitCases, SponsorDashboard,
 } from './types'
 
@@ -43,7 +43,6 @@ export const MEMBER_SUMMARY: MemberSummary = {
     lastPeriod: '2026-09-01',
     nextDate: '2026-09-28',
     answerDueAt: '2026-09-27T00:00:00Z',
-    cardFallbackAt: '2026-10-04T00:00:00Z',
     gracePeriodEndsAt: '2026-11-26T00:00:00Z',
   },
   attention: [{ key: 'confirm_beneficiaries', severity: 'attention' }],
@@ -79,10 +78,8 @@ export const LEDGER_FIXTURE: Ledger = (() => {
     return {
       period,
       amountMinor: confirmed ? 2_500 * NAIRA : 0,
-      // A `card` month is one the payroll file missed and the fallback
-      // recovered. Saying "payroll" for it would hide the very thing the
-      // member is being shown.
-      source: state === 'card' ? 'card' : 'payroll',
+      // Every month is payroll: the file is the only source there is.
+      source: 'payroll',
       status: confirmed ? 'confirmed' : 'expected',
       railRef: confirmed ? MEMBER_SUMMARY.sponsor.ref : null,
       receivedAt: confirmed ? `${period}T09:00:00Z` : null,
@@ -225,7 +222,7 @@ export const DEPENDANTS: { dependants: Dependant[] } = {
 /**
  * The console's dashboard, in the API's shape.
  *
- * Matches the federal rail's figures in `src/surfaces/console/data.ts` — 8,412
+ * Matches the federal sponsor's figures in `src/surfaces/console/data.ts` — 8,412
  * on the September schedule at ₦21,030,000 — so switching a console between
  * fixtures and the API changes where the numbers come from and not what they
  * say.
@@ -393,7 +390,7 @@ export const RECONCILIATION: Reconciliation = {
       id: 'fixture-ex-2', memberId: 'fixture-m2', memberName: 'Musa Ibrahim',
       cspId: 'CSP-8812-4409', ourServiceNo: '8812441', kind: 'no_deduction',
       nameAsWritten: null, serviceNoAsWritten: null,
-      railResponse: 'Card fallback attempted 08.09',
+      railResponse: null,
       expectedMinor: 1_500 * NAIRA, receivedMinor: 0,
       proposedAction: null, proposedNote: null, proposedAt: null,
       resolvedAction: null, resolvedNote: null, resolvedAt: null,
@@ -482,51 +479,23 @@ export const LEAVERS_FIXTURE: { leavers: Leaver[] } = {
       reason: 'retired', leftOn: '2026-08-31', graceUntil: '2026-10-30',
       outcome:
         'Membership continues to 2026-10-30. A retiree keeps their CSP-ID, their start date and their '
-        + 'price — set up a direct debit before then and nothing else changes.',
+        + 'price until then. After that the membership ends.',
     },
     {
       memberId: 'fx-lv-2', cspId: 'CSP-114-88221', name: 'Blessing Umoh', serviceNo: '9930-2214',
       reason: 'transferred', leftOn: '2026-08-15', graceUntil: '2026-10-14',
       outcome:
-        'Membership continues to 2026-10-14. If the new MDA runs the scheme they go onto its schedule; '
-        + 'otherwise a direct debit. Either way they keep their CSP-ID and their start date.',
+        'Membership continues to 2026-10-14. If the new MDA runs the scheme they go onto its schedule and '
+        + 'membership continues. Otherwise it ends at the end of grace — either way they keep their CSP-ID '
+        + 'and their start date until then.',
     },
     {
       memberId: 'fx-lv-3', cspId: 'CSP-114-88222', name: 'Sadiq Aliyu', serviceNo: '1182-6640',
       reason: 'dismissed', leftOn: '2026-07-31', graceUntil: '2026-09-29',
       outcome:
-        'Membership continues to 2026-09-29. After that membership ends unless they set up a direct debit '
-        + 'themselves. Contributions already made are not refunded and not lost — the membership was in '
-        + 'force for those months.',
+        'Membership continues to 2026-09-29. After that membership ends. Contributions already made are '
+        + 'not refunded and not lost — the membership was in force for those months.',
     },
-  ],
-}
-
-/**
- * A debit run mid-month: most settled the same day, a handful did not.
- *
- * The failure mix is the point of the screen. Insufficient funds mostly clears
- * on the retry after salaries land; a revoked mandate never does, because only
- * the member can tell their bank to allow it again.
- */
-export const DEBIT_RUN: DebitRun = {
-  period: '2026-09-01',
-  method: 'direct_debit',
-  counts: { presented: 1240, settled: 1189, awaiting: 0, failed: 51 },
-  failures: [
-    { kind: 'no_funds', count: 41, memberMustAct: false },
-    { kind: 'mandate_revoked', count: 7, memberMustAct: true },
-    { kind: 'card_expired', count: 3, memberMustAct: true },
-  ],
-  timeline: {
-    presented: '2026-09-28',
-    retried: '2026-10-05',
-    cardFallback: '2026-10-12',
-    graceEnds: '2026-11-27',
-  },
-  grace: [
-    { cspId: 'CSP-114-88220', name: 'Chinedu Eze', graceUntil: '2026-10-30', daysLeft: 44 },
-    { cspId: 'CSP-114-88221', name: 'Blessing Umoh', graceUntil: '2026-10-14', daysLeft: 28 },
   ],
 }
 

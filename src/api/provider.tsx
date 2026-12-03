@@ -12,7 +12,7 @@ import { configuredApiUrl } from './env'
  * laptop with nothing installed.
  *
  * That matters beyond convenience — the fixtures are how the design gets
- * reviewed and how the rail-branching tests run, and neither should need
+ * reviewed and how the phase-4 tests run, and neither should need
  * Postgres.
  */
 const API_URL = configuredApiUrl()

@@ -94,9 +94,8 @@ export function ProtectionCardScreen() {
         >
           <div>
             <Mono size={8.5} style={{ letterSpacing: '.12em', opacity: 0.6 }}>COLLECTED BY</Mono>
-            {/* Live, this is the member's actual sponsor. On fixtures it follows
-                the rail switcher, which is how the demo shows the same card
-                collected four different ways. */}
+            {/* Live, this is the member's actual sponsor. On fixtures it is the
+                single federal sponsor. */}
             <div style={{ fontSize: 13.5, fontWeight: 600, marginTop: 3 }}>
               {live ? card.collectedBy : sponsor.short}
             </div>
