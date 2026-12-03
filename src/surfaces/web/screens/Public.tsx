@@ -201,6 +201,21 @@ export function WebSignIn() {
     }
   }
 
+  /* A fresh code without going back to the record screen.
+   *
+   * A wrong code used to strand the member: the only way to another code
+   * was "Use a different record", which restarts the whole flow. Re-issuing
+   * the challenge mints a new code for the same record, and the outbox poll
+   * follows the new challenge time. The button lives in the expiry row,
+   * which renders in every state — including after a wrong code — so the
+   * error box never hides it. */
+  const resend = async () => {
+    if (!joiningId || busy) return
+    clearError()
+    setCode('')
+    await send()
+  }
+
   const verify = async () => {
     if (!joiningId || !challengeId || busy) return
     setBusy(true)
@@ -499,8 +514,24 @@ export function WebSignIn() {
                 Use a different record
               </button>
             </div>
-            <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint }}>
-              The code expires in 5 minutes. Three wrong codes locks the number for fifteen minutes.
+            <div
+              style={{
+                display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10,
+                fontSize: 12.5, lineHeight: 1.5, color: C.faint,
+              }}
+            >
+              <span>
+                The code expires in 5 minutes. Three wrong codes locks the number for fifteen minutes.
+              </span>
+              <button
+                type="button"
+                onClick={() => void resend()}
+                disabled={busy}
+                className="btn-inline"
+                style={{ fontSize: 12.5, whiteSpace: 'nowrap' }}
+              >
+                Resend code
+              </button>
             </div>
             {codeFromOutbox && (
               <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint }}>

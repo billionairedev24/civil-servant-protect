@@ -522,12 +522,18 @@ export function JoinOtpScreen() {
         </div>
       )}
 
-      <div style={{ minHeight: 46, marginTop: 13 }}>
-        {otpError ? (
+      {/*
+        The error box and the expiry/Resend row are not alternatives: a wrong
+        code used to hide the Resend button, leaving Back as the only way to
+        another code. The row renders in every state; the error box sits
+        above it when there is one. */}
+      <div style={{ marginTop: 13 }}>
+        {otpError && (
           <div
             style={{
               display: 'flex', gap: 10, alignItems: 'flex-start', padding: '12px 13px',
               border: `1.5px solid ${C.clay}`, borderRadius: 10, background: C.clayBg,
+              marginBottom: 10,
             }}
           >
             <Icon name="ph-fill ph-warning-circle" size={18} color={C.clay} />
@@ -536,27 +542,26 @@ export function JoinOtpScreen() {
                 the generic line. */}
             <div style={{ fontSize: 13.5, lineHeight: 1.45, color: C.clayInk }}>{error ?? t.wrong_code}</div>
           </div>
-        ) : (
-          <div
+        )}
+        <div
+          style={{
+            display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+            fontSize: 13.5, color: C.faint, minHeight: 20,
+          }}
+        >
+          <span>Code expires in 5 minutes</span>
+          <button
+            type="button"
+            onClick={() => void resend()}
+            disabled={busy}
             style={{
-              display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-              fontSize: 13.5, color: C.faint,
+              background: 'transparent', border: 0, color: C.ghost, fontSize: 12,
+              cursor: 'pointer', textDecoration: 'underline',
             }}
           >
-            <span>Code expires in 5 minutes</span>
-            <button
-              type="button"
-              onClick={() => void resend()}
-              disabled={busy}
-              style={{
-                background: 'transparent', border: 0, color: C.ghost, fontSize: 12,
-                cursor: 'pointer', textDecoration: 'underline',
-              }}
-            >
-              Resend code
-            </button>
-          </div>
-        )}
+            Resend code
+          </button>
+        </div>
       </div>
 
       <div style={{ flex: 1 }} />
