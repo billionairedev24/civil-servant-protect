@@ -678,6 +678,15 @@ export class CspApi {
 
     const held = this.tokens.read()
 
+    // Whether this request carried a token, decided before the fetch starts.
+    // A request that went out without one — the member summary fired before
+    // sign-in, or one still in flight when a code is verified — cannot be
+    // evidence that a session ended: its 401 says only that no token was
+    // sent. Treating it as a sign-out wipes a token written while it was in
+    // flight, and the shell bounces a freshly signed-in member back to
+    // sign-in. Only a 401 on a request that did carry a token ends a session.
+    const hadToken = Boolean(held?.accessToken)
+
     if (!options.anonymous && held?.accessToken) {
       headers.Authorization = `Bearer ${held.accessToken}`
     }
@@ -717,7 +726,7 @@ export class CspApi {
     }
 
     if (!response.ok) {
-      if (response.status === 401 && !options.anonymous) {
+      if (response.status === 401 && !options.anonymous && hadToken) {
         this.tokens.clear()
         this.onSignedOut?.()
       }

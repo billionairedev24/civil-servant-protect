@@ -85,12 +85,22 @@ function sharedForSponsor(api: CspApi | null, sponsorId: string) {
 
 // ── Member ───────────────────────────────────────────────────────────────────
 
-export function useSummary(): UseQueryResult<MemberSummary> {
+/**
+ * The member summary, gated on being signed in when the caller knows.
+ *
+ * The state providers mount around every screen, public ones included, so
+ * an ungated call here fires before any session exists: a no-token request
+ * that 401s on every cold load. Callers on signed-in screens leave the
+ * default on; the providers pass their `signedIn` so nothing is fetched
+ * until a session exists.
+ */
+export function useSummary(enabled = true): UseQueryResult<MemberSummary> {
   const { api } = useApi()
   return useQuery({
     queryKey: keys.summary(),
     queryFn: () => api!.summary(),
     ...shared(api),
+    enabled: enabled && api !== null,
   })
 }
 

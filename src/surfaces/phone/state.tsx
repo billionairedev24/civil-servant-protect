@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useState } from 'react'
 import type { Lang, Strings } from '../../i18n'
 import { useT } from '../../i18n'
+import { useAuth } from '../../api/auth'
 import { useSummary } from '../../api/queries'
 import { sponsorFromSummary, type Sponsor, type SponsorId } from '../../api/sponsor'
 import type { ConsentPreview, Enrolled, JoiningResolved } from '../../api/types'
@@ -100,7 +101,13 @@ export function PhoneStateProvider({
     sun: demo?.sun ?? false,
   })
   const t = useT()
-  const { data: summary } = useSummary()
+  // Same gate as the web provider: this provider wraps every screen,
+  // including the public identify screen, so the summary must wait for a
+  // session rather than firing a no-token request that 401s on every cold
+  // load. On fixtures `signedIn` is always true, so the demo still opens
+  // anywhere.
+  const { signedIn } = useAuth()
+  const { data: summary } = useSummary(signedIn)
 
   const set = useCallback((patch: Partial<PhoneStateShape>) => {
     setState((s) => ({ ...s, ...patch }))

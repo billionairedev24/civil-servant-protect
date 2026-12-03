@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useState } from 'react'
 import type { Lang, Strings } from '../../i18n'
 import { useT } from '../../i18n'
+import { useAuth } from '../../api/auth'
 import { useSummary } from '../../api/queries'
 import { sponsorFromSummary, type Sponsor, type SponsorId } from '../../api/sponsor'
 import type { WebScreen } from './nav'
@@ -62,7 +63,13 @@ export function WebStateProvider({
 }) {
   const [state, setState] = useState<WebStateShape>({ ...INITIAL, late: demo?.late ?? false })
   const t = useT()
-  const { data: summary } = useSummary()
+  // This provider wraps every screen, including the public sign-in page, so
+  // the summary must wait for a session: fetching it signed out is a
+  // no-token request that 401s, and before the client fix that 401 cleared
+  // a token written while the request was in flight. On fixtures `signedIn`
+  // is always true, so a design review still opens any page directly.
+  const { signedIn } = useAuth()
+  const { data: summary } = useSummary(signedIn)
 
   const set = useCallback((patch: Partial<WebStateShape>) => setState((s) => ({ ...s, ...patch })), [])
   const go = navigate
