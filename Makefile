@@ -26,7 +26,7 @@ CF_PROJECT ?= civil-servant-protect
 COMPOSE := $(shell if docker compose version >/dev/null 2>&1; then echo "docker compose"; else echo "docker-compose"; fi)
 
 .PHONY: help install dev demo dev-live build preview typecheck bundle run-bundle docker-bundle \
-	test test-csv test-smoke test-rails test-layout test-a11y \
+	test test-csv test-smoke test-phase4 test-layout test-a11y \
 	services-up services-test-up services-s3-up services-down services-reset services-ps services-logs \
 	api-check-java api api-seed test-api \
 	mobile-install mobile-typecheck mobile-start \
@@ -77,8 +77,8 @@ test-csv: ## Run CSV parser unit tests
 test-smoke: build ## Run Playwright route smoke test (48 routes)
 	npm run smoke
 
-test-rails: build ## Run Playwright rail-branching assertions
-	npm run test:rails
+test-phase4: build ## Run Phase 4 assertions (federal-only, payroll-only, consoles, HMAC-only NIN)
+	npm run test:phase4
 
 test-layout: build ## Run Playwright responsive layout checks
 	npm run test:layout
