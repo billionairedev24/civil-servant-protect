@@ -2,9 +2,9 @@ import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tan
 import type { CspApi } from './client'
 import { useApi } from './provider'
 import type {
-  AssistedJoining, BenefitCase, BenefitCaseQueueItem, BeneficiarySet,
-  ConsentReadBack, CycleRow, DemoOutbox, Leaver,
-  Ledger, MandateView, MemberDetail, MemberSummary, MyBenefitCase, OutboxMessage, PayrollBatches, ProtectionCard, Reconciliation, RollFile,
+  AssistedJoining, BatchDetail, BenefitCase, BenefitCaseQueueItem, BeneficiarySet,
+  ConsentReadBack, CycleRow, DemoOutbox, IngestResult, Leaver,
+  Ledger, MandateRegister, MandateView, MemberDetail, MemberSummary, MyBenefitCase, OutboxMessage, PayrollBatches, ProtectionCard, ReconcileResult, Reconciliation, RollFile,
   Roster,
   ScheduleBatch, ScheduleRow, SponsorBenefitCases, SponsorDashboard,
 } from './types'
@@ -40,6 +40,10 @@ export const keys = {
   cycles: (sponsorId: string) => [...keys.sponsor(), 'cycles', sponsorId] as const,
   payrollBatches: (sponsorId: string, params: object = {}) =>
     [...keys.sponsor(), 'payroll-batches', sponsorId, params] as const,
+  payrollBatch: (sponsorId: string, batchId: string) =>
+    [...keys.sponsor(), 'payroll-batch', sponsorId, batchId] as const,
+  mandateRegister: (sponsorId: string, mda: string) =>
+    [...keys.sponsor(), 'mandates', sponsorId, mda] as const,
   benefitCaseQueue: () => ['benefit-cases', 'queue'] as const,
   sponsorBenefitCases: (sponsorId: string) => [...keys.sponsor(), 'benefit-cases', sponsorId] as const,
   leavers: (sponsorId: string) => [...keys.sponsor(), 'leavers', sponsorId] as const,
@@ -442,6 +446,125 @@ export function usePayrollBatches(
     queryFn: () => api!.payrollBatches(sponsorId, params),
     staleTime: 60_000,
     ...sharedForSponsor(api, sponsorId),
+  })
+}
+
+/** One batch and its lines, for the batch panel. Disabled until a batch is picked. */
+export function usePayrollBatch(
+  sponsorId: string,
+  batchId: string | null,
+): UseQueryResult<BatchDetail> {
+  const { api } = useApi()
+  return useQuery({
+    queryKey: keys.payrollBatch(sponsorId, batchId ?? ''),
+    queryFn: () => api!.getBatch(sponsorId, batchId!),
+    staleTime: 15_000,
+    enabled: api !== null && UUID.test(sponsorId) && batchId !== null,
+  })
+}
+
+/**
+ * The mandate register: who holds an active deduction mandate.
+ *
+ * Keyed on the MDA, so the register for one MDA stays cached while the officer
+ * looks at another. Only members who opted in are on it — this is what a batch
+ * is built from, and what the batch panel shows before anything is built.
+ */
+export function useMandateRegister(
+  sponsorId: string,
+  mda: string,
+): UseQueryResult<MandateRegister> {
+  const { api } = useApi()
+  return useQuery({
+    queryKey: keys.mandateRegister(sponsorId, mda),
+    queryFn: () => api!.mandateRegister(sponsorId, mda || undefined),
+    staleTime: 60_000,
+    ...sharedForSponsor(api, sponsorId),
+  })
+}
+
+/**
+ * Build the month's deduction batch from the mandate register. The maker's half.
+ *
+ * No optimistic anything: the server answers with the batch, and the panel selects
+ * it. A second build for the same month and MDA is refused server-side, so a
+ * double-click cannot deduct the same members twice.
+ */
+export function useBuildBatch(sponsorId: string) {
+  const { api } = useApi()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { payrollMonth: string; mda: string }) =>
+      api!.buildBatch(sponsorId, body),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.sponsor() }),
+  })
+}
+
+/**
+ * Authorise a draft batch. The checker's half.
+ *
+ * The server refuses the officer who built the batch, and the panel greys the
+ * button out for a role without BATCH_AUTHORISE — so a refusal here means the
+ * maker–checker rule caught something the screen could not see, and the error
+ * is the server's own wording.
+ */
+export function useAuthoriseBatch(sponsorId: string) {
+  const { api } = useApi()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (batchId: string) => api!.authoriseBatch(sponsorId, batchId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.sponsor() }),
+  })
+}
+
+/** Submit an authorised batch to IPPIS. */
+export function useSubmitBatch(sponsorId: string) {
+  const { api } = useApi()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (batchId: string) => api!.submitBatch(sponsorId, batchId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.sponsor() }),
+  })
+}
+
+/**
+ * Ingest a remittance, as a CSV file or as JSON lines.
+ *
+ * Posts to the ledger from the remittance, never from the instruction — and
+ * re-posting the same file is idempotent, so a retry after a dropped connection
+ * cannot double-post a month.
+ */
+export function useIngestRemittance(sponsorId: string) {
+  const { api } = useApi()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { batchId: string; csv?: string; lines?: { serviceNo: string; deductedAmountMinor: number; status: 'MATCHED' | 'PARTIAL' | 'REJECTED'; reason?: string }[] }) =>
+      input.csv !== undefined
+        ? api!.ingestRemittanceCsv(sponsorId, input.batchId, input.csv)
+        : api!.ingestRemittance(sponsorId, input.batchId, input.lines ?? []),
+    onSuccess: (_result: IngestResult, input: { batchId: string; csv?: string; lines?: { serviceNo: string; deductedAmountMinor: number; status: 'MATCHED' | 'PARTIAL' | 'REJECTED'; reason?: string }[] }) => {
+      queryClient.invalidateQueries({ queryKey: keys.sponsor() })
+      queryClient.invalidateQueries({ queryKey: keys.payrollBatch(sponsorId, input.batchId) })
+    },
+  })
+}
+
+/**
+ * Reconcile a batch against its remittance.
+ *
+ * A line the remittance never mentioned is rejected here, with an exception
+ * raised for it — reconciling is the step that makes the absence of a line a
+ * decision somebody can see.
+ */
+export function useReconcileBatch(sponsorId: string) {
+  const { api } = useApi()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (batchId: string) => api!.reconcileBatch(sponsorId, batchId),
+    onSuccess: (_result: ReconcileResult, batchId: string) => {
+      queryClient.invalidateQueries({ queryKey: keys.sponsor() })
+      queryClient.invalidateQueries({ queryKey: keys.payrollBatch(sponsorId, batchId) })
+    },
   })
 }
 

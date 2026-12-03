@@ -8,13 +8,13 @@
  * possible rather than aspirational.
  */
 import type {
-  AddedDependant, AssistedJoining, AuditEntry, BenefitCase, BenefitCaseQueueItem,
+  AddedDependant, AssistedJoining, AuditEntry, BatchDetail, BatchView, BenefitCase, BenefitCaseQueueItem,
   BenefitCaseUpload, BenefitSchedule, BeneficiarySet, ConsentPreview, ConsentReadBack, Consented, ConsoleUser,
   CycleRow, DemoOutbox, Dependant, Enrolled,
-  JoiningChallenge, JoiningResolved, JoiningStatus, JoiningVerified, Leaver, Ledger, MandateView, MemberDetail, MemberSummary, MyBenefitCase,
-  Paid, PayrollBatches,
+  JoiningChallenge, JoiningResolved, JoiningStatus, JoiningVerified, Leaver, Ledger, MandateRegister, MandateView, MemberDetail, MemberSummary, MyBenefitCase,
+  IngestResult, Paid, PayrollBatches,
   ProtectionCard,
-  Reconciliation, RemovedDependant, Remittance, RollFile, Roster, ScheduleBatch, ScheduleRow, Session,
+  ReconcileResult, Reconciliation, RemovedDependant, Remittance, RollFile, Roster, ScheduleBatch, ScheduleRow, Session,
   SponsorBenefitCases, SponsorDashboard, Tokens,
 } from './types'
 import { UserFacingError } from './problems'
@@ -620,6 +620,102 @@ export class CspApi {
     return this.call('GET', `/v1/sponsors/${sponsorId}/payroll-batches${query(params)}`)
   }
 
+  /**
+   * The mandate register (design §6.1, step 1): who holds an active deduction mandate.
+   *
+   * Only members who opted in appear — this is what a batch is built from. An
+   * optional MDA narrows it to the one MDA a batch is built for.
+   */
+  mandateRegister(sponsorId: string, mda?: string): Promise<MandateRegister> {
+    return this.call('GET', `/v1/sponsors/${sponsorId}/mandates${query({ mda })}`)
+  }
+
+  /**
+   * Build the month's deduction batch from the mandate register. The maker's half.
+   *
+   * `payrollMonth` is the first day of the month (YYYY-MM-01). The server refuses a
+   * second build for the same month and MDA, and refuses the build outright if any
+   * active mandate lacks payroll-deduction consent — a member is never deducted
+   * without consent, and never silently left out of the file.
+   */
+  buildBatch(
+    sponsorId: string,
+    body: { payrollMonth: string; mda: string },
+  ): Promise<BatchView> {
+    return this.call('POST', `/v1/sponsors/${sponsorId}/payroll-batches`, body)
+  }
+
+  /** A batch and its lines, with the control totals the maker and checker both read. */
+  getBatch(sponsorId: string, batchId: string): Promise<BatchDetail> {
+    return this.call('GET', `/v1/sponsors/${sponsorId}/payroll-batches/${batchId}`)
+  }
+
+  /**
+   * Authorise a draft batch. The checker's half.
+   *
+   * The server refuses the officer who built the batch — maker and checker are
+   * never the same person — so the screen greys this out for a maker too, rather
+   * than offering a button the API then refuses.
+   */
+  authoriseBatch(sponsorId: string, batchId: string): Promise<BatchView> {
+    return this.call('POST', `/v1/sponsors/${sponsorId}/payroll-batches/${batchId}/authorise`, {})
+  }
+
+  /** Submit an authorised batch to IPPIS. */
+  submitBatch(sponsorId: string, batchId: string): Promise<BatchView> {
+    return this.call('POST', `/v1/sponsors/${sponsorId}/payroll-batches/${batchId}/submit`, {})
+  }
+
+  /**
+   * Ingest a remittance as JSON lines. Posts to the ledger from the remittance,
+   * never from the instruction: matched posts full, partial posts what arrived,
+   * rejected posts nothing. Re-posting the same remittance is idempotent.
+   */
+  ingestRemittance(
+    sponsorId: string,
+    batchId: string,
+    lines: { serviceNo: string; deductedAmountMinor: number; status: 'MATCHED' | 'PARTIAL' | 'REJECTED'; reason?: string }[],
+  ): Promise<IngestResult> {
+    return this.call('POST', `/v1/sponsors/${sponsorId}/payroll-batches/${batchId}/remittance`, { lines })
+  }
+
+  /**
+   * Ingest a remittance file (§12.3 CSV), as it arrived from IPPIS.
+   *
+   * The file's `batch_id` column must be this batch's UUID — the server refuses a
+   * row for any other batch rather than applying it to the wrong members. The
+   * demo fixture carries a placeholder batch id, so it has to be rewritten to the
+   * batch's UUID before upload; the batch panel says so next to the button.
+   */
+  ingestRemittanceCsv(sponsorId: string, batchId: string, csv: string): Promise<IngestResult> {
+    return this.call(
+      'POST',
+      `/v1/sponsors/${sponsorId}/payroll-batches/${batchId}/remittance`,
+      csv,
+      { textBody: true },
+    )
+  }
+
+  /**
+   * Reconcile a batch against its remittance: every line ends matched, partial, or
+   * rejected. A line the remittance never mentioned is rejected here, with an
+   * exception raised for it — nothing is silently dropped.
+   */
+  reconcileBatch(sponsorId: string, batchId: string): Promise<ReconcileResult> {
+    return this.call('POST', `/v1/sponsors/${sponsorId}/payroll-batches/${batchId}/reconcile`, {})
+  }
+
+  /** The deduction instruction file (§12.3), as text — what was sent to IPPIS. */
+  async instructionCsv(sponsorId: string, batchId: string): Promise<string> {
+    const { text } = await this.call<{ text: string; headers: Headers }>(
+      'GET',
+      `/v1/sponsors/${sponsorId}/payroll-batches/${batchId}/instruction`,
+      undefined,
+      { raw: true },
+    )
+    return text
+  }
+
   /** Whether a load left a signed roll file, and what it is. */
   rollFile(sponsorId: string, batchId: string): Promise<RollFile> {
     return this.call('GET', `/v1/sponsors/${sponsorId}/schedules/${batchId}/roll-file`)
@@ -730,10 +826,10 @@ export class CspApi {
     method: string,
     path: string,
     body?: unknown,
-    options: { anonymous?: boolean; raw?: boolean; binary?: boolean } = {},
+    options: { anonymous?: boolean; raw?: boolean; binary?: boolean; textBody?: boolean } = {},
   ): Promise<T> {
     const headers: Record<string, string> = {}
-    if (body !== undefined) headers['Content-Type'] = 'application/json'
+    if (body !== undefined) headers['Content-Type'] = options.textBody ? 'text/csv' : 'application/json'
 
     const held = this.tokens.read()
 
@@ -753,7 +849,7 @@ export class CspApi {
     const response = await fetch(`${this.baseUrl}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : options.textBody ? String(body) : JSON.stringify(body),
     })
 
     if (response.status === 204) return undefined as T

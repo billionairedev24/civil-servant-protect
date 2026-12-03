@@ -111,10 +111,6 @@ export function ConsoleRemit() {
               allocated to {latest.creditedCount.toLocaleString('en-NG')} members
             </div>
           </div>
-          <button type="button" className="btn btn-sm btn-outline" style={{ height: 44, padding: '0 18px', gap: 7 }}>
-            <Icon name="ph ph-file-pdf" size={16} />
-            Receipt
-          </button>
         </div>
 
         <div
@@ -161,17 +157,6 @@ export function ConsoleRemit() {
                   {short ? `${naira(Math.abs(r.varianceMinor))} short` : 'Fully allocated'}
                 </span>
               </span>
-              <button
-                type="button"
-                aria-label={`Download ${periodLabel(r.period)} receipt`}
-                style={{
-                  flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  width: 32, height: 32, border: `1px solid ${C.line}`, borderRadius: '50%',
-                  background: C.white, color: C.faint, cursor: 'pointer',
-                }}
-              >
-                <Icon name="ph ph-download-simple" size={15} />
-              </button>
             </div>
           )
         })}

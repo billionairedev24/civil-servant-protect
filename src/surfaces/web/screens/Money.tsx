@@ -3,10 +3,11 @@ import { Kicker, Mono } from '../../../components/primitives'
 import { C, MONO } from '../../../theme/tokens'
 import { BENE_RULES } from '../data'
 import {
-  useBeneficiaries, useConfirmBeneficiaries, useContributions, useMyMandate, useSummary,
+  useBeneficiaries, useContributions, useMyMandate, useSummary,
 } from '../../../api/queries'
 import { NotLive, dayFirst, naira, periodLabel, titleCase, useLive } from '../../../api/live'
 import { ApiError } from '../../../api/client'
+import { downloadCsv } from '../../../api/csv'
 import { PageSub, PageTitle, Panel, StatusPill, Table, TableHead } from '../../../components/surface'
 import { useWeb } from '../state'
 
@@ -38,6 +39,23 @@ export function WebContributions() {
     )
   }
   const template = '1fr 1.5fr 1.2fr .9fr 1fr'
+
+  /* The statement is the ledger on this screen, as a file. There is no
+     statement endpoint — the rows are already here — so the download is
+     built from them, with the same amount the table shows for a month still
+     waiting. */
+  const downloadStatement = () =>
+    downloadCsv(
+      'contribution-statement.csv',
+      ['Month', 'Source', 'Reference', 'Amount (NGN)', 'Status'],
+      ledger.rows.map((r) => [
+        periodLabel(r.period),
+        sponsor?.short ?? '',
+        r.railRef ?? '',
+        ((r.status === 'confirmed' ? r.amountMinor : outstandingMinor) / 100).toFixed(2),
+        statusOf(r),
+      ]),
+    )
 
   /* Statuses the member reads, from the row's own state. */
   const statusOf = (r: (typeof ledger.rows)[number]): 'Received' | 'Pending' =>
@@ -89,7 +107,7 @@ export function WebContributions() {
           <PageTitle>{t.paid_title}</PageTitle>
           <PageSub>{t.paid_sub}</PageSub>
         </div>
-        <button type="button" className="btn btn-secondary" style={{ height: 42, padding: '0 18px', fontSize: 14, gap: 8 }}>
+        <button type="button" className="btn btn-secondary" style={{ height: 42, padding: '0 18px', fontSize: 14, gap: 8 }} onClick={downloadStatement}>
           <Icon name="ph ph-download-simple" size={16} color={C.g} />
           {t.download}
         </button>
@@ -192,9 +210,6 @@ export function WebContributions() {
         <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 4 }}>
           {`If a row says Pending, the sponsor has not sent that schedule line yet. Your membership runs for 60 days regardless, and we chase ${sponsor?.org ?? 'your sponsor'} — not you.`}
         </div>
-        <button type="button" className="btn btn-secondary" style={{ marginTop: 11, height: 38, padding: '0 16px', fontSize: 13.5 }}>
-          Ask my sponsor about this month
-        </button>
       </div>
     </div>
   )
@@ -205,9 +220,8 @@ export function WebContributions() {
  * unbalanced nominations are what turn a 20-day benefit case into a 12-month dispute.
  */
 export function WebBeneficiaries() {
-  const { t, go } = useWeb()
+  const { t } = useWeb()
   const { data: nominated, failed } = useLive(useBeneficiaries())
-  const confirm = useConfirmBeneficiaries()
   if (!nominated) {
     return (
       <div className="rise page">
@@ -218,7 +232,7 @@ export function WebBeneficiaries() {
   }
   const total = nominated.people.reduce((sum, b) => sum + b.sharePct, 0)
   const balanced = total === 100
-  const template = '1.4fr .9fr 1.1fr 1fr 88px'
+  const template = '1.4fr .9fr 1.1fr 1fr'
 
   return (
     <div className="rise page">
@@ -236,7 +250,6 @@ export function WebBeneficiaries() {
               { label: 'RELATION' },
               { label: 'PHONE' },
               { label: 'SHARE', align: 'right' },
-              { label: '', align: 'right' },
             ]}
           />
           {nominated.people.map((b) => (
@@ -260,15 +273,6 @@ export function WebBeneficiaries() {
               <div style={{ padding: '13px 16px', textAlign: 'right' }}>
                 <Mono size={15} weight={500}>{b.sharePct}%</Mono>
               </div>
-              <div style={{ padding: '13px 16px', textAlign: 'right' }}>
-                <button
-                  type="button"
-                  className="btn-inline"
-                  style={{ fontSize: 13 }}
-                >
-                  Edit
-                </button>
-              </div>
             </div>
           ))}
 
@@ -283,7 +287,7 @@ export function WebBeneficiaries() {
             <div
               style={{
                 padding: '12px 16px', fontSize: 13.5, fontWeight: 600,
-                color: balanced ? C.gd : C.ochreInk, gridColumn: 'span 3',
+                color: balanced ? C.gd : C.ochreInk, gridColumn: 'span 2',
               }}
             >
               {t.shares_title}
@@ -302,25 +306,17 @@ export function WebBeneficiaries() {
         </Table>
       </div>
 
-      <div style={{ display: 'flex', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
-        <button type="button" className="btn btn-secondary" style={{ height: 44, padding: '0 20px', fontSize: 15, gap: 8 }}>
-          <Icon name="ph ph-user-plus" size={17} color={C.g} />
-          {t.add_person}
-        </button>
-        <button
-          type="button"
-          className="btn btn-primary"
-          style={{ height: 44, padding: '0 22px', fontSize: 15 }}
-          /* The server refuses a set that does not total 100 with a deferred
-             constraint trigger. Saying so here means the member fixes it while
-             the form is still in front of them. */
-          disabled={!balanced || confirm.isPending}
-          title={balanced ? undefined : 'Shares must total exactly 100% before this can be confirmed.'}
-          onClick={() => confirm.mutate(undefined, { onSuccess: () => go('home') })}
-        >
-          {confirm.isPending ? '…' : t.confirm_correct}
-        </button>
-      </div>
+      {/*
+        No confirm button here. These names are pre-loaded from the source
+        roster — the member added nothing — and there is no add, remove or
+        edit on this screen, so the set can never be dirty in this session.
+        Sam's rule: the confirm button appears only once the member has
+        added or changed something, and never over an untouched list (or an
+        empty one). It returns with the edit flow that can mark the set
+        dirty, still disabled until the shares total 100% — the server
+        refuses any other total. Confirming an untouched list is the annual
+        check, on the phone's BeneConfirm screen.
+      */}
 
       <div className="cards" style={{ marginTop: 16 }}>
         <Panel pad={16} style={{ borderRadius: 11 }}>

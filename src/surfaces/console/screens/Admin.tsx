@@ -112,24 +112,9 @@ export function ConsoleSettings() {
               <span style={{ flex: 'none', fontSize: 12, color: C.faint, minWidth: 104 }}>
                 {u.disabled ? 'Disabled' : lastSeen(u.lastSeenAt)}
               </span>
-              <button
-                type="button"
-                aria-label={`Actions for ${u.name}`}
-                style={{
-                  flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  width: 32, height: 32, border: `1px solid ${C.line}`, borderRadius: '50%',
-                  background: C.white, color: C.faint, cursor: 'pointer',
-                }}
-              >
-                <Icon name="ph ph-dots-three" size={16} />
-              </button>
             </div>
           )
         })}
-        <button type="button" className="btn btn-md btn-tinted" style={{ height: 50, gap: 8 }}>
-          <Icon name="ph ph-user-plus" size={16} />
-          Invite someone
-        </button>
       </div>
 
       {/* The control an internal auditor asks about first. */}
@@ -139,8 +124,8 @@ export function ConsoleSettings() {
           <div style={{ fontSize: 13.5, fontWeight: 700 }}>Two people, always</div>
         </div>
         <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.mut, marginTop: 5 }}>
-          A preparer builds the schedule, an approver releases it. Nobody can change what payroll deducts on their own —
-          this is the control an internal auditor will ask about first.
+          A preparer builds the payroll batch and a different approver authorises it before it is submitted. Nobody can change what payroll deducts on their own —
+          this is the control an internal auditor will ask about first. The schedule file itself is sent by one officer; the two-person control is on the batch.
         </div>
       </div>
 
@@ -341,18 +326,6 @@ export function ConsoleReports() {
                   onClick={() => take(rp.kind)}
                 >
                   {taking === rp.kind ? 'Taking…' : 'CSV'}
-                </button>
-                {/* Not yet, and said so rather than offered. Every one of these
-                    ends up in a spreadsheet anyway — a PDF of a table is a
-                    table nobody can reconcile against their own figures. */}
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  style={{ flex: 1, minWidth: 78, height: 40, padding: '0 13px', fontSize: 13 }}
-                  disabled
-                  title="Not built yet. The CSV is the one an auditor can work with."
-                >
-                  PDF
                 </button>
               </div>
             </div>

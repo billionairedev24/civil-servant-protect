@@ -13,6 +13,7 @@ import {
   useSponsorDashboard,
 } from '../../../api/queries'
 import { NotLive, naira, dayFirst, monthName, periodLabel, useLive } from '../../../api/live'
+import { downloadCsv } from '../../../api/csv'
 import type { ReconciliationException } from '../../../api/types'
 
 /**
@@ -226,14 +227,6 @@ export function ConsoleRecon() {
               : `Past cycle · ${pickedCycle?.state ?? ''} · ${total.toLocaleString('en-NG')} rows.`}
           </PageSub>
         </div>
-        <button
-          type="button"
-          className="btn btn-sm btn-secondary"
-          style={{ height: 44, padding: '0 18px', gap: 8 }}
-        >
-          <Icon name="ph ph-upload-simple" size={16} />
-          Replace file
-        </button>
       </div>
 
       {cycleList && cycleList.cycles.length > 1 && (
@@ -351,7 +344,29 @@ export function ConsoleRecon() {
       </div>
 
       <div style={{ display: 'flex', gap: 9, marginTop: 16, flexWrap: 'wrap' }}>
-        <button type="button" className="btn btn-secondary" style={{ height: 46, padding: '0 18px', fontSize: 14, gap: 7 }}>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          style={{ height: 46, padding: '0 18px', fontSize: 14, gap: 7 }}
+          /* The export is the queue on screen, as a file. There is no
+             exceptions export endpoint — the rows are already here — so the
+             download is built from them, filtered as the officer sees them. */
+          onClick={() =>
+            downloadCsv(
+              `exceptions-${(cyclePeriod ?? '').slice(0, 7) || 'cycle'}.csv`,
+              ['Ref', 'Kind', 'Name as written', 'Service no as written', 'Member', 'Amount (NGN)', 'Detail'],
+              rows.map((e) => [
+                e.id,
+                kindOf(e.kind).label,
+                e.nameAsWritten ?? '',
+                e.serviceNoAsWritten ?? '',
+                e.memberName ?? '',
+                (e.receivedMinor / 100).toFixed(2),
+                detailFor(e),
+              ]),
+            )
+          }
+        >
           <Icon name="ph ph-download-simple" size={16} />
           Export exceptions
         </button>

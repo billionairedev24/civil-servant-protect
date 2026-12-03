@@ -353,10 +353,12 @@ export function WebCard() {
     )
   }
 
+  /* Print is the one card action with a real action behind it: the browser's
+     own print dialog, which also offers Save as PDF. There is no PDF
+     generator and no share channel, so those two buttons are gone rather
+     than offered dead. */
   const actions = [
-    { label: 'Print at A4', icon: 'ph ph-printer', primary: true },
-    { label: 'Download PDF', icon: 'ph ph-file-pdf', primary: false },
-    { label: t.share_hr, icon: 'ph ph-paper-plane-tilt', primary: false },
+    { label: 'Print at A4', icon: 'ph ph-printer', primary: true, onClick: () => window.print() },
   ]
 
   return (
@@ -413,6 +415,7 @@ export function WebCard() {
                   type="button"
                   className={`btn ${a.primary ? 'btn-primary' : 'btn-secondary'}`}
                   style={{ height: 38, padding: '0 15px', fontSize: 13, gap: 7 }}
+                  onClick={a.onClick}
                 >
                   <Icon name={a.icon} size={15} />
                   {a.label}
@@ -566,9 +569,6 @@ export function WebFamily() {
         >
           <Icon name="ph ph-user-plus" size={17} />
           {t.add_family}
-        </button>
-        <button type="button" className="btn btn-secondary" style={{ height: 44, padding: '0 20px', fontSize: 15 }}>
-          Upload birth certificates
         </button>
       </div>
 

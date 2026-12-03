@@ -599,6 +599,59 @@ export interface PayrollBatches {
   batches: BatchView[]
 }
 
+/** One line of a payroll batch (§10 BatchLine): what was instructed, what arrived. */
+export interface BatchLineView {
+  lineId: string
+  mandateId: string
+  memberId: string
+  serviceNo: string
+  cspId: string
+  expectedAmountMinor: number
+  actualAmountMinor: number | null
+  /** pending until the remittance speaks: matched, partial, or rejected. */
+  status: string
+  reason: string | null
+}
+
+/** A batch and its lines, for the batch panel. */
+export interface BatchDetail {
+  batch: BatchView
+  lines: BatchLineView[]
+}
+
+/** What ingesting a remittance did: posted from the remittance, never the instruction. */
+export interface IngestResult {
+  posted: number
+  partial: number
+  rejected: number
+  exceptions: number
+  status: string
+}
+
+/** What reconciling a batch did: lines the remittance never mentioned are rejected here. */
+export interface ReconcileResult {
+  rejected: number
+  exceptions: number
+  status: string
+}
+
+/** One line of the mandate register: a member who opted in, and what they pay. */
+export interface MandateRegisterLine {
+  mandateId: string
+  memberId: string
+  serviceNo: string | null
+  cspId: string
+  name: string
+  tierId: string
+  contributionMinor: number
+  effectiveFrom: string
+  mda: string
+}
+
+export interface MandateRegister {
+  mandates: MandateRegisterLine[]
+}
+
 /**
  * A member's deduction mandate: the payroll instruction, read back.
  *

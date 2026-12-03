@@ -331,20 +331,6 @@ export function BenefitCaseTrackScreen() {
         <Mono size={9.5} color={C.gInk} style={{ display: 'block', letterSpacing: '.12em' }}>{t.now_title}</Mono>
         <div style={{ fontSize: 18.5, fontWeight: 700, marginTop: 5 }}>{t.now_head}</div>
         <div style={{ fontSize: 13.5, lineHeight: 1.5, color: C.gInk, marginTop: 5 }}>{t.now_body}</div>
-        <div style={{ display: 'flex', gap: 9, marginTop: 14 }}>
-          <button type="button" className="btn btn-sm btn-primary" style={{ flex: 1, gap: 7 }}>
-            <Icon name="ph ph-chat-circle-text" size={16} />
-            {t.msg_assessor}
-          </button>
-          <button
-            type="button"
-            className="btn btn-sm"
-            style={{ padding: '0 18px', border: `1.5px solid ${C.gBorder2}`, background: 'transparent', color: C.gd }}
-            aria-label="Call the Benefit Fund office"
-          >
-            <Icon name="ph ph-phone" size={16} />
-          </button>
-        </div>
       </div>
 
       <div style={{ marginTop: 24 }}>

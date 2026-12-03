@@ -109,6 +109,7 @@ public class PayrollBatchController {
 
   /** Authorise a draft batch. The checker's half — guarded by the maker–checker aspect. */
   @PostMapping("/{batchId}/authorise")
+  @PreAuthorize("hasAuthority('PERM_BATCH_AUTHORISE')")
   public PayrollBatchService.BatchView authorise(
       SessionUser session, @PathVariable UUID sponsorId, @PathVariable UUID batchId) {
     session.assertSponsorScope(sponsorId);

@@ -167,3 +167,34 @@ function splitLine(line: string): string[] {
   cells.push(current)
   return cells
 }
+
+/**
+ * One cell of a CSV a screen hands the browser as a download.
+ *
+ * The same quoting as the reader: a name with a comma in it — "OKAFOR, ADAEZE
+ * N" — is quoted, and a quote inside a cell is doubled, so what comes back
+ * out of a spreadsheet is the value that went in.
+ */
+export function csvCell(value: string | number): string {
+  const text = String(value)
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+}
+
+/**
+ * Hand a CSV to the browser as a download.
+ *
+ * The file cannot be an ordinary link: the rows are already on the screen, in
+ * memory, and there is no endpoint that serves them. So the rows are joined
+ * here and handed to the browser as a blob — the same pattern the console
+ * report download uses. Revoked on the next tick: revoking immediately races
+ * the click on Safari and the file arrives empty.
+ */
+export function downloadCsv(filename: string, header: string[], rows: (string | number)[][]): void {
+  const lines = [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n')
+  const url = URL.createObjectURL(new Blob([lines], { type: 'text/csv;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 0)
+}

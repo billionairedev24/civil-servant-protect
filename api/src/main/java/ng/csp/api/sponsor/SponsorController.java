@@ -166,6 +166,17 @@ public class SponsorController {
     return sponsors.roster(sponsorId, search, limit);
   }
 
+  /** The mandate register for the batch panel: who holds an active deduction mandate. */
+  @GetMapping("/sponsors/{sponsorId}/mandates")
+  @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")
+  public SponsorService.MandateRegister mandates(
+      SessionUser session,
+      @PathVariable UUID sponsorId,
+      @RequestParam(required = false) String mda) {
+    session.assertSponsorScope(sponsorId);
+    return sponsors.mandateRegister(sponsorId, mda);
+  }
+
   /** One member's deduction mandate, for HR — the same shape the member reads for themselves. */
   @GetMapping("/sponsors/{sponsorId}/members/{memberId}/mandate")
   @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")

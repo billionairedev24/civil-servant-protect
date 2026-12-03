@@ -150,13 +150,22 @@ export function ProtectionCardScreen() {
       </div>
 
       <div style={{ display: 'flex', gap: 9, marginTop: 12 }}>
-        <button type="button" className="btn btn-sm btn-primary" style={{ flex: 1, gap: 8 }}>
+        <button
+          type="button"
+          className="btn btn-sm btn-primary"
+          style={{ flex: 1, gap: 8 }}
+          /* The card's code, as a file on the handset. The QR is a data URI
+             from the card read, so saving it is a link click, not an endpoint
+             — and it is the one part of the card another device can scan. */
+          onClick={() => {
+            const link = document.createElement('a')
+            link.href = card.qrImage
+            link.download = `civil-servant-protect-card-${card.cspId}.png`
+            link.click()
+          }}
+        >
           <Icon name="ph ph-download-simple" size={17} />
           {t.save_phone}
-        </button>
-        <button type="button" className="btn btn-sm btn-secondary" style={{ flex: 1, gap: 8 }}>
-          <Icon name="ph ph-share-network" size={17} />
-          {t.share_hr}
         </button>
       </div>
     </Screen>
@@ -299,9 +308,17 @@ export function BeneficiariesScreen() {
         </div>
       </div>
 
-      <button type="button" className="btn btn-xl btn-primary" style={{ width: '100%', marginTop: 14 }} onClick={() => go('home')}>
-        {t.confirm_correct}
-      </button>
+      {/*
+        No confirm button here. This list is pre-loaded from the source
+        roster and the member changed nothing on this screen — there is no
+        add, remove or edit here — so Sam's rule says there is nothing to
+        confirm: the button appears only after the member adds or changes
+        something in the session, never over an untouched list (or an empty
+        one). The button that was here only went home; it recorded no
+        confirmation at all. The yearly check lives on the BeneConfirm
+        screen, and the button returns here with the edit flow that can
+        mark the set dirty, still disabled until the shares total 100%.
+      */}
       <div style={{ marginTop: 10, textAlign: 'center', fontSize: 12.5, color: C.faint }}>{t.ask_again}</div>
     </Screen>
   )
@@ -490,11 +507,11 @@ export function FamilyScreen() {
           </div>
         ))}
         {/* Adding somebody happens on the web app where there is room to show
-            the record. The phone lists and reassures. */}
-        <button type="button" className="btn btn-md btn-tinted">
-          <Icon name="ph ph-plus" size={16} />
-          {t.add_family}
-        </button>
+            the record. The phone lists and reassures — it used to offer an
+            Add button that went nowhere, so the pointer is text now. */}
+        <div style={{ fontSize: 13, lineHeight: 1.5, color: C.mut, textAlign: 'center' }}>
+          Add someone on the web app, where there is room to show the record.
+        </div>
       </div>
 
       <div className="card" style={{ marginTop: 18, padding: 16 }}>

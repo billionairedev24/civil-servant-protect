@@ -381,26 +381,12 @@ export function ConsoleRoster() {
         <div style={{ fontSize: 12.5, color: C.faint }}>
           {/* What is on screen, against what exists. A page of fifty out of
               8,440 that says "8,440" is telling an officer they have seen the
-              whole roster. */}
+              whole roster. There is no next page to go to: the roster read
+              takes a search and a limit, not a page — so the pager that used
+              to sit here is gone rather than offered dead. */}
           {shown.length === 0
             ? 'No members match'
             : `Showing 1–${shown.length} of ${counts.all.toLocaleString('en-NG')}`}
-        </div>
-        <div style={{ display: 'flex', gap: 6 }}>
-          {['ph ph-caret-left', 'ph ph-caret-right'].map((icon, i) => (
-            <button
-              key={icon}
-              type="button"
-              aria-label={i === 0 ? 'Previous page' : 'Next page'}
-              style={{
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                width: 38, height: 38, border: `1.5px solid ${C.line4}`, borderRadius: '50%',
-                background: C.white, color: i === 0 ? C.ghost2 : C.ink, cursor: 'pointer',
-              }}
-            >
-              <Icon name={icon} size={15} />
-            </button>
-          ))}
         </div>
       </div>
     </>
@@ -958,9 +944,6 @@ export function ConsoleBenefitCases() {
                       The Benefit Fund needs one line from the MDA. Nothing medical is asked of you.
                     </div>
                   </div>
-                  <button type="button" className="btn btn-outline" style={{ flex: 'none', height: 38, padding: '0 15px', fontSize: 13 }}>
-                    Confirm service
-                  </button>
                 </div>
               )}
             </div>

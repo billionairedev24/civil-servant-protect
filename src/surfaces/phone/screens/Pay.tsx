@@ -1,5 +1,6 @@
 import { Icon } from '../../../components/Icon'
 import { Kicker, Mono, ScreenTitle, Sub } from '../../../components/primitives'
+import { downloadCsv } from '../../../api/csv'
 import { useContributions, useMyMandate, useSummary } from '../../../api/queries'
 import { ApiError } from '../../../api/client'
 import { NotLive, dayFirst, naira, periodLabel, useLive } from '../../../api/live'
@@ -136,6 +137,22 @@ export function ContributionsScreen() {
   // "nobody has answered yet".
   const monthlyMinor = ledger.rows.find((r) => r.status === 'confirmed')?.amountMinor ?? 0
 
+  /* The statement is the ledger on this screen, as a file — the same download
+     the web app offers, built from the same rows. A month still waiting shows
+     what is due, as the list above does, not the zero the row carries. */
+  const downloadStatement = () =>
+    downloadCsv(
+      'contribution-statement.csv',
+      ['Month', 'Source', 'Reference', 'Amount (NGN)', 'Status'],
+      ledger.rows.map((r) => [
+        periodLabel(r.period),
+        r.status !== 'confirmed' ? t.ct_src_pending : (sponsor?.ledger ?? ''),
+        r.railRef ?? '',
+        ((r.status === 'confirmed' ? r.amountMinor : monthlyMinor) / 100).toFixed(2),
+        r.status !== 'confirmed' ? 'Pending' : 'Received',
+      ]),
+    )
+
   // Two states, from the row itself: money that arrived through the payroll
   // file, and a month still waiting. The second is not a payment and must
   // never be drawn as one.
@@ -248,7 +265,7 @@ export function ContributionsScreen() {
 
 
 
-      <button type="button" className="btn btn-lg btn-secondary" style={{ width: '100%', marginTop: 10, gap: 8 }}>
+      <button type="button" className="btn btn-lg btn-secondary" style={{ width: '100%', marginTop: 10, gap: 8 }} onClick={downloadStatement}>
         <Icon name="ph ph-download-simple" size={17} />
         {t.download}
       </button>

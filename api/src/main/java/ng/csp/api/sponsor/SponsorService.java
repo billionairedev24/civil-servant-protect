@@ -721,6 +721,57 @@ public class SponsorService {
    * mandates policy allows — unlike the member-side read, which has to run unscoped because the
    * policy has no member clause.
    */
+  /**
+   * The mandate register (final design §6.1, step 1): the live list of members with an active
+   * deduction mandate. Only members who opted in appear — a mandate is created at enrolment,
+   * and this is what a batch is built from. The sponsor fence is the members table: a sponsor
+   * reads its own members' mandates and nobody else's. An optional MDA narrows it to the one
+   * MDA a batch is built for.
+   */
+  public record MandateRegisterLine(
+      UUID mandateId,
+      UUID memberId,
+      String serviceNo,
+      String cspId,
+      String name,
+      String tierId,
+      long contributionMinor,
+      LocalDate effectiveFrom,
+      String mda) {}
+
+  public record MandateRegister(List<MandateRegisterLine> mandates) {}
+
+  public MandateRegister mandateRegister(UUID sponsorId, String mda) {
+    sponsorOr404(sponsorId);
+    var lines =
+        db.sql(
+                """
+                SELECT m.mandate_id, m.member_id, mem.service_no, mem.csp_id,
+                       mem.display_name, m.tier_id, m.monthly_contribution_minor,
+                       m.effective_from, m.mda
+                  FROM mandates m JOIN members mem ON mem.id = m.member_id
+                 WHERE mem.sponsor_id = :s AND m.status = 'active' AND mem.status = 'enrolled'
+                   AND (CAST(:mda AS text) IS NULL OR m.mda = CAST(:mda AS text))
+                 ORDER BY mem.service_no
+                """)
+            .param("s", sponsorId)
+            .param("mda", mda == null || mda.isBlank() ? null : mda)
+            .query(
+                (rs, n) ->
+                    new MandateRegisterLine(
+                        rs.getObject("mandate_id", UUID.class),
+                        rs.getObject("member_id", UUID.class),
+                        rs.getString("service_no"),
+                        rs.getString("csp_id"),
+                        rs.getString("display_name"),
+                        rs.getString("tier_id"),
+                        rs.getLong("monthly_contribution_minor"),
+                        rs.getObject("effective_from", LocalDate.class),
+                        rs.getString("mda")))
+            .list();
+    return new MandateRegister(lines);
+  }
+
   public MemberService.MandateView memberMandate(UUID sponsorId, UUID memberId) {
     sponsorOr404(sponsorId);
     var belongs =

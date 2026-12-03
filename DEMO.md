@@ -133,27 +133,47 @@ can join at the next enrolment window.
 > verified end-to-end. Run it only against the mock files below.
 
 Build the batch from the mandate register, then work the six steps
-of the monthly batch cycle (design §6.1):
+of the monthly batch cycle (design §6.1) in the console's Schedule
+screen, in the **Monthly payroll batch** panel under the schedule file:
 
-1. **Mandate register.** The live list of members with an active
-   deduction mandate — member, tier, monthly contribution, MDA,
-   effective month. Only members who opted in appear.
-2. **Batch build.** One deduction batch for the payroll month, with
-   control totals (line count, total amount, hash total of service
-   numbers). Built by a maker.
-3. **Authorise.** A checker authorises the batch. The person who
-   builds a batch can never be the one who authorises it.
-4. **Submit.** The deduction file goes out (mock IPPIS adapter), and
-   the mock remittance file comes back — prepared in advance with
-   the planted partial and rejected lines.
-5. **Ledger posting.** Each member's contribution ledger is posted
-   from the remittance file — never from the instruction file. A
-   month shows as received only when the remittance says so.
-6. **Reconciliation.** Show the reconciliation screen and the
-   exceptions queue: matched, partial (less than expected), and
-   rejected (not deducted) lines. A partial deduction posts the
-   amount actually received and flags the shortfall; a rejected line
-   posts nothing and creates an exception with the reason.
+1. **Mandate register.** The panel's register lists the members with
+   an active deduction mandate — member, tier, monthly contribution —
+   with the count and the month's total. Only members who opted in
+   appear. A member who declined, or whose consent does not cover the
+   payroll deduction, is not on the list and is never deducted.
+2. **Batch build.** Sign in as Amina (sponsor_preparer). Set the
+   payroll month to December 2026 and the MDA to Federal Ministry of
+   Works, and press **Build batch**. The batch appears with its control
+   totals — line count, total instructed, hash total — and its lines.
+   A second build for the same month and MDA is refused, so the same
+   members are never deducted twice.
+3. **Authorise.** Sign out and sign in as Musa (sponsor_approver).
+   Open the batch from the history below the panel and press
+   **Authorise**. The officer who built a batch can never authorise
+   it — the button is greyed out for the maker, and the server refuses
+   them too. (Musa also holds the build permission, so the rule is
+   maker ≠ checker, not "Amina builds, Musa authorises".)
+4. **Submit.** Back as Amina, press **Submit to IPPIS**. The
+   instruction file goes out; **Instruction CSV** downloads what was
+   sent, to show or file.
+5. **Ledger posting.** Press **Upload remittance CSV** and upload
+   `demo/fixtures/remittance.csv` — but first rewrite it: the file's
+   `batch_id` column carries the placeholder `BATCH-2026-12-WKS-001`,
+   and the server refuses any row whose batch id is not this batch's
+   UUID. Replace that value on every row with the batch UUID shown in
+   the panel (copy it from the panel, under the control totals). The
+   panel reports what the remittance did — matched, partial, rejected,
+   exceptions. Each member's contribution ledger is posted from the
+   remittance file — never from the instruction file. A month shows as
+   received only when the remittance says so. Re-uploading the same
+   file changes nothing.
+6. **Reconciliation.** Press **Reconcile**. Every line ends matched,
+   partial, or rejected; a line the remittance never mentioned is
+   rejected here, with an exception. Check the exceptions queue on the
+   Recon screen: matched, partial (less than expected), and rejected
+   (not deducted) lines. A partial deduction posts the amount actually
+   received and flags the shortfall; a rejected line posts nothing and
+   creates an exception with the reason.
 
 Use the planted lines: Halima Sani Ahmed (`5512015`) — instructed
 ₦2,500, deducted ₦1,500, "net-pay floor applied"; Mariam Suleiman
@@ -227,7 +247,10 @@ Files live in `demo/fixtures/` and are versioned with the demo
 the batch engine for a chosen payroll month: it reads the mandate
 register, writes `deduction_instruction.csv`, then the operator drops
 in the matching `remittance.csv` (prepared in advance with the planted
-exceptions) and the engine posts and reconciles.
+exceptions) and the engine posts and reconciles. Before uploading the
+fixture remittance, rewrite its `batch_id` column from the placeholder
+`BATCH-2026-12-WKS-001` to the batch's UUID, shown in the batch panel
+— the server refuses any row for another batch (see step 5 above).
 
 | File | Contents |
 |---|---|
