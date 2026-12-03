@@ -42,15 +42,17 @@ figure the API's benefit schedule quotes.
 | Name mismatch | `roster.csv` — Mohammed Abdullahi Bello, service `5512007` | The roster spells it "Mohammed"; the worker's NIN spells it "Muhammad". The mock verifier scores that 72 — same person, most likely, but not certain — so the case goes to the HR review queue instead of passing or hard-failing. |
 | No phone on record | `roster.csv` — Hauwa Abdullahi Musa, service `5512031` (empty `phone`) | The mock SMS adapter refuses with `NO_PHONE`. She joins with HR assistance, in person at the MDA. |
 | Declined invitation | `roster.csv` — Chiamaka Ngozi Eze, service `5512019` | She declines at the consent screen. The record shows "declined", she is not chased, and she appears on **no** deduction instruction — nothing is deducted. |
+| Joining demo | `roster.csv` — Chinedu Emeka Obi, service `5512002` | He stays invited, with no mandate and no deduction, so the five-step Join flow (DEMO.md step 2) has a plain happy path. Do not use Adaeze Okafor (`5512001`) for joining: she is already enrolled. |
 | Partial deduction | `remittance.csv` — Halima Sani Ahmed, service `5512015` | Instructed ₦2,500, deducted ₦1,500 (`partial`, "net-pay floor applied"). Posts the amount actually received and flags the shortfall. |
 | Rejected line | `remittance.csv` — Mariam Suleiman Bello, service `5512033` | Instructed ₦2,500, deducted ₦0 (`rejected`, "service number not on December payroll"). Posts nothing and creates an exception. |
 | Benefit case | `payout.csv` — `CASE-2026-0001`, beneficiary Hafsat Sani Garba, for member Sani Ibrahim Garba (`5512012`) | The benefit is paid: `status` is `paid`. `CASE-2026-0002` is still `pending`. |
 
-47 of the 50 members hold a mandate for December 2026 and appear on the
-deduction instruction. The three who do not — the declined member, the
-member with no phone, and the name-mismatch member in the review queue —
-hold no mandate yet. The instruction total is ₦131,000; the remittance
-totals ₦127,500 received (₦1,000 short on the partial line, ₦2,500 missing
+46 of the 50 members hold a mandate for December 2026 and appear on the
+deduction instruction. The four who do not — the declined member, the
+member with no phone, the name-mismatch member in the review queue, and
+the joining-demo member, who holds no mandate yet — hold no mandate yet.
+The instruction total is ₦128,500; the remittance
+totals ₦125,000 received (₦1,000 short on the partial line, ₦2,500 missing
 on the rejected line).
 
 ## Editing

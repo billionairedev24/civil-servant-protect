@@ -56,6 +56,14 @@ public class DemoSeed implements CommandLineRunner {
    */
   private static final String DECLINED_SERVICE_NO = "5512019";
 
+  /*
+   * Chinedu Emeka Obi — the joining-demo member in DEMO.md step 2. He stays
+   * invited, with no mandate and no deduction, so the five-step Join flow
+   * has a plain happy path. Do not enrol him: Adaeze Okafor (5512001) is
+   * the enrolled demo member, and the Join flow refuses her at consent.
+   */
+  private static final String JOIN_DEMO_SERVICE_NO = "5512002";
+
   private static final long PREMIUM = Money.PREMIUM_STANDARD;
 
   /**
@@ -63,10 +71,11 @@ public class DemoSeed implements CommandLineRunner {
    *
    * <p>Federal Ministry of Works — the demo MDA in {@code demo/fixtures/roster.csv}, fifty
    * fictional members across grades GL01–GL17. The counts are the roster's own arithmetic:
-   * 50 people, 47 of them on the deduction file — the declined member, the member with no
-   * phone, and the name-mismatch member in the review queue hold no mandate yet — 45 of
-   * those credited, the gap being the partial and rejected lines in the remittance file.
-   * Every screen that counts gets the same answer because it is counting the same rows.
+   * 50 people, 46 of them on the deduction file — the declined member, the member with no
+   * phone, the name-mismatch member in the review queue, and the joining-demo member hold
+   * no mandate yet — 44 of those credited, the gap being the partial and rejected lines
+   * in the remittance file. Every screen that counts gets the same answer because it is
+   * counting the same rows.
    */
   private record SponsorSeed(
       String type, String name, String shortName, String tag,
@@ -76,7 +85,7 @@ public class DemoSeed implements CommandLineRunner {
   private static final SponsorSeed SPONSOR =
       new SponsorSeed("federal", "Federal Ministry of Works", "IPPIS", "FEDERAL",
           "payroll", "CSP-114", "IPPIS deduction code CSP-114 · OAGF approved", 28,
-          50, 47, 45);
+          50, 46, 44);
 
   /** The roster row the canonical demo member is: Adaeze Nkiru Okafor, service 5512001. */
   private static final String ADAEZE_SERVICE_NO = "5512001";
@@ -135,10 +144,11 @@ public class DemoSeed implements CommandLineRunner {
      * mock IPPIS adapter reads — so the joining flow resolves the same people
      * the seed created, by the same service numbers and the same NIN
      * references. The planted cases carry their own states: the declined
-     * member is recorded declined, not chased; the member with no phone and
-     * the name-mismatch member stay invited, with no CSP-ID and no tier yet —
-     * both are issued at enrolment. The other forty-seven are enrolled, and
-     * the first of them is the canonical demo member, Adaeze Okafor.
+     * member is recorded declined, not chased; the member with no phone, the
+     * name-mismatch member, and the joining-demo member stay invited, with
+     * no CSP-ID and no tier yet — both are issued at enrolment. The other
+     * forty-six are enrolled, and the first of them is the canonical demo
+     * member, Adaeze Okafor.
      *
      * Members hold no accounts, so there is no users row for any of these —
      * a member verifies with a one-time code to the phone on record and holds
@@ -148,7 +158,8 @@ public class DemoSeed implements CommandLineRunner {
     for (var row : new DemoFixtures(resolveFixturesDir()).roster()) {
       var declined = DECLINED_SERVICE_NO.equals(row.serviceNo());
       var mismatch = MISMATCH_SERVICE_NO.equals(row.serviceNo());
-      var enrolled = !declined && !mismatch && row.phone() != null;
+      var joinDemo = JOIN_DEMO_SERVICE_NO.equals(row.serviceNo());
+      var enrolled = !declined && !mismatch && !joinDemo && row.phone() != null;
       var status = declined ? "declined" : enrolled ? "enrolled" : "invited";
       // CSP-114-88214 for Adaeze, CSP-114-<last five of the service number>
       // for the rest — the members table constrains the shape.
@@ -242,6 +253,7 @@ public class DemoSeed implements CommandLineRunner {
     log.info("  member app — verify with a one-time code to the phone on record:");
     log.info("    +234 803 100 0001   Adaeze Okafor (federal payroll)");
     log.info("  joining — the planted cases (demo/fixtures/README.md):");
+    log.info("    Chinedu Emeka Obi, service 5512002 (invited — the joining-demo member, DEMO.md step 2)");
     log.info("    Mohammed Abdullahi Bello, service 5512007 (invited — name mismatch goes to review)");
     log.info("    Chiamaka Ngozi Eze, service 5512019 (declined — recorded, not chased)");
     log.info("    Hauwa Abdullahi Musa, service 5512031 (invited, no phone on record — HR-assisted)");
@@ -329,7 +341,7 @@ public class DemoSeed implements CommandLineRunner {
   /**
    * The ledger for fifty members: every closed month confirmed for everyone
    * on the file, except one month two people short — the variance somebody
-   * has to explain — and the current month reconciling, 45 credited of 47.
+   * has to explain — and the current month reconciling, 44 credited of 46.
    *
    * <p>The counts are the sponsor's own: {@code scheduled} on the file,
    * {@code credited} paid. No synthetic cohort any more: the rows are the

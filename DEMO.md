@@ -47,11 +47,12 @@ Planted cases to use in the script (from `demo/fixtures/README.md`):
   member Sani Ibrahim Garba (`5512012`). The benefit is paid
   (`status: paid`); `CASE-2026-0002` is still `pending` (step 6).
 
-47 of the 50 members hold a mandate for December 2026 and appear on
-the deduction instruction. The three who do not — the declined member,
-the member with no phone, and the name-mismatch member in the review
-queue — hold no mandate yet. The instruction total is ₦131,000; the
-remittance totals ₦127,500 received (₦1,000 short on the partial line,
+46 of the 50 members hold a mandate for December 2026 and appear on
+the deduction instruction. The four who do not — the declined member,
+the member with no phone, the name-mismatch member in the review
+queue, and the joining-demo member, who holds no mandate yet — hold no
+mandate yet. The instruction total is ₦128,500; the
+remittance totals ₦125,000 received (₦1,000 short on the partial line,
 ₦2,500 missing on the rejected line).
 
 Demo fixtures live in `demo/fixtures/` (see "Demo files" below).
@@ -87,11 +88,16 @@ A worker opens the invite and joins. The five-step joining flow
 5. **Enrol.** A CSP-ID is issued, the tier is set, beneficiaries are
    nominated, and the mandate joins the next payroll batch.
 
-Use a test member from the roster: Adaeze Nkiru Okafor, service
-`5512001`, NIN reference `55510020048` (GL08, Federal Ministry of
+Use a test member from the roster: Chinedu Emeka Obi, service
+`5512002`, NIN reference `55510020085` (GL10, Federal Ministry of
 Works). The mock NIN verifier matches a vNIN token against the
 roster's `nin_ref` values — those are the test references, and no raw
 NIN is stored anywhere.
+
+Do not use Adaeze Nkiru Okafor (`5512001`) for this step: she is
+seeded as already enrolled (CSP-114-88214), so the flow stops at
+consent with "You are already a member." She is the demo member for
+signing in to the member app, not for joining.
 
 **Say:** identity comes from the source record, not from anything
 the worker types about themselves, and the consent screen is the

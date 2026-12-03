@@ -155,7 +155,8 @@ check('the seed holds the planted cases in their states', () => {
   const seed = read('api/src/main/java/ng/csp/api/config/DemoSeed.java')
   has(seed, 'MISMATCH_SERVICE_NO = "5512007"', 'mismatch service number')
   has(seed, 'DECLINED_SERVICE_NO = "5512019"', 'declined service number')
-  has(seed, 'enrolled = !declined && !mismatch && row.phone() != null', 'enrolled only with phone and no mismatch')
+  has(seed, 'JOIN_DEMO_SERVICE_NO = "5512002"', 'joining-demo service number')
+  has(seed, 'enrolled = !declined && !mismatch && !joinDemo && row.phone() != null', 'enrolled only with phone, no mismatch, and not the joining-demo member')
   has(seed, 'status = declined ? "declined" : enrolled ? "enrolled" : "invited"', 'declined recorded, not chased')
 })
 
