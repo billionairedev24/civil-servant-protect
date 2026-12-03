@@ -197,8 +197,8 @@ public class PayrollBatchService {
     // An active mandate with no valid consent behind it refuses the build.
     // The database already refuses a mandate with no consent record at all
     // (authorisation_ref is NOT NULL with a foreign key); this is the scope
-    // half — a consent that does not cover the payroll deduction cannot
-    // authorise a deduction, whoever recorded it.
+    // half — a consent whose scope does not include the payroll deduction
+    // cannot authorise a deduction, whoever recorded it.
     var withoutConsent =
         db.sql(
                 """
