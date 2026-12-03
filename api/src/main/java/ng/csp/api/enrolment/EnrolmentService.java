@@ -5,45 +5,47 @@ import java.util.List;
 import java.util.UUID;
 import ng.csp.api.config.RlsScope;
 import ng.csp.api.domain.Nin;
-import ng.csp.api.domain.Pricing;
-import ng.csp.api.integration.IntegrationException;
 import ng.csp.api.integration.Comms;
 import ng.csp.api.integration.Nimc;
+import ng.csp.api.integration.IntegrationException;
 import ng.csp.api.web.ApiException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
 
 /**
- * Putting a civil servant on the scheme.
+ * Putting a civil servant on the scheme — on the back of their consent.
  *
- * <p>A back-office job, not self-service. The sponsor already holds these people's details — that is
- * what a payroll is — so an HR officer enrols them from what the ministry knows, one at a time or
- * from a list, and the member is then told by SMS that they have cover and can open the app. Nobody
- * signs themselves up.
+ * <p>This used to be a back-office job: an HR officer enrolled people from
+ * what the ministry knew and the member was told afterwards. That is gone.
+ * Joining is member self-service through {@link JoiningService} (identify,
+ * resolve, verify, consent, enrol) or HR-assisted joining in person — and in
+ * both cases the enrolment step names a consent record, and this service
+ * refuses to proceed without one. Consent before mandate, enforced: no
+ * consent record, no mandate, no deduction.
  *
- * <p>That is not merely a workflow preference. A public enrolment endpoint is an oracle: give it a
- * NIN and it tells you whether that person is enrolled, or lets somebody attach a phone number they
- * control to a civil servant they have read about. The scheme's whole membership is defined by
- * payroll, so there is no reason for such an endpoint to exist.
+ * <p>The member row already exists by the time this runs: invitation loads
+ * the roster into members with status {@code invited}, and the joining flow
+ * resolves the worker to that row. Enrolment does not create members; it
+ * moves one from invited (or declined, re-joining at a later window) to
+ * enrolled, issues the CSP-ID, sets the tier, creates the mandate, and
+ * records the beneficiaries.
  *
- * <p>Three things have to be true before somebody is covered:
+ * <p>Three things have to be true before somebody is enrolled:
  *
  * <ol>
- *   <li><b>They are who the payroll says they are.</b> NIMC, not just the file. A scheme paying a
- *       death benefit has to know whose family it is paying, and "we trusted the name on the payroll
- *       file" is how a claim becomes a twelve-month dispute.
- *   <li><b>Somebody collects the money.</b> The sponsor doing the enrolling, on their rail.
- *   <li><b>They are told.</b> Cover nobody knows they have is cover nobody claims — the family of a
- *       member who never opened the app will not know there is anything to claim.
+ *   <li><b>They are who the source says they are.</b> Resolved from the
+ *       payroll record and, where a NIN was given, confirmed against NIMC —
+ *       by the joining flow, before this step.
+ *   <li><b>They agreed.</b> A consent record naming this member, carrying the
+ *       payroll deduction scope, that no mandate has used yet.
+ *   <li><b>They are told.</b> A member who never hears they joined will not
+ *       know there is anything for their family — so the SMS goes after the
+ *       commit, and a failure to send it does not un-enrol them.
  * </ol>
- *
- * <p>Naming a beneficiary is deliberately not on that list. Insisting on it at the desk would stall
- * enrolment on the detail members are least able to answer on the spot; they are asked in the app
- * immediately afterwards and chased from the sponsor's roster, which is what the "no beneficiary"
- * filter is for.
  */
 @Service
 public class EnrolmentService {
@@ -64,33 +66,14 @@ public class EnrolmentService {
   private final Nimc nimc;
   private final Nin nin;
   private final Comms comms;
+  private final ObjectMapper json;
 
-  /*
-   * This service, through the proxy.
-   *
-   * A bulk enrolment needs each member in its own transaction, and calling
-   * `this.enrol(...)` from `enrolAll` goes straight to the method and skips the
-   * @Transactional proxy entirely — so all two hundred would share the caller's
-   * transaction and one bad NIN would roll back the lot. Self-injection is ugly
-   * and is the least surprising of the ways around it.
-   */
-  private final org.springframework.beans.factory.ObjectProvider<EnrolmentService> selfProvider;
-
-  public EnrolmentService(
-      JdbcClient db,
-      Nimc nimc,
-      Nin nin,
-      Comms comms,
-      org.springframework.beans.factory.ObjectProvider<EnrolmentService> selfProvider) {
+  public EnrolmentService(JdbcClient db, Nimc nimc, Nin nin, Comms comms, ObjectMapper json) {
     this.db = db;
     this.nimc = nimc;
     this.nin = nin;
     this.comms = comms;
-    this.selfProvider = selfProvider;
-  }
-
-  private EnrolmentService self() {
-    return selfProvider.getObject();
+    this.json = json;
   }
 
   // ── Is this person who payroll says ─────────────────────────────────────────
@@ -103,7 +86,7 @@ public class EnrolmentService {
    *
    * <p>Nothing is written down on a failure, and nothing is written down on success either — this
    * returns an answer and the caller decides. That matters because a half-enrolled member is worse
-   * than an unenrolled one: they believe they have cover.
+   * than an unenrolled one: they believe they are a member.
    *
    * <p>The NIN never reaches the replay log, the application log, or this method's return value.
    * Only the answer does.
@@ -170,130 +153,183 @@ public class EnrolmentService {
   public record NewBeneficiary(String name, String relation, String msisdn, int sharePct) {}
 
   public record Enrolled(
-      UUID memberId, String cspId, String tier, long priceMinor, LocalDate inForceSince,
-      String collectionRail, boolean beneficiariesNamed) {}
+      UUID memberId,
+      String cspId,
+      String tier,
+      long contributionMinor,
+      LocalDate inForceSince,
+      UUID mandateId,
+      boolean beneficiariesNamed) {}
+
+  private record MemberRow(
+      UUID id,
+      String cspId,
+      UUID sponsorId,
+      String serviceNo,
+      String fullName,
+      String displayName,
+      String msisdn,
+      String mda,
+      String status) {}
+
+  private record TierRow(String tierId, long contributionMinor, long benefitMinor) {}
 
   /**
-   * Create the member, start their cover, and tell them.
+   * Enrol an invited member, on the back of a consent record.
    *
-   * <p>One transaction, on purpose. A member who exists with no cover date, or an account with no
-   * member behind it, is a record somebody reconciles by hand later — and "later" here means at a
-   * claim, which is the worst possible time.
+   * <p>One transaction, on purpose. A member who exists with no mandate, or a
+   * mandate with no consent behind it, is a record somebody reconciles by hand
+   * later — and "later" here means at a benefit request, which is the worst
+   * possible time.
    *
-   * <p>The SMS goes after the commit rather than inside it. A message telling somebody they are
-   * covered, sent from a transaction that then rolls back, is worse than no message.
+   * <p>The consent record must name this member, carry the payroll deduction
+   * scope, and not already authorise a mandate. The tier must be an active
+   * tier. The member must be invited — or declined and re-joining at a later
+   * window. Anything else is refused, not worked around.
+   *
+   * <p>The SMS goes after the commit rather than inside it. A message telling
+   * somebody they are a member, sent from a transaction that then rolls back,
+   * is worse than no message.
    */
   @Transactional
   public Enrolled enrol(
-      String rawNin,
-      String fullName,
-      LocalDate dateOfBirth,
-      String msisdn,
-      UUID sponsorId,
-      String serviceNo,
-      String grade,
-      String tier,
-      List<NewBeneficiary> beneficiaries) {
-
-    var normalised = rawNin.replaceAll("\\D", "");
-    var identity = verifyIdentity(normalised, fullName, dateOfBirth);
-    if (!identity.verified()) {
-      throw ApiException.badRequest(identity.reason());
-    }
-
-    var price = Pricing.SCHEDULE.tiers().stream().filter(t -> t.code().equals(tier)).findFirst();
-    if (price.isEmpty()) {
-      throw ApiException.badRequest(
-          "Unknown cover tier. Choose one of: "
-              + Pricing.SCHEDULE.tiers().stream().map(Pricing.Tier::code).toList());
-    }
-
-    /*
-     * Enrolment creates rows across rails, so it runs unscoped.
-     *
-     * The caller is a member-to-be with no session at all, or an HR officer
-     * scoped to one sponsor. Neither scope can see the sponsor row this member
-     * is about to be attached to — and under RLS that is a silent empty result
-     * rather than an error.
-     */
+      UUID memberId, String tierId, UUID consentRecordId, List<NewBeneficiary> beneficiaries) {
     return RlsScope.runUnscoped(
         () -> {
+          var member =
+              db.sql(
+                      """
+                      SELECT id, csp_id, sponsor_id, service_no, full_name, display_name,
+                             msisdn, mda, status::text AS status
+                        FROM members WHERE id = :id
+                      """)
+                  .param("id", memberId)
+                  .query(
+                      (rs, n) ->
+                          new MemberRow(
+                              rs.getObject("id", UUID.class),
+                              rs.getString("csp_id"),
+                              rs.getObject("sponsor_id", UUID.class),
+                              rs.getString("service_no"),
+                              rs.getString("full_name"),
+                              rs.getString("display_name"),
+                              rs.getString("msisdn"),
+                              rs.getString("mda"),
+                              rs.getString("status")))
+                  .optional()
+                  .orElseThrow(() -> ApiException.notFound("No such member."));
+
+          if (!"invited".equals(member.status()) && !"declined".equals(member.status())) {
+            throw ApiException.conflict(
+                "not_invited",
+                "Only an invited member can be enrolled. This record is " + member.status() + ".");
+          }
+
+          /*
+           * Consent before mandate, enforced.
+           *
+           * The record must exist, name this member, and carry the payroll
+           * deduction scope — and no mandate may already point at it. The
+           * unique index on mandates.authorisation_ref is the backstop; this
+           * check is the message a person can act on.
+           */
+          var consent =
+              db.sql(
+                      """
+                      SELECT member_id, scope, method::text AS method
+                        FROM consent_records WHERE id = :id
+                      """)
+                  .param("id", consentRecordId)
+                  .query(
+                      (rs, n) ->
+                          new Object[] {
+                            rs.getObject("member_id", UUID.class),
+                            rs.getArray("scope") == null
+                                ? List.of()
+                                : List.of((String[]) rs.getArray("scope").getArray()),
+                            rs.getString("method")
+                          })
+                  .optional()
+                  .orElseThrow(
+                      () ->
+                          ApiException.badRequest(
+                              "No consent record for this enrolment. The member must agree "
+                                  + "on the confirm-and-consent screen first."));
+          if (!memberId.equals(consent[0])
+              || !((List<?>) consent[1]).contains("payroll_deduction")) {
+            throw ApiException.badRequest(
+                "That consent record does not authorise a payroll deduction for this member.");
+          }
+          var mandateAlready =
+              db.sql("SELECT count(*)::int FROM mandates WHERE authorisation_ref = :c")
+                  .param("c", consentRecordId)
+                  .query(Integer.class)
+                  .single();
+          if (mandateAlready > 0) {
+            throw ApiException.conflict(
+                "consent_already_used",
+                "That consent already authorised a mandate. A consent authorises one mandate.");
+          }
+
+          var tier =
+              db.sql(
+                      """
+                      SELECT tier_id, monthly_contribution_minor, benefit_amount_minor
+                        FROM tiers WHERE tier_id = :t AND status = 'active'
+                      """)
+                  .param("t", tierId)
+                  .query(
+                      (rs, n) ->
+                          new TierRow(
+                              rs.getString("tier_id"),
+                              rs.getLong("monthly_contribution_minor"),
+                              rs.getLong("benefit_amount_minor")))
+                  .optional()
+                  .orElseThrow(() -> ApiException.badRequest("Unknown tier. Choose one of the tiers shown."));
+
           var sponsor =
-              db.sql("SELECT rail_code, method, collection_day FROM sponsors WHERE id = :id")
-                  .param("id", sponsorId)
-                  .query((rs, n) -> new String[] {rs.getString("rail_code"), rs.getString("method")})
+              db.sql("SELECT rail_code FROM sponsors WHERE id = :id")
+                  .param("id", member.sponsorId())
+                  .query(String.class)
                   .optional()
                   .orElseThrow(() -> ApiException.badRequest("No such sponsor."));
 
-          if (existsByMsisdn(msisdn)) {
-            throw ApiException.conflict(
-                "phone_in_use",
-                "That phone number is already on an account. Sign in with it instead.");
-          }
-
           /*
-           * A service number is one person within one MDA.
-           *
-           * The unique index would catch this anyway, but as a duplicate-key
-           * violation halfway through the insert — which reaches an HR officer
-           * as a five hundred and tells them nothing. Two rows sharing a
-           * service number is a file with a line pasted twice, or two people
-           * genuinely holding one number in payroll, and both are answered at
-           * the personnel file rather than here.
-           */
-          if (serviceNo != null && !serviceNo.isBlank() && existsByServiceNo(sponsorId, serviceNo)) {
-            throw ApiException.conflict(
-                "service_no_in_use",
-                "Service number " + serviceNo + " is already enrolled for this employer.");
-          }
-
-          /*
-           * Cover starts on the first of next month, not today.
-           *
-           * The first deduction comes off the next payroll run, and cover that
-           * began before anybody paid for it is cover the scheme is carrying
-           * for free — but worse than that, it is a claim window in which a
-           * member is covered and the record cannot say what they paid.
+           * The first deduction comes off the next payroll run, so membership
+           * starts on the first of next month. Membership that began before
+           * anybody paid for it is a window in which a member is enrolled and
+           * the record cannot say what they paid.
            */
           var inForce = LocalDate.now().withDayOfMonth(1).plusMonths(1);
-          var cspId = nextCspId(sponsor[0]);
+          var cspId = member.cspId() != null ? member.cspId() : nextCspId(sponsor);
 
-          var memberId =
+          var mandateId =
               db.sql(
                       """
-                      INSERT INTO members
-                        (csp_id, sponsor_id, service_no, full_name, display_name, date_of_birth,
-                         grade, msisdn, nin_hmac, nin_ciphertext, tier, in_force_since)
-                      VALUES (:csp, :sponsor, :svc, :full, :display, :dob, :grade, :msisdn,
-                              :ninHmac, :ninCipher, :tier, :inForce)
-                      RETURNING id
+                      INSERT INTO mandates
+                        (member_id, tier_id, mda, effective_from, status, authorisation_ref)
+                      VALUES (:m, :t, :mda, :from, 'active', :consent)
+                      RETURNING mandate_id
                       """)
-                  .param("csp", cspId)
-                  .param("sponsor", sponsorId)
-                  .param("svc", serviceNo)
-                  .param("full", fullName)
-                  .param("display", shortNameOf(fullName))
-                  .param("dob", dateOfBirth)
-                  .param("grade", grade)
-                  .param("msisdn", msisdn)
-                  .param("ninHmac", nin.hmac(normalised))
-                  .param("ninCipher", nin.encrypt(normalised))
-                  .param("tier", tier)
-                  .param("inForce", inForce)
+                  .param("m", memberId)
+                  .param("t", tier.tierId())
+                  .param("mda", member.mda())
+                  .param("from", inForce)
+                  .param("consent", consentRecordId)
                   .query(UUID.class)
                   .single();
 
-          // The account they sign in with. A member's only credential is their
-          // phone number, so the user row and the member row are made together
-          // or not at all.
           db.sql(
                   """
-                  INSERT INTO users (msisdn, full_name, role, member_id)
-                  VALUES (:msisdn, :name, 'member', :member)
+                  UPDATE members
+                     SET csp_id = :csp, tier = :tier, status = 'enrolled',
+                         enrolled_at = now(), in_force_since = :inForce
+                   WHERE id = :id
                   """)
-              .param("msisdn", msisdn)
-              .param("name", fullName)
-              .param("member", memberId)
+              .param("csp", cspId)
+              .param("tier", tier.tierId())
+              .param("inForce", inForce)
+              .param("id", memberId)
               .update();
 
           var named = beneficiaries != null && !beneficiaries.isEmpty();
@@ -301,81 +337,49 @@ public class EnrolmentService {
             saveBeneficiaries(memberId, beneficiaries);
           }
 
-          log.info("enrolled {} on sponsor {} at {}", cspId, sponsorId, tier);
-          invite(msisdn, cspId, shortNameOf(fullName), inForce);
+          db.sql(
+                  """
+                  INSERT INTO audit_log
+                    (actor_user_id, actor_role, sponsor_id, action, subject_type, subject_id, detail)
+                  VALUES (NULL, 'member', :s, 'member_enrolled', 'member', :si, CAST(:d AS jsonb))
+                  """)
+              .param("s", member.sponsorId())
+              .param("si", cspId)
+              .param(
+                  "d",
+                  json.writeValueAsString(
+                      java.util.Map.of(
+                          "memberId", memberId.toString(),
+                          "tier", tier.tierId(),
+                          "mandateId", mandateId.toString(),
+                          "consentId", consentRecordId.toString())))
+              .update();
+
+          log.info("enrolled {} on sponsor {} at {}", cspId, member.sponsorId(), tier.tierId());
+          invite(member.msisdn(), cspId, shortNameOf(member.fullName()), inForce);
           return new Enrolled(
-              memberId, cspId, tier, price.get().priceMinor(), inForce, sponsor[1], named);
+              memberId, cspId, tier.tierId(), tier.contributionMinor(), inForce, mandateId, named);
         });
   }
 
-  // ── A list of them ──────────────────────────────────────────────────────────
-
-  /** One row of a list of new starters. */
-  public record Candidate(
-      String nin, String fullName, LocalDate dateOfBirth, String msisdn, String serviceNo,
-      String grade, String tier, List<NewBeneficiary> beneficiaries) {}
-
-  public record Rejected(int row, String name, String reason) {}
-
-  public record BulkResult(int submitted, int enrolled, List<Enrolled> members, List<Rejected> rejected) {}
-
   /**
-   * Enrol a list, one at a time, and report what did not work.
-   *
-   * <p>Each member is its own transaction — {@code enrol} is {@code @Transactional} and called
-   * through the proxy — so three bad NINs in a file of two hundred cost three enrolments, not two
-   * hundred. The alternative is a single transaction that rolls the lot back and sends an officer to
-   * a spreadsheet to find the problem themselves, which is how a bad file becomes a week.
-   *
-   * <p>Deliberately sequential. Every row is a NIMC call over an IPsec tunnel and an SMS to a real
-   * person; running them in parallel would trip the circuit breaker on a file that is merely large,
-   * and the breaker exists because NIMC is fragile rather than because we are impatient.
-   */
-  public BulkResult enrolAll(UUID sponsorId, List<Candidate> candidates) {
-    var enrolled = new java.util.ArrayList<Enrolled>();
-    var rejected = new java.util.ArrayList<Rejected>();
-
-    for (int i = 0; i < candidates.size(); i++) {
-      var candidate = candidates.get(i);
-      // The line number an officer sees in their spreadsheet, allowing for the
-      // header row — the same convention the schedule loader uses.
-      var row = i + 2;
-      try {
-        enrolled.add(
-            self().enrol(
-                candidate.nin(),
-                candidate.fullName(),
-                candidate.dateOfBirth(),
-                candidate.msisdn(),
-                sponsorId,
-                candidate.serviceNo(),
-                candidate.grade(),
-                candidate.tier(),
-                candidate.beneficiaries()));
-      } catch (ApiException e) {
-        rejected.add(new Rejected(row, candidate.fullName(), e.getMessage()));
-      } catch (RuntimeException e) {
-        log.warn("row {} of a bulk enrolment failed", row, e);
-        rejected.add(new Rejected(row, candidate.fullName(), "Could not be enrolled."));
-      }
-    }
-
-    return new BulkResult(candidates.size(), enrolled.size(), List.copyOf(enrolled), List.copyOf(rejected));
-  }
-
-  /**
-   * Tell them they have cover.
+   * Tell them they are a member.
    *
    * <p>The one message that has to arrive. Everything else in this system assumes a member who
-   * knows they are a member: the app, the protection card, the annual beneficiary confirmation,
-   * and — the one that matters — a family who knows there is something to claim. Cover that nobody
-   * was told about is cover that is never claimed, which is a scheme collecting money for nothing.
+   * knows they are a member: the app, the membership card, the annual beneficiary confirmation,
+   * and — the one that matters — a family who knows there is something for them. Membership
+   * nobody was told about is membership nobody uses, which is a scheme collecting money for
+   * nothing.
    *
    * <p>After the commit, and it does not fail the enrolment. The member exists either way; an SMS
    * that did not send is a row in the replay log and a resend, while an enrolment rolled back
-   * because an aggregator was down is a civil servant who has to queue at HR again.
+   * because an aggregator was down is a civil servant who has to queue at HR again. A member
+   * with no phone on record gets no SMS — they joined with HR in person, and HR tells them.
    */
   private void invite(String msisdn, String cspId, String name, LocalDate inForce) {
+    if (msisdn == null || msisdn.isBlank()) {
+      return;
+    }
     org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
         new org.springframework.transaction.support.TransactionSynchronization() {
           @Override
@@ -443,24 +447,6 @@ public class EnrolmentService {
             > 0);
   }
 
-  private boolean existsByMsisdn(String msisdn) {
-    return db.sql("SELECT count(*)::int FROM users WHERE msisdn = :m")
-            .param("m", msisdn)
-            .query(Integer.class)
-            .single()
-        > 0;
-  }
-
-  private boolean existsByServiceNo(UUID sponsorId, String serviceNo) {
-    return db.sql(
-                "SELECT count(*)::int FROM members WHERE sponsor_id = :s AND service_no = :no")
-            .param("s", sponsorId)
-            .param("no", serviceNo)
-            .query(Integer.class)
-            .single()
-        > 0;
-  }
-
   /**
    * CSP-114-00001, counting up within the sponsor's rail code.
    *
@@ -492,7 +478,8 @@ public class EnrolmentService {
    * "Adaeze Okafor" from "Adaeze Nkiru Okafor", and from "OKAFOR, ADAEZE NKIRU".
    *
    * <p>What the app greets somebody with, and what the invitation SMS says. A middle name on a home
-   * screen reads as a form rather than a greeting, and the full name stays on the record for claims.
+   * screen reads as a form rather than a greeting, and the full name stays on the record for
+   * benefit requests.
    *
    * <p>The comma is the half of this that matters. Half of payroll exports write a name surname
    * first — "UMOH, BLESSING UCHE" — and taking the first and last words of that greets somebody as
