@@ -452,6 +452,18 @@ export function WebFamily() {
 
   const { data: family, failed } = useLive(useDependants())
   const { data: summary } = useLive(useSummary())
+  /*
+   * Every hook above the early return. These four used to sit below it, so
+   * the loading render called fewer hooks than the loaded render and React
+   * threw "rendered more hooks than during the previous render" the moment
+   * the data arrived — the whole tree unmounted and /family went blank.
+   * The mutations fire only on click and the form state starts empty, so
+   * calling them before the data loads changes nothing but the hook order.
+   */
+  const remove = useRemoveDependant()
+  const add = useAddDependant()
+  const [adding, setAdding] = useState(false)
+  const [person, setPerson] = useState({ name: '', relation: '', dob: '' })
   if (!family || !summary) {
     return (
       <div className="rise page">
@@ -460,10 +472,6 @@ export function WebFamily() {
       </div>
     )
   }
-  const remove = useRemoveDependant()
-  const add = useAddDependant()
-  const [adding, setAdding] = useState(false)
-  const [person, setPerson] = useState({ name: '', relation: '', dob: '' })
 
   /*
    * Everyone, and whether they are still on the record. A removed dependant
