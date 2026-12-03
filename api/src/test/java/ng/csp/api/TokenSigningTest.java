@@ -10,9 +10,10 @@ import java.security.spec.ECGenParameterSpec;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
-import ng.csp.api.auth.Role;
-import ng.csp.api.auth.SessionUser;
-import ng.csp.api.auth.TokenService;
+import ng.csp.api.identity.Role;
+import ng.csp.api.identity.SessionUser;
+import ng.csp.api.identity.api.TokenService;
+import ng.csp.api.identity.impl.TokenServiceImpl;
 import ng.csp.api.config.CspProperties;
 import ng.csp.api.crypto.KeyVault;
 import ng.csp.api.crypto.TokenKeys;
@@ -162,7 +163,7 @@ class TokenSigningTest {
   @DisplayName("the JWKS publishes the public key and nothing that could sign with it")
   void jwksPublishesOnlyThePublicHalf() {
     var key = ecdsaKey("kid-1");
-    var published = new ng.csp.api.auth.JwksController(fixedVault(key)).jwks().get("keys");
+    var published = new ng.csp.api.identity.JwksController(fixedVault(key)).jwks().get("keys");
 
     assertThat(published).hasSize(1);
     var jwk = published.getFirst();
@@ -177,7 +178,7 @@ class TokenSigningTest {
   @DisplayName("an HMAC vault publishes no keys, because a shared secret has no public half")
   void jwksIsEmptyUnderHmac() {
     var published =
-        new ng.csp.api.auth.JwksController(fixedVault(new KeyVault.Signing.Hmac(SECRET)))
+        new ng.csp.api.identity.JwksController(fixedVault(new KeyVault.Signing.Hmac(SECRET)))
             .jwks()
             .get("keys");
 
@@ -196,7 +197,7 @@ class TokenSigningTest {
             null,
             null,
             null);
-    return new TokenService(props, fixedVault(key));
+    return new TokenServiceImpl(props, fixedVault(key));
   }
 
   /** A vault that holds exactly one key and is asked for nothing else. */

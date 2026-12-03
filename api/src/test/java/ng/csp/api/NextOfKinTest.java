@@ -8,13 +8,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
-import ng.csp.api.auth.AuthService;
-import ng.csp.api.auth.Role;
+import ng.csp.api.identity.api.AuthService;
+import ng.csp.api.identity.Role;
 import ng.csp.api.benefit.BenefitCaseService;
 import ng.csp.api.config.RlsScope;
 import ng.csp.api.domain.Nin;
-import ng.csp.api.enrolment.EnrolmentService;
-import ng.csp.api.enrolment.JoiningService;
+import ng.csp.api.enrolment.api.EnrolmentService;
+import ng.csp.api.enrolment.api.JoiningService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -111,7 +111,7 @@ class NextOfKinTest {
     }
   }
 
-  private ng.csp.api.auth.SessionUser signIn(String cspIdEntered, String msisdn) {
+  private ng.csp.api.identity.SessionUser signIn(String cspIdEntered, String msisdn) {
     var challenge = auth.startKinChallenge(cspIdEntered, msisdn);
     return auth.verifyKin(challenge.challengeId(), "000000");
   }
@@ -211,8 +211,8 @@ class NextOfKinTest {
      * endpoint over HTTP; a test that exercises services never crosses the
      * @PreAuthorize that was letting it through.
      */
-    assertThat(Role.NEXT_OF_KIN.can(ng.csp.api.auth.Permission.MEMBER_READ)).isFalse();
-    assertThat(Role.MEMBER.can(ng.csp.api.auth.Permission.MEMBER_READ)).isTrue();
+    assertThat(Role.NEXT_OF_KIN.can(ng.csp.api.identity.Permission.MEMBER_READ)).isFalse();
+    assertThat(Role.MEMBER.can(ng.csp.api.identity.Permission.MEMBER_READ)).isTrue();
   }
 
   @Test

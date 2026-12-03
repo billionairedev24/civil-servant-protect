@@ -12,9 +12,12 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import ng.csp.api.auth.Role;
-import ng.csp.api.auth.SessionUser;
-import ng.csp.api.member.MemberService;
+import ng.csp.api.identity.Role;
+import ng.csp.api.identity.SessionUser;
+import ng.csp.api.benefit.BenefitCaseService;
+import ng.csp.api.member.api.MemberService;
+import ng.csp.api.sponsor.api.ReportService;
+import ng.csp.api.sponsor.api.SponsorService;
 import ng.csp.api.web.ApiException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -33,11 +36,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class SponsorController {
 
   private final SponsorService sponsors;
-  private final ng.csp.api.benefit.BenefitCaseService benefitCases;
+  private final BenefitCaseService benefitCases;
   private final ReportService reports;
 
   public SponsorController(
-      SponsorService sponsors, ng.csp.api.benefit.BenefitCaseService benefitCases, ReportService reports) {
+      SponsorService sponsors, BenefitCaseService benefitCases, ReportService reports) {
     this.sponsors = sponsors;
     this.benefitCases = benefitCases;
     this.reports = reports;
@@ -236,7 +239,7 @@ public class SponsorController {
    */
   @GetMapping("/sponsors/{sponsorId}/benefit-cases")
   @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")
-  public ng.csp.api.benefit.BenefitCaseService.SponsorCases benefitCases(
+  public BenefitCaseService.SponsorCases benefitCases(
       SessionUser session, @PathVariable UUID sponsorId) {
     session.assertSponsorScope(sponsorId);
     return benefitCases.forSponsor(sponsorId);

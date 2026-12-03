@@ -12,7 +12,8 @@ import java.time.LocalDate;
 import java.util.Map;
 import javax.imageio.ImageIO;
 import ng.csp.api.member.CardQr;
-import ng.csp.api.member.CardService;
+import ng.csp.api.member.api.CardService;
+import ng.csp.api.member.impl.CardServiceImpl;
 import ng.csp.api.config.CspProperties;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -30,7 +31,7 @@ class CardQrTest {
 
   /** The same secret shape the test profile uses; the QR does not care what signed the payload. */
   private final CardService cards =
-      new CardService(
+      new CardServiceImpl(
           new CspProperties(
               "test-secret-that-is-at-least-32-characters-long",
               null, null, null, null, null, null));

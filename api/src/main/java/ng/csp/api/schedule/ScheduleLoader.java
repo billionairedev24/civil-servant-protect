@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.UUID;
 import ng.csp.api.config.RlsScope;
 import ng.csp.api.web.ApiException;
-import ng.csp.api.web.Rows;
+import ng.csp.api.util.Rows;
 import org.springframework.batch.core.job.Job;
 import org.springframework.batch.core.job.parameters.JobParametersBuilder;
 import org.springframework.batch.core.launch.JobOperator;

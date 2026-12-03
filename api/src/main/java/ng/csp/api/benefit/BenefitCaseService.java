@@ -6,16 +6,16 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
-import ng.csp.api.auth.Permission;
-import ng.csp.api.auth.Role;
-import ng.csp.api.auth.SessionUser;
+import ng.csp.api.identity.Permission;
+import ng.csp.api.identity.Role;
+import ng.csp.api.identity.SessionUser;
 import ng.csp.api.domain.BenefitCases;
 import ng.csp.api.domain.Pricing;
 import ng.csp.api.evidence.Evidence;
 import ng.csp.api.integration.Payout;
 import ng.csp.api.integration.ReplayLog;
 import ng.csp.api.web.ApiException;
-import ng.csp.api.web.Rows;
+import ng.csp.api.util.Rows;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -116,7 +116,7 @@ public class BenefitCaseService {
    * the reporter is null and the case still names the member and the relation. An administrator
    * reporting a death on someone's behalf carries their user id, as before.
    */
-  private static UUID reporterUserId(ng.csp.api.auth.SessionUser session) {
+  private static UUID reporterUserId(ng.csp.api.identity.SessionUser session) {
     return session.role().isMemberSide() ? null : session.userId();
   }
 

@@ -2,8 +2,8 @@ package ng.csp.api.integration;
 
 import java.util.List;
 import java.util.Map;
-import ng.csp.api.auth.Role;
-import ng.csp.api.auth.SessionUser;
+import ng.csp.api.identity.Role;
+import ng.csp.api.identity.SessionUser;
 import ng.csp.api.web.ApiException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;

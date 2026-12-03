@@ -12,7 +12,7 @@ import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import ng.csp.api.auth.SessionUser;
+import ng.csp.api.identity.SessionUser;
 import ng.csp.api.integration.IppisDeduction;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;

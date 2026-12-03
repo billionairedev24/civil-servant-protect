@@ -5,8 +5,8 @@ import java.util.List;
 import java.util.UUID;
 import ng.csp.api.config.RlsScope;
 import ng.csp.api.domain.Nin;
-import ng.csp.api.enrolment.EnrolmentService;
-import ng.csp.api.enrolment.JoiningService;
+import ng.csp.api.enrolment.api.EnrolmentService;
+import ng.csp.api.enrolment.api.JoiningService;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**

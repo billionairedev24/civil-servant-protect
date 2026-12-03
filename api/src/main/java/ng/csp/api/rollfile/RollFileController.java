@@ -1,7 +1,7 @@
 package ng.csp.api.rollfile;
 
 import java.util.UUID;
-import ng.csp.api.auth.SessionUser;
+import ng.csp.api.identity.SessionUser;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ContentDisposition;
