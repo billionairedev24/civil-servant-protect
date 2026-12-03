@@ -45,6 +45,12 @@ WORKDIR /app
 COPY --from=api-build --chown=10001:10001 /build/app/lib ./lib
 COPY --from=api-build --chown=10001:10001 /build/app/app.jar ./app.jar
 
+# Demo fixtures: mock mode (MockIntegrations) and DemoSeed both read
+# demo/fixtures relative to the working directory. The runtime image runs
+# from /app, so the fixtures must be copied in — they are the fictional
+# demo CSVs already public in the repo, no real data.
+COPY --chown=10001:10001 demo ./demo
+
 USER 10001:10001
 EXPOSE 8080
 
