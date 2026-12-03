@@ -1,6 +1,5 @@
 import { useEffect } from 'react'
 import { Image, StyleSheet, Text, View } from 'react-native'
-import { MEMBER_SUMMARY, PROTECTION_CARD } from '../../../src/api/fixtures'
 import { useCard, useSummary } from '../../../src/api/queries'
 import { useLive } from '../../../src/api/live'
 import { dayFirst, naira, titleCase } from '../../../src/api/format'
@@ -31,7 +30,10 @@ import { Card, Kicker, RecordRow, Screen, Sub, Title } from '../ui'
 export function CardScreen() {
   const t = useT()
   const held = rememberedCard()
-  const { data: summary, live, failed } = useLive(useSummary(held ?? MEMBER_SUMMARY), held ?? MEMBER_SUMMARY)
+  // The device's remembered card is the offline stand-in while the network
+  // answers — the member's own last-seen record, never a fixture.
+  const { data: fresh, live, failed } = useLive(useSummary())
+  const summary = fresh ?? held
 
   /*
    * The stored code first, and the fetched one when it arrives.
@@ -41,18 +43,30 @@ export function CardScreen() {
    * spinner where the QR goes is the failure this whole screen exists to avoid.
    */
   const heldQr = rememberedQr()
-  const { data: card, live: cardLive, failed: cardFailed } = useLive(
-    useCard(PROTECTION_CARD),
-    PROTECTION_CARD,
-  )
-  const gotFreshQr = cardLive && !cardFailed
+  const { data: card, failed: cardFailed } = useLive(useCard())
+  const gotFreshQr = !!card && !cardFailed
   useEffect(() => {
-    if (gotFreshQr && card.qrImage) rememberQr(card.qrImage)
-  }, [gotFreshQr, card.qrImage])
+    if (gotFreshQr && card?.qrImage) rememberQr(card.qrImage)
+  }, [gotFreshQr, card?.qrImage])
 
-  const qr = gotFreshQr ? card.qrImage : (heldQr ?? PROTECTION_CARD.qrImage)
+  // The fetched code, else the one the device remembers. No fixture fallback:
+  // a code that was never issued must not be drawn.
+  const qr = gotFreshQr ? card?.qrImage : heldQr
 
   const stale = live && failed && held !== null
+
+  if (!summary) {
+    return (
+      <Screen>
+        <Title>{t.card_title}</Title>
+        {failed ? (
+          <Sub>Your card could not be loaded. Check your connection and try again.</Sub>
+        ) : (
+          <Sub>Loading…</Sub>
+        )}
+      </Screen>
+    )
+  }
 
   return (
     <Screen>
@@ -67,7 +81,11 @@ export function CardScreen() {
         {/* The thing a gate actually scans. Sized generously: it is read off a
             scratched screen in daylight by a cheap reader. */}
         <View style={s.qrFrame}>
-          <Image source={{ uri: qr }} style={s.qr} resizeMode="contain" fadeDuration={0} />
+          {qr ? (
+            <Image source={{ uri: qr }} style={s.qr} resizeMode="contain" fadeDuration={0} />
+          ) : (
+            <Text style={{ fontSize: 13, color: C.mut }}>No code yet — connect once to fetch your card.</Text>
+          )}
         </View>
 
         <View style={s.divider} />

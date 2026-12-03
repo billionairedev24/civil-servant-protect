@@ -1,5 +1,4 @@
 import { Text, View } from 'react-native'
-import { BENEFIT_SCHEDULE, MEMBER_SUMMARY } from '../../../src/api/fixtures'
 import { useSchedule, useSummary } from '../../../src/api/queries'
 import { useLive } from '../../../src/api/live'
 import { BENEFIT_LABEL_INDEX, benefitValue, naira, titleCase } from '../../../src/api/format'
@@ -18,8 +17,15 @@ import { Card, Kicker, RecordRow, Screen, Sub, Title } from '../ui'
  */
 export function CoverScreen() {
   const t = useT()
-  const { data: summary } = useLive(useSummary(MEMBER_SUMMARY), MEMBER_SUMMARY)
-  const { data: schedule } = useLive(useSchedule(BENEFIT_SCHEDULE), BENEFIT_SCHEDULE)
+  const { data: summary } = useLive(useSummary())
+  const { data: schedule } = useLive(useSchedule())
+  if (!summary || !schedule) {
+    return (
+      <Screen>
+        <Title>Loading…</Title>
+      </Screen>
+    )
+  }
 
   const plan = schedule.tiers.find((tier) => tier.code === summary.benefit.tier) ?? schedule.tiers[0]
 

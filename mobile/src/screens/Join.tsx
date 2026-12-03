@@ -2,6 +2,11 @@ import { useEffect, useState } from 'react'
 import { StyleSheet, Text, TextInput, View } from 'react-native'
 import { useAuth } from '../../../src/api/auth'
 import { useApi } from '../../../src/api/provider'
+import { otpCodeFromOutbox, useDemoOutbox } from '../../../src/api/queries'
+import {
+  applyJoiningStatus, isResumableJoiningStatus,
+} from '../../../src/api/joiningStore'
+import { forgetJoining, readJoining, rememberJoining } from '../storage'
 import { dayFirst, naira, titleCase } from '../../../src/api/format'
 import type { ConsentPreview, Enrolled, JoiningResolved, Tier } from '../../../src/api/types'
 import { C } from '../../../src/theme/tokens'
@@ -42,24 +47,74 @@ function reviewReasonText(reason: string | null): string {
  * token to keep, and closing the app ends it. See storage.ts.
  */
 export function JoinScreen({ onIn }: { onIn: () => void }) {
-  const { live } = useApi()
   const {
     identify, sendJoiningCode, verifyJoiningCode, fetchConsentPreview,
     consent, enrolJoining, declineJoining, error, clearError,
   } = useAuth()
+  const { api } = useApi()
 
   const [step, setStep] = useState<JoinStep>('identify')
   const [identifier, setIdentifier] = useState('')
   const [resolved, setResolved] = useState<JoiningResolved | null>(null)
   const [challengeId, setChallengeId] = useState<string | null>(null)
+  const [devCode, setDevCode] = useState<string | null>(null)
+  const [challengeIssuedAt, setChallengeIssuedAt] = useState<string | null>(null)
   const [code, setCode] = useState('')
   const [preview, setPreview] = useState<ConsentPreview | null>(null)
   const [tier, setTier] = useState<Tier | null>(null)
   const [enrolled, setEnrolled] = useState<Enrolled | null>(null)
   const [declined, setDeclined] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [resuming, setResuming] = useState(false)
 
   const joiningId = resolved?.joiningId ?? null
+
+  /* Resume, on reopening mid-flow.
+   *
+   * Closing the app drops the in-memory state but not the handset: the
+   * joining id and the matched record are held in MMKV, and the status read
+   * says where the member left off, so the flow picks up at the record screen
+   * instead of starting again. A joining that cannot resume is cleared. */
+  useEffect(() => {
+    const stored = readJoining()
+    if (!stored || !api) return
+    let cancelled = false
+    setResuming(true)
+    void (async () => {
+      try {
+        const status = await api.joiningStatus(stored.joiningId)
+        if (cancelled) return
+        if (isResumableJoiningStatus(status.status)) {
+          setResolved(applyJoiningStatus(stored, status))
+          setStep('resolve')
+        } else {
+          forgetJoining()
+        }
+      } catch {
+        if (!cancelled) forgetJoining()
+      } finally {
+        if (!cancelled) setResuming(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  /* The demo outbox, when the challenge carried no code.
+   *
+   * The client never holds the member's full number — only the masked one —
+   * so the poll is unfiltered and reads the latest code sent since this
+   * challenge was issued. In the demo one worker joins at a time, so that is
+   * their code. The echoed code is the first path; this is the second. */
+  const outbox = useDemoOutbox(undefined, step === 'code' && devCode === null && code.length < 6)
+  const outboxCode = otpCodeFromOutbox(outbox.data?.messages ?? [], challengeIssuedAt)
+  const codeFromOutbox = outboxCode !== null && code === outboxCode
+  useEffect(() => {
+    if (!outboxCode || code.length > 0) return
+    setCode(outboxCode)
+  }, [outboxCode, code.length])
 
   /* The consent screen's data, fetched when the step is reached: the session
      the code step just minted is what authorises this read. */
@@ -89,6 +144,8 @@ export function JoinScreen({ onIn }: { onIn: () => void }) {
     clearError()
     try {
       const got = await identify(value)
+      // Held across the app being closed, for the resume above.
+      rememberJoining(got.joiningId, got)
       setResolved(got)
       setPreview(null)
       setStep('resolve')
@@ -103,7 +160,12 @@ export function JoinScreen({ onIn }: { onIn: () => void }) {
     try {
       const challenge = await sendJoiningCode(joiningId)
       setChallengeId(challenge.challengeId)
-      setCode('')
+      /* The echoed code is the first path — it fills the code field. Without
+         it the code step polls the demo outbox instead; the time below is
+         when to read codes from. */
+      setDevCode(challenge.devCode ?? null)
+      setChallengeIssuedAt(new Date(Date.now() - 60_000).toISOString())
+      setCode(challenge.devCode ?? '')
       setStep('code')
     } finally {
       setBusy(false)
@@ -148,8 +210,11 @@ export function JoinScreen({ onIn }: { onIn: () => void }) {
 
   const startAgain = () => {
     clearError()
+    forgetJoining()
     setResolved(null)
     setChallengeId(null)
+    setDevCode(null)
+    setChallengeIssuedAt(null)
     setCode('')
     setPreview(null)
     setTier(null)
@@ -195,9 +260,14 @@ export function JoinScreen({ onIn }: { onIn: () => void }) {
             label="Find my record"
             onPress={() => void find()}
             busy={busy}
-            disabled={identifier.trim() === ''}
+            disabled={identifier.trim() === '' || resuming}
             style={{ marginTop: 14 }}
           />
+          {resuming && (
+            <Text style={{ fontSize: 12.5, lineHeight: 19, color: C.faint, marginTop: 12 }}>
+              Picking up where you left off…
+            </Text>
+          )}
         </>
       )}
 
@@ -288,6 +358,11 @@ export function JoinScreen({ onIn }: { onIn: () => void }) {
               The code expires in 5 minutes. Three wrong codes locks the number for fifteen
               minutes.
             </Text>
+            {codeFromOutbox && (
+              <Text style={s.note}>
+                Filled in from the demo outbox — in the demo there is no real SMS.
+              </Text>
+            )}
           </Card>
           <Button
             label="Verify"
@@ -393,14 +468,6 @@ export function JoinScreen({ onIn }: { onIn: () => void }) {
         </Card>
       ) : null}
 
-      {!live && (
-        <Card tone="ochre" style={{ marginTop: 18 }}>
-          <Text style={{ color: C.ochreInk, fontSize: 13.5, lineHeight: 20 }}>
-            This build has no API address, so it runs on demo data. Set CSP_API_URL and rebuild to
-            join for real.
-          </Text>
-        </Card>
-      )}
     </Screen>
   )
 }

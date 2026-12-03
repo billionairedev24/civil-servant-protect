@@ -1,5 +1,4 @@
 import { StyleSheet, Text, View } from 'react-native'
-import { DEPENDANTS } from '../../../src/api/fixtures'
 import { useDependants, useRemoveDependant } from '../../../src/api/queries'
 import { useLive } from '../../../src/api/live'
 import { dayFirst, titleCase } from '../../../src/api/format'
@@ -15,9 +14,17 @@ import { Button, Card, Kicker, Screen, Sub, Title } from '../ui'
  */
 export function FamilyScreen() {
   const t = useT()
-  const { data, live, failed } = useLive(useDependants(DEPENDANTS), DEPENDANTS)
+  const { data, failed } = useLive(useDependants())
   const remove = useRemoveDependant()
 
+  if (!data) {
+    return (
+      <Screen>
+        <Title>{t.fam_title}</Title>
+        <Sub>{failed ? 'Your family benefit could not be loaded.' : 'Loading…'}</Sub>
+      </Screen>
+    )
+  }
   const covered = data.dependants.filter((d) => d.active)
   const former = data.dependants.filter((d) => !d.active)
 
@@ -48,7 +55,7 @@ export function FamilyScreen() {
               <Button
                 label="Remove"
                 kind="secondary"
-                disabled={!live || remove.isPending}
+                disabled={remove.isPending}
                 onPress={() => remove.mutate(person.id)}
                 style={{ minHeight: 44, paddingHorizontal: 14 }}
               />

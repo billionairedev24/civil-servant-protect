@@ -6,9 +6,8 @@
  * that is your machine's LAN address; in a build it is the ingress.
  *
  * Read from a build-time define so a release APK cannot be pointed somewhere
- * else by anything on the device, and left empty by default so that a build
- * made without it runs on fixtures and says so on screen rather than failing
- * every request silently.
+ * else by anything on the device. Left empty, the app has no API to talk to
+ * and its screens fail visibly rather than showing invented figures.
  */
 declare const process: { env: Record<string, string | undefined> }
 

@@ -162,23 +162,6 @@ export function RecordRow({ k, v, last }: { k: string; v: string; last?: boolean
   )
 }
 
-/**
- * The standing mark when the app is running on fixtures.
- *
- * The same decision as the web's badge: a build with no API configured shows
- * invented figures, and nothing on the screen used to say so. Somebody read the
- * product for an hour and concluded the backend was not connected — they were
- * right about what they were looking at.
- */
-export function FixtureBadge({ live }: { live: boolean }) {
-  if (live) return null
-  return (
-    <View style={s.badge}>
-      <Text style={s.badgeText}>Demo data · no API configured</Text>
-    </View>
-  )
-}
-
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.surface },
   title: { fontSize: 25, fontWeight: '700', letterSpacing: -0.5, color: C.ink },

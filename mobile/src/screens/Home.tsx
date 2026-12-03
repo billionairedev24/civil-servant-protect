@@ -1,10 +1,8 @@
 import { useEffect } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
-import { MEMBER_SUMMARY } from '../../../src/api/fixtures'
-import { useSummary } from '../../../src/api/queries'
+import { useBeneficiaries, useSummary } from '../../../src/api/queries'
 import { useLive } from '../../../src/api/live'
 import { naira } from '../../../src/api/format'
-import { payeeNames } from '../../../src/data/member'
 import { C } from '../../../src/theme/tokens'
 import { useT } from '../../../src/i18n'
 import { rememberCard, rememberedCard } from '../storage'
@@ -24,22 +22,38 @@ export function HomeScreen({
   const t = useT()
 
   /*
-   * The remembered card first, then the fixture, then the network.
+   * The remembered card first, then the network.
    *
    * A member on the road opening this at a hospital gate has no signal and
-   * needs the benefit figure now. `useLive` already falls back to the fixture
-   * while a request is in flight — but a fixture is somebody else's money, so
-   * what this device last saw for *this* member is the better stand-in when
-   * there is one.
+   * needs the benefit figure now. What this device last saw for *this* member
+   * is the stand-in while the request is in flight — never somebody else's
+   * figures.
    */
   const held = rememberedCard()
-  const { data: summary, live, failed } = useLive(useSummary(held ?? MEMBER_SUMMARY), held ?? MEMBER_SUMMARY)
+  const { data: fresh, live, failed } = useLive(useSummary())
+  const summary = fresh ?? held
+  const { data: nominated } = useLive(useBeneficiaries())
 
   useEffect(() => {
-    // Only what came from the server. Writing the fixture into MMKV would put
-    // invented benefit on a real handset, which is the worst version of this bug.
-    if (live && !failed) rememberCard(summary)
-  }, [live, failed, summary])
+    // Only what came from the server. Writing anything else into MMKV would
+    // put invented benefit on a real handset, which is the worst version of
+    // this bug.
+    if (live && !failed && fresh) rememberCard(fresh)
+  }, [live, failed, fresh])
+
+  if (!summary) {
+    return (
+      <Screen>
+        <Text style={s.greeting}>{t.greeting}</Text>
+        <Sub>Loading…</Sub>
+      </Screen>
+    )
+  }
+  const payeeNames = (nominated?.people ?? [])
+    .filter((b) => b.sharePct > 0)
+    .map((b) => b.name)
+    .join(', ')
+    .replace(/, ([^,]*)$/, ` ${t.and} $1`)
 
   /* 'confirmed' is the only state that means the money arrived. The others are
      a file that has not come back, a bank that has not answered, a deduction
@@ -68,7 +82,7 @@ export function HomeScreen({
         <Text style={s.coverKicker}>{t.if_you_die}</Text>
         <Text style={s.coverAmount}>{naira(summary.benefit.benefitAmountMinor)}</Text>
         <Text style={s.coverPaidTo}>
-          {t.paid_to} <Text style={{ fontWeight: '700' }}>{payeeNames(t.and)}</Text>
+          {t.paid_to} <Text style={{ fontWeight: '700' }}>{payeeNames || '—'}</Text>
         </Text>
         <Button
           label={t.see_cover}

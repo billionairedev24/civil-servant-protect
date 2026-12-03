@@ -1,5 +1,4 @@
 import { StyleSheet, Text, View } from 'react-native'
-import { MEMBER_SUMMARY } from '../../../src/api/fixtures'
 import { useSummary } from '../../../src/api/queries'
 import { useLive } from '../../../src/api/live'
 import { naira } from '../../../src/api/format'
@@ -29,7 +28,15 @@ export function MoreScreen({
 }) {
   const t = useT()
   const held = rememberedCard()
-  const { data: summary } = useLive(useSummary(held ?? MEMBER_SUMMARY), held ?? MEMBER_SUMMARY)
+  const { data: fresh } = useLive(useSummary())
+  const summary = fresh ?? held
+  if (!summary) {
+    return (
+      <Screen>
+        <Title>Loading…</Title>
+      </Screen>
+    )
+  }
 
   return (
     <Screen>

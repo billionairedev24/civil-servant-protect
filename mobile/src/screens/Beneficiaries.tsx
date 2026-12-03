@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { StyleSheet, Text, TextInput, View } from 'react-native'
-import { BENEFICIARY_SET } from '../../../src/api/fixtures'
 import { useBeneficiaries, useConfirmBeneficiaries, useReplaceBeneficiaries } from '../../../src/api/queries'
 import { useLive } from '../../../src/api/live'
 import { dayFirst, titleCase } from '../../../src/api/format'
@@ -19,12 +18,20 @@ import { Button, Card, Kicker, Screen, Sub, Title } from '../ui'
  */
 export function BeneficiariesScreen() {
   const t = useT()
-  const { data: set, live, failed } = useLive(useBeneficiaries(BENEFICIARY_SET), BENEFICIARY_SET)
+  const { data: set, failed } = useLive(useBeneficiaries())
   const replace = useReplaceBeneficiaries()
   const confirm = useConfirmBeneficiaries()
 
   /** Edits held locally until saved; `null` means "showing what the server has". */
   const [draft, setDraft] = useState<{ id: string; name: string; relation: string; msisdn: string | null; sharePct: number }[] | null>(null)
+  if (!set) {
+    return (
+      <Screen>
+        <Title>{t.benes_title}</Title>
+        <Sub>{failed ? 'Who you have named could not be loaded.' : 'Loading…'}</Sub>
+      </Screen>
+    )
+  }
   const people = draft ?? set.people
 
   const total = people.reduce((sum, person) => sum + person.sharePct, 0)
@@ -89,7 +96,6 @@ export function BeneficiariesScreen() {
                 keyboardType="number-pad"
                 maxLength={3}
                 accessibilityLabel={`${person.name}'s share, per cent`}
-                editable={live}
               />
               <Text style={s.pct}>%</Text>
             </View>

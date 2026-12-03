@@ -1,8 +1,8 @@
 import { StyleSheet, Text, View } from 'react-native'
-import { LEDGER_FIXTURE } from '../../../src/api/fixtures'
-import { useContributions } from '../../../src/api/queries'
+import { useContributions, useMyMandate } from '../../../src/api/queries'
+import { ApiError } from '../../../src/api/client'
 import { useLive } from '../../../src/api/live'
-import { dayFirst, naira, periodLabel } from '../../../src/api/format'
+import { dayFirst, naira, periodLabel, titleCase } from '../../../src/api/format'
 import { C } from '../../../src/theme/tokens'
 import { useT } from '../../../src/i18n'
 import { Card, Kicker, Screen, Sub, Title } from '../ui'
@@ -22,7 +22,20 @@ import type { LedgerRow } from '../../../src/api/types'
  */
 export function ContributionsScreen() {
   const t = useT()
-  const { data: ledger, failed } = useLive(useContributions(LEDGER_FIXTURE), LEDGER_FIXTURE)
+  const { data: ledger, failed } = useLive(useContributions())
+  /* The deduction mandate: status, contribution, from when. A 404 means no
+     mandate yet — nothing is deducted — which is a state, not a failure. */
+  const mandateQuery = useMyMandate()
+  const mandate = mandateQuery.data
+  const noMandate = mandateQuery.error instanceof ApiError && mandateQuery.error.status === 404
+  if (!ledger) {
+    return (
+      <Screen>
+        <Title>{t.more_i[0]}</Title>
+        <Sub>{failed ? 'This ledger could not be loaded.' : 'Loading…'}</Sub>
+      </Screen>
+    )
+  }
 
   return (
     <Screen>
@@ -37,6 +50,23 @@ export function ContributionsScreen() {
             This ledger could not be loaded, so it is not live. Nothing here has changed.
           </Text>
         </Card>
+      )}
+
+      {mandate && (
+        <Card style={{ marginTop: 14 }}>
+          <Kicker>DEDUCTION MANDATE</Kicker>
+          <Text style={{ fontSize: 15, fontWeight: '700', color: C.ink, marginTop: 6 }}>
+            {titleCase(mandate.status)} · {naira(mandate.contributionMinor)} a month
+          </Text>
+          <Text style={{ fontSize: 13.5, lineHeight: 20, color: C.mut, marginTop: 2 }}>
+            From {dayFirst(mandate.effectiveFrom)}.
+          </Text>
+        </Card>
+      )}
+      {!mandate && noMandate && (
+        <Text style={{ fontSize: 13.5, lineHeight: 20, color: C.mut, marginTop: 14 }}>
+          No deduction mandate on your record yet — nothing is deducted from your pay.
+        </Text>
       )}
 
       <Kicker>MONTH BY MONTH</Kicker>

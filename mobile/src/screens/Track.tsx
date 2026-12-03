@@ -1,5 +1,4 @@
 import { StyleSheet, Text, View } from 'react-native'
-import { BENEFIT_CASE_FIXTURE, MY_BENEFIT_CASES } from '../../../src/api/fixtures'
 import { useBenefitCase, useMyBenefitCases } from '../../../src/api/queries'
 import { useLive } from '../../../src/api/live'
 import { dayFirst, naira } from '../../../src/api/format'
@@ -22,12 +21,28 @@ import { Card, Kicker, Screen, Sub, Title } from '../ui'
  */
 export function BenefitCaseTrackScreen() {
   const t = useT()
-  const { data: mine, provisional } = useLive(useMyBenefitCases(MY_BENEFIT_CASES), MY_BENEFIT_CASES)
-  // Not while the list is still the fixture standing in: a reference taken from
-  // a fixture is a reference to a case this member does not have, and the 404
-  // reads as "your benefit case could not be loaded" when nothing was ever wrong.
-  const ref = provisional ? '' : (mine.cases[0]?.ref ?? '')
-  const { data: benefitCase, failed } = useLive(useBenefitCase(ref, BENEFIT_CASE_FIXTURE), BENEFIT_CASE_FIXTURE)
+  const { data: mine } = useLive(useMyBenefitCases())
+  // The detail waits for the list: a reference taken before the list loads is
+  // a reference to a case this member may not have.
+  const ref = mine?.cases[0]?.ref ?? ''
+  const { data: benefitCase, failed } = useLive(useBenefitCase(ref))
+
+  if (!mine || !benefitCase) {
+    if (mine && mine.cases.length === 0) {
+      return (
+        <Screen>
+          <Title>{t.claim_status}</Title>
+          <Sub>No benefit case has been reported.</Sub>
+        </Screen>
+      )
+    }
+    return (
+      <Screen>
+        <Title>{t.claim_status}</Title>
+        <Sub>{failed ? 'This benefit request could not be loaded.' : 'Loading…'}</Sub>
+      </Screen>
+    )
+  }
 
   return (
     <Screen>

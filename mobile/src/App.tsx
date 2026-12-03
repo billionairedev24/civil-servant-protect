@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { StatusBar, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
-import { ApiProvider, useApi } from '../../src/api/provider'
+import { ApiProvider } from '../../src/api/provider'
 import { AuthProvider, useAuth } from '../../src/api/auth'
 import { LangProvider, type Lang } from '../../src/i18n'
 import { C } from '../../src/theme/tokens'
 import { API_URL } from './env'
 import { deviceTokenStore, forgetEverything } from './storage'
 import { availableLock, lockName, unlock, type Lock } from './biometrics'
-import { Button, FixtureBadge, Screen, Sub, Title } from './ui'
+import { Button, Screen, Sub, Title } from './ui'
 import { JoinScreen } from './screens/Join'
 import { HomeScreen } from './screens/Home'
 import { CardScreen } from './screens/Card'
@@ -51,7 +51,6 @@ export default function App() {
 type Screen = 'home' | 'card' | 'claim' | 'track' | 'cover' | 'benes' | 'contrib' | 'family' | 'more'
 
 function Shell() {
-  const { live } = useApi()
   const { signedIn, signOut } = useAuth()
   // Changed from the More screen, which is where somebody handing their phone
   // to a relative can reach it.
@@ -123,7 +122,6 @@ function Shell() {
             )}
           </>
         )}
-        <FixtureBadge live={live} />
       </View>
     </LangProvider>
   )
