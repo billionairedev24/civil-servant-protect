@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Icon } from '../../components/Icon'
 import { Kicker, Mono } from '../../components/primitives'
@@ -243,10 +244,40 @@ function SignedIn() {
 }
 
 function TopBar() {
-  const { screen, sponsor, lang, setLang } = useWeb()
+  const { screen, sponsor, lang, setLang, go } = useWeb()
   const { data: summary } = useLive(useSummary())
+  const { signOut } = useAuth()
   const title = WNAV.find((n) => n.id === screen)?.label ?? ''
   const wide = useMediaQuery(BP.smallDesktop)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  // The menu closes on an outside click or Escape. Listeners only exist while
+  // it is open, so a closed menu costs nothing.
+  useEffect(() => {
+    if (!menuOpen) return
+    const onDown = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [menuOpen])
+
+  // Dropping the tokens has to happen before the navigation, or the auth gate
+  // lets the app stay open behind the sign-in screen. The same signOut() the
+  // Profile button calls — one behaviour, no divergence.
+  const handleSignOut = () => {
+    setMenuOpen(false)
+    signOut()
+    go('signin')
+  }
 
   return (
     <header
@@ -307,20 +338,65 @@ function TopBar() {
         </select>
       </label>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingLeft: 12, borderLeft: `1px solid ${C.line}` }}>
-        <div
+      {/* The signed-in member. A button, not a label: it opens a menu with who
+          is signed in and a working Sign out. The look is unchanged — initials
+          circle, name and CSP-ID — only the interaction is new. */}
+      <div ref={menuRef} style={{ position: 'relative', display: 'flex', alignItems: 'center', paddingLeft: 12, borderLeft: `1px solid ${C.line}` }}>
+        <button
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          aria-label="Account menu"
+          onClick={() => setMenuOpen((o) => !o)}
           style={{
-            width: 28, height: 28, borderRadius: '50%', background: C.hover,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: 12, fontWeight: 600, color: C.mut,
+            display: 'flex', alignItems: 'center', gap: 8, padding: 4, border: 0,
+            borderRadius: 8, background: 'transparent', cursor: 'pointer',
           }}
         >
-          {summary ? initialsOf(summary.member.fullName) : ''}
-        </div>
-        {wide && (
-          <div style={{ display: 'flex', flexDirection: 'column' }}>
-            <span style={{ fontSize: 12.5, fontWeight: 600, lineHeight: 1.2 }}>{summary?.member.fullName ?? ''}</span>
-            <Mono size={9.5} color={C.faint}>{summary?.member.cspId ?? ''}</Mono>
+          <div
+            style={{
+              width: 28, height: 28, borderRadius: '50%', background: C.hover,
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              fontSize: 12, fontWeight: 600, color: C.mut,
+            }}
+          >
+            {summary ? initialsOf(summary.member.fullName) : ''}
+          </div>
+          {wide && (
+            <div style={{ display: 'flex', flexDirection: 'column', textAlign: 'left' }}>
+              <span style={{ fontSize: 12.5, fontWeight: 600, lineHeight: 1.2 }}>{summary?.member.fullName ?? ''}</span>
+              <Mono size={9.5} color={C.faint}>{summary?.member.cspId ?? ''}</Mono>
+            </div>
+          )}
+        </button>
+        {menuOpen && (
+          <div
+            role="menu"
+            style={{
+              position: 'absolute', top: 'calc(100% + 6px)', right: 0, zIndex: 50,
+              minWidth: 220, padding: 6, background: C.white,
+              border: `1px solid ${C.line}`, borderRadius: 10,
+              boxShadow: '0 8px 24px rgba(0,0,0,.12)',
+            }}
+          >
+            <div style={{ padding: '8px 10px', borderBottom: `1px solid ${C.line}` }}>
+              <div style={{ fontSize: 13, fontWeight: 600, lineHeight: 1.3 }}>{summary?.member.fullName ?? ''}</div>
+              <Mono size={10} color={C.faint}>{summary?.member.cspId ?? ''}</Mono>
+            </div>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={handleSignOut}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 8, width: '100%',
+                minHeight: 40, padding: '8px 10px', border: 0, borderRadius: 8,
+                background: 'transparent', color: C.clay,
+                fontSize: 13.5, fontWeight: 600, cursor: 'pointer', textAlign: 'left',
+              }}
+            >
+              <Icon name="ph ph-sign-out" size={16} />
+              Sign out
+            </button>
           </div>
         )}
       </div>

@@ -4,7 +4,8 @@ import ReactNativeBiometrics, { BiometryTypes } from 'react-native-biometrics'
  * The lock on the front door, and what it is actually for.
  *
  * It does not authenticate anybody to the server — the session already did
- * that, and the refresh token in MMKV is what keeps it. This is a lock on the
+ * that, and the session is held in memory only, so closing the app ends it.
+ * There is no refresh token to keep (see storage.ts). This is a lock on the
  * app on a handset that gets passed around, which is the normal case for the
  * people this is for: one phone, several people who borrow it, and a screen
  * that names a member's beneficiaries and what their family is owed.

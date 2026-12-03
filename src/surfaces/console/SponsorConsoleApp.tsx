@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../api/auth'
 import { ConsoleSignIn } from './SignIn'
@@ -207,31 +208,7 @@ function SideNav() {
         ))}
       </div>
 
-      {officer && (
-        <div
-          style={{
-            flex: 'none', padding: '12px 14px', borderTop: `1px solid ${C.line}`,
-            display: 'flex', alignItems: 'center', gap: 9,
-          }}
-        >
-          <div
-            style={{
-              flex: 'none', width: 28, height: 28, borderRadius: '50%', background: C.hover,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: 11.5, fontWeight: 700, color: C.mut,
-            }}
-          >
-            {officer.initials}
-          </div>
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ fontSize: 12.5, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {officer.name}
-            </div>
-            <div style={{ fontSize: 11, color: C.faint }}>{officer.role}</div>
-          </div>
-          <Icon name="ph ph-caret-up-down" size={13} color={C.ghost2} />
-        </div>
-      )}
+      {officer && <OfficerMenu officer={officer} variant="sidebar" />}
     </nav>
   )
 }
@@ -260,18 +237,7 @@ function MobileHeader() {
         </div>
         <Mono size={9} color={C.g} style={{ letterSpacing: '.1em' }}>{sponsor?.tag ?? ''} SPONSOR</Mono>
       </div>
-      {officer && (
-        <div
-          style={{
-            flex: 'none', width: 28, height: 28, borderRadius: '50%', background: C.hover,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: 11, fontWeight: 700, color: C.mut,
-          }}
-          title={`${officer.name} · ${officer.role}`}
-        >
-          {officer.initials}
-        </div>
-      )}
+      {officer && <OfficerMenu officer={officer} variant="mobile" />}
     </header>
   )
 }
@@ -307,6 +273,152 @@ function MobileTabs() {
         )
       })}
     </nav>
+  )
+}
+
+/**
+ * The officer's account menu — the only way out of the console.
+ *
+ * Until now the sidebar showed the officer's name with a caret that did
+ * nothing, and the mobile header showed only their initials: an officer
+ * could not log out at all, on a shared office machine. The trigger keeps
+ * the chrome it replaces (name + role in the sidebar, initials on mobile);
+ * the menu names the person again and offers Sign out.
+ *
+ * Sign-out is the real thing, not a navigation: it calls the auth
+ * `signOut()`, which clears the in-memory officer token, drops the
+ * session flag, clears the stored joining and wipes the query cache — so
+ * the auth gate in `SponsorConsoleApp` lands back on the console sign-in
+ * screen, and a refresh afterwards stays signed out, because the console
+ * token is never written to sessionStorage or localStorage (see
+ * `memoryTokenStore` and the console branch in `provider.tsx`).
+ */
+function OfficerMenu({
+  officer,
+  variant,
+}: {
+  officer: { name: string; role: string; initials: string }
+  variant: 'sidebar' | 'mobile'
+}) {
+  const { signOut } = useAuth()
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+
+  // Outside click or Escape closes the menu; it also closes after sign-out.
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (e: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  const handleSignOut = () => {
+    // The token goes first; closing the menu after it is housekeeping. The
+    // auth gate re-renders to the sign-in screen once the token is gone.
+    signOut()
+    setOpen(false)
+  }
+
+  const sidebar = variant === 'sidebar'
+  return (
+    <div
+      ref={rootRef}
+      style={{
+        position: 'relative',
+        flex: sidebar ? 'none' : undefined,
+        borderTop: sidebar ? `1px solid ${C.line}` : undefined,
+      }}
+    >
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`Account menu for ${officer.name}, ${officer.role}`}
+        onClick={() => setOpen((o) => !o)}
+        style={
+          sidebar
+            ? {
+                display: 'flex', alignItems: 'center', gap: 9, width: '100%',
+                padding: '12px 14px', border: 0, borderRadius: 0, background: 'transparent',
+                color: C.ink, textAlign: 'left', cursor: 'pointer',
+              }
+            : {
+                flex: 'none', width: 28, height: 28, padding: 0, border: 0,
+                borderRadius: '50%', background: C.hover, color: C.mut,
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                fontSize: 11, fontWeight: 700, cursor: 'pointer',
+              }
+        }
+      >
+        {sidebar ? (
+          <>
+            <div
+              style={{
+                flex: 'none', width: 28, height: 28, borderRadius: '50%', background: C.hover,
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                fontSize: 11.5, fontWeight: 700, color: C.mut,
+              }}
+            >
+              {officer.initials}
+            </div>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ fontSize: 12.5, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {officer.name}
+              </div>
+              <div style={{ fontSize: 11, color: C.faint }}>{officer.role}</div>
+            </div>
+            <Icon name="ph ph-caret-up-down" size={13} color={C.ghost2} />
+          </>
+        ) : (
+          officer.initials
+        )}
+      </button>
+      {open && (
+        <div
+          role="menu"
+          aria-label="Account"
+          style={{
+            position: 'absolute',
+            // The sidebar footer sits at the bottom of a full-height nav, so
+            // the menu opens upward over it; the mobile header sits at the
+            // top, so it drops down below it.
+            ...(sidebar
+              ? { bottom: 'calc(100% + 8px)', left: 12, right: 12 }
+              : { top: 'calc(100% + 8px)', right: 0, minWidth: 220 }),
+            background: C.white, border: `1px solid ${C.line}`, borderRadius: 12,
+            boxShadow: '0 8px 24px rgba(20, 24, 27, .14)', padding: 6, zIndex: 50,
+          }}
+        >
+          <div style={{ padding: '8px 10px 10px' }}>
+            <div style={{ fontSize: 13.5, fontWeight: 600, color: C.ink }}>{officer.name}</div>
+            <div style={{ fontSize: 11.5, color: C.faint, marginTop: 1 }}>{officer.role}</div>
+          </div>
+          <div style={{ borderTop: `1px solid ${C.line}` }} />
+          <button
+            type="button"
+            role="menuitem"
+            onClick={handleSignOut}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 9, width: '100%',
+              padding: '10px', border: 0, borderRadius: 8, background: 'transparent',
+              color: C.clayInk, fontSize: 13.5, fontWeight: 600, textAlign: 'left', cursor: 'pointer',
+            }}
+          >
+            <Icon name="ph ph-sign-out" size={16} color={C.clay} />
+            Sign out
+          </button>
+        </div>
+      )}
+    </div>
   )
 }
 

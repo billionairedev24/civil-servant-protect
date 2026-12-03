@@ -5,6 +5,7 @@ import { C } from '../../../theme/tokens'
 import { PHONE_ONLY, WEB_ONLY } from '../data'
 import { FeatureRow, PageSub, PageTitle, Panel } from '../../../components/surface'
 import { useWeb } from '../state'
+import { useAuth } from '../../../api/auth'
 import { useMyConsent, useMyMandate, useSummary } from '../../../api/queries'
 import { ApiError } from '../../../api/client'
 import { loadStoredJoining } from '../../../api/joiningStore'
@@ -19,6 +20,7 @@ import { NotLive, dayFirst, naira, titleCase, useLive } from '../../../api/live'
  */
 export function WebProfile() {
   const { t, lang, setLang, sponsor, go } = useWeb()
+  const { signOut } = useAuth()
   const { data: summary, failed } = useLive(useSummary())
   /* The member's own mandate, for the payroll-record rows it covers — plan,
      monthly deduction, from when. A 404 means no mandate yet, and no rows are
@@ -159,7 +161,14 @@ export function WebProfile() {
           marginTop: 16, height: 44, padding: '0 20px', gap: 8,
           border: '1.5px solid #E3C7BC', background: C.white, color: C.clay, fontSize: 15,
         }}
-        onClick={() => go('signin')}
+        onClick={() => {
+          // Navigating alone does not sign out: the token lives in
+          // sessionStorage and the auth gate would restore the session on the
+          // next load. Drop the tokens first, then go to sign-in — the same
+          // signOut() the header menu calls.
+          signOut()
+          go('signin')
+        }}
       >
         <Icon name="ph ph-sign-out" size={17} />
         Sign out of this browser

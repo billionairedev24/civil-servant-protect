@@ -112,8 +112,10 @@ function makeQueryClient(): QueryClient {
  *     Native has no `import.meta.env`, and a phone cannot reach `localhost`
  *     anyway — it needs the machine's address on the wifi.
  * @param tokens where that host keeps a session. The browser has two answers
- *     already (see {@link tokenStoreForSurface}); the phone's is MMKV, which is
- *     a native module this bundle must not import.
+ *     already (see {@link tokenStoreForSurface}); the phone's is passed in
+ *     from the native storage module — the token is held in memory only,
+ *     MMKV keeps the card and the joining, never the session — which is a
+ *     native module this bundle must not import.
  */
 export function ApiProvider({
   children,

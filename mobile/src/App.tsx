@@ -35,9 +35,11 @@ export default function App() {
         why only the icon style is set here. */}
       <StatusBar barStyle="dark-content" />
       {/*
-        The token store is MMKV and is passed in rather than picked up, because
-        the shared provider must not import a native module — the browser
-        bundles the same file.
+        The token store is passed in rather than picked up, because the shared
+        provider must not import a native module — the browser bundles the
+        same file. The token itself is held in memory only (see storage.ts):
+        MMKV keeps the protection card and the joining in flight, never the
+        session, so signing out — or closing the app — ends it.
       */}
       <ApiProvider baseUrl={API_URL} tokens={deviceTokenStore()}>
         <AuthProvider>
