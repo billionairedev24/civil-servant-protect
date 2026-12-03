@@ -99,21 +99,79 @@ export function memoryTokenStore(): TokenStore {
 /**
  * The member's token store.
  *
- * A verification session only, held in memory: the access token is the whole
- * session, there is no refresh token to persist, and a reload sends the member
- * back to identify — which is the design (Appendix B.1), not a limitation to
- * work around. This used to keep a device-bound refresh token in
- * sessionStorage; that token no longer exists, and neither does the key.
+ * A verification session only, held in memory and in this tab's
+ * sessionStorage: the access token is the whole session, there is no refresh
+ * token to persist. sessionStorage survives a reload and Back/forward within
+ * the tab, and dies with the tab — so a member who reloads the dashboard
+ * stays signed in, and closing the tab still ends the session. This used to
+ * keep a device-bound refresh token in sessionStorage; that token no longer
+ * exists, and neither does the key.
+ *
+ * The server still owns the lifetime: a 10-minute session, an idle timeout,
+ * and a 401 on an expired token. A stored token that has expired is cleared
+ * the first time the server refuses it (see `call`), and the shell sends the
+ * member back to sign in — persistence changes where the token is kept, never
+ * how long it is good for.
+ *
+ * The console does not use this store: its tokens stay in memory only
+ * (see `memoryTokenStore`), because an officer's token unlocks a whole
+ * payroll's roster on a shared machine.
  */
+const MEMBER_SESSION_KEY = 'csp.memberSession'
+
+/** The token this tab still holds, if any — empty, absent and unreadable all read as none. */
+function readStoredSession(): string | null {
+  try {
+    if (typeof sessionStorage === 'undefined') return null
+    const raw = sessionStorage.getItem(MEMBER_SESSION_KEY)
+    return raw ? raw : null
+  } catch {
+    return null
+  }
+}
+
+function storeSession(accessToken: string): void {
+  try {
+    if (typeof sessionStorage === 'undefined') return
+    sessionStorage.setItem(MEMBER_SESSION_KEY, accessToken)
+  } catch {
+    // Full or unavailable storage must not break sign-in; the in-memory
+    // token still works until the tab closes.
+  }
+}
+
+function clearStoredSession(): void {
+  try {
+    if (typeof sessionStorage === 'undefined') return
+    sessionStorage.removeItem(MEMBER_SESSION_KEY)
+  } catch {
+    // Already gone is gone.
+  }
+}
+
 export function deviceTokenStore(): TokenStore {
   let access = ''
   return {
-    read: () => (access ? { accessToken: access } : null),
+    read: () => {
+      if (access) return { accessToken: access }
+      // A reload empties memory. The tab's sessionStorage still holds the
+      // token, so seed memory from it and carry on as if nothing happened.
+      // An expired one is caught by the server on the next call, which
+      // clears the store — a stale token degrades to sign-in, never a loop.
+      const stored = readStoredSession()
+      if (stored) {
+        access = stored
+        return { accessToken: access }
+      }
+      return null
+    },
     write: (tokens) => {
       access = tokens.accessToken
+      storeSession(access)
     },
     clear: () => {
       access = ''
+      clearStoredSession()
     },
   }
 }
@@ -281,9 +339,10 @@ export class CspApi {
   /**
    * Whether a session is held.
    *
-   * A verification session is not persisted anywhere, so after a reload this
-   * is false and the member identifies again. That is the design — a session
-   * lasts minutes — not a session lost by accident.
+   * On the member surface the token is kept in this tab's sessionStorage, so
+   * after a reload this is still true while the server session lives; on the
+   * console the store is memory, so this is false after a reload and the
+   * officer signs in again — which is the intent.
    */
   hasSession(): boolean {
     return Boolean(this.tokens.read()?.accessToken)

@@ -18,12 +18,13 @@ export const LIVE = API_URL !== ''
 /**
  * Where this surface keeps its tokens.
  *
- * Both surfaces hold the same thing now: a short-lived session in memory, and
- * nothing persisted. A member's verification session lasts minutes and has no
- * refresh token (Appendix B.1), so there is no device-bound token to keep; a
- * finance officer's token unlocks a whole payroll's roster on a shared
- * secretariat PC, so it lives in memory and dies with the tab, and the spec's
- * twenty-minute idle timeout says the same thing.
+ * A member's verification session lasts minutes and has no refresh token
+ * (Appendix B.1), so it is kept in memory and in this tab's sessionStorage:
+ * a reload or Back keeps the member signed in, closing the tab ends it, and
+ * the server's ten-minute expiry still governs. A finance officer's token
+ * unlocks a whole payroll's roster on a shared secretariat PC, so it lives
+ * in memory only and dies with the tab, and the spec's twenty-minute idle
+ * timeout says the same thing.
  *
  * In production these are separate deployments on separate hosts; they share a
  * bundle only here, so the path is what tells them apart. It is read once, at

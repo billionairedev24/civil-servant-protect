@@ -80,11 +80,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient()
   const [error, setError] = useState<string | null>(null)
   // Seeded from the client rather than false, so a member who reloaded lands
-  // back in the app on a session that is still in memory. A verification
-  // session is not persisted anywhere, so after a reload this is false and
-  // the member identifies again — which is the design, not a session lost by
-  // accident. On the console the store is memory, so this is false after a
-  // reload and the officer signs in again — which is the intent.
+  // back in the app on a session that is still alive. The member token is
+  // kept in this tab's sessionStorage, so after a reload this is true and
+  // the session query re-validates it with the server; an expired token is
+  // cleared on the server's 401 and the member signs in again. On the
+  // console the store is memory, so this is false after a reload and the
+  // officer signs in again — which is the intent.
   const [hasToken, setHasToken] = useState(() => api?.hasSession() ?? false)
 
   // The client clears its own tokens when a session ends. Without this the

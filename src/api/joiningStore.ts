@@ -5,8 +5,10 @@ import type { JoiningResolved, JoiningStatus } from './types'
  *
  * The joining id is the bearer for resuming — the status read takes nothing
  * else — and the matched record is what the worker confirms on the resolve
- * step. Neither is a session: the token still lives in memory only, and a
- * reload still means identifying again is not needed but verifying is. The
+ * step. Neither is a session: the token is kept in this tab's
+ * sessionStorage alongside it, so a reload with a live session resumes
+ * straight into the record, and a reload after the session expired still
+ * means verifying again. The
  * record held here is the same one identify showed on screen (name, MDA,
  * grade, masked phone), and nothing more.
  *
