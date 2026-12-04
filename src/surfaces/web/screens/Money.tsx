@@ -398,7 +398,12 @@ export function WebBeneficiaries() {
               key={b.id}
               style={{
                 display: 'grid', gridTemplateColumns: template, borderTop: '1px solid #EFEEE8',
-                alignItems: 'center', background: b.sharePct === 0 ? '#FDF8EC' : undefined,
+                /* Top-aligned, not centred: the name cell carries sub-lines
+                   ("NIN on file" / "Birth cert. on file", plus the "No share
+                   yet" pill on 0% rows), so it is taller than the single-input
+                   cells — centre alignment dropped those inputs below the
+                   name input's top edge. All five inputs now share a top edge. */
+                alignItems: 'start', background: b.sharePct === 0 ? '#FDF8EC' : undefined,
               }}
             >
               <div style={{ padding: '10px 12px' }}>
