@@ -225,6 +225,42 @@ public class SponsorServiceImpl implements SponsorService {
     return loader.status(batchId);
   }
 
+  @Override
+  public List<ScheduleLoad> scheduleLoads(UUID sponsorId) {
+    sponsorOr404(sponsorId);
+    return db.sql(
+            """
+            SELECT sb.id, sb.cycle_id, cc.period, sb.filename, sb.row_count,
+                   sb.state, sb.staged_count, sb.matched_count, sb.loaded_count,
+                   sb.started_at, sb.finished_at, sb.failure, sb.created_at,
+                   u.full_name AS uploaded_by
+              FROM schedule_batches sb
+              JOIN collection_cycles cc ON cc.id = sb.cycle_id
+              LEFT JOIN users u ON u.id = sb.uploaded_by
+             WHERE cc.sponsor_id = :s AND sb.direction = 'outbound'
+             ORDER BY sb.created_at DESC
+            """)
+        .param("s", sponsorId)
+        .query(
+            (rs, n) ->
+                new ScheduleLoad(
+                    rs.getObject("id", UUID.class),
+                    rs.getObject("cycle_id", UUID.class),
+                    rs.getObject("period", LocalDate.class),
+                    rs.getString("filename"),
+                    rs.getInt("row_count"),
+                    rs.getString("state"),
+                    rs.getInt("staged_count"),
+                    rs.getInt("matched_count"),
+                    rs.getInt("loaded_count"),
+                    rs.getObject("started_at", Instant.class),
+                    rs.getObject("finished_at", Instant.class),
+                    rs.getString("failure"),
+                    rs.getObject("created_at", Instant.class),
+                    rs.getString("uploaded_by")))
+        .list();
+  }
+
   // ── Reconciliation ─────────────────────────────────────────────────────────
 
   @Override

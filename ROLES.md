@@ -1,8 +1,8 @@
 # Console roles × capabilities
 
 Source of truth: the backend. Permissions live in
-`api/src/main/java/ng/csp/api/auth/Permission.java`, roles in
-`api/src/main/java/ng/csp/api/auth/Role.java`. The frontend's `can()` reads the
+`api/src/main/java/ng/csp/api/identity/Permission.java`, roles in
+`api/src/main/java/ng/csp/api/identity/Role.java`. The frontend's `can()` reads the
 same permission strings from the session
 (`src/api/auth.tsx:276`, `src/api/types.ts:25-35`), so a button and an
 `@PreAuthorize` rule name the same capability — but only the backend enforces
@@ -43,34 +43,26 @@ on the controller), **aspect** (`@MakerChecker` on the service method),
 
 | Capability | Amina (preparer) | Musa (approver) | Ngozi (viewer) | Ibrahim (admin) | Assessor | Ops (csp_admin) | Enforced by |
 |---|---|---|---|---|---|---|---|
-| Sponsor dashboard (own MDA) | ✓ | ✓ | ✓ | ✓ | ✗ | ✗¹ | Annotation `SPONSOR_READ` + scope (`SponsorController.java:45`, `SessionUser.java:24`) |
-| Schedule upload | ✓ | ✓ | ✗ | ✓ | ✗ | ✗ | Annotation `SCHEDULE_UPLOAD` (`SponsorController.java:78`); frontend `can('SCHEDULE_UPLOAD')` (`Schedule.tsx:80,216`) |
-| Batch build | ✓ | ✓ | ✗ | ✗ | ✗ | ✗ | Annotation `BATCH_BUILD` (`PayrollBatchController.java:53`); frontend `can('BATCH_BUILD')` (`Schedule.tsx:340,499`) |
-| Batch authorise | ✗ | ✓† | ✗ | ✗ | ✗ | ✗ | Annotation `BATCH_AUTHORISE` (`PayrollBatchController.java:112`) + aspect `BATCH_AUTHORISE` + service maker≠checker (`PayrollBatchService.java:321,328`) + DB CHECK `authorised_by <> created_by` (`V20__payroll_batches.sql:80`); frontend `can('BATCH_AUTHORISE')` + `builtByMe` (`Schedule.tsx:341,347,600`) |
-| Batch submit | ✓ | ✓ | ✗ | ✗ | ✗ | ✗ | Annotation `BATCH_BUILD` (`PayrollBatchController.java:121`); frontend `can('BATCH_BUILD')` (`Schedule.tsx:371`) |
-| Remittance ingest | ✓ | ✓ | ✗ | ✗ | ✗ | ✗ | Annotation `BATCH_BUILD`, JSON and CSV (`PayrollBatchController.java:138,161`); frontend `can('BATCH_BUILD')` (`Schedule.tsx:690`) |
-| Reconcile (incl. reversal batches) | ✓ | ✓ | ✗ | ✗ | ✗ | ✗ | Annotation `BATCH_BUILD` (`PayrollBatchController.java:173,187,205`); frontend `can('BATCH_BUILD')` (`Schedule.tsx:379`) |
-| Exception propose | ✓ | ✓ | ✗ | ✓ | ✗ | ✗ | Annotation `EXCEPTION_PROPOSE` (`SponsorController.java:133`); frontend `can('EXCEPTION_PROPOSE')` (`Recon.tsx:440,487,667`) |
-| Exception resolve | ✗ | ✓† | ✗ | ✗ | ✗ | ✗ | **No controller annotation** — aspect `@MakerChecker(EXCEPTION_RESOLVE)` (`SponsorService.java:419`) + DB CHECK `resolved_by <> proposed_by` (`V4__reconciliation.sql:83`); frontend `can('EXCEPTION_RESOLVE')` (`Recon.tsx:439,487,667`) |
-| Cycle close | ✗ | ✓ | ✗ | ✗ | ✗ | ✗ | **No controller annotation** — aspect `@MakerChecker(CYCLE_CLOSE, requiresProposal=false)` (`SponsorService.java:514`); refused while exceptions are open; frontend `can('CYCLE_CLOSE')` (`Recon.tsx:203,377`) |
+| Sponsor dashboard (own MDA) | ✓ | ✓ | ✓ | ✓ | ✗ | ✗¹ | Annotation `SPONSOR_READ` + scope (`SponsorController.java:49`, `identity/SessionUser.java:24`) |
+| Schedule upload | ✓ | ✓ | ✗ | ✓ | ✗ | ✗ | Annotation `SCHEDULE_UPLOAD` (`SponsorController.java:102`); frontend: the upload flow is rendered only when `can('SCHEDULE_UPLOAD')` (`Schedule.tsx:169`) — hidden for roles without it, not disabled |
+| Schedule history (uploaded schedules list) | ✓ | ✓ | ✓ | ✓ | ✗ | ✓ | Annotation `SPONSOR_READ` (`SponsorController.java:135`, `GET /v1/sponsors/{sponsorId}/schedules`); frontend `useScheduleLoads` (`queries.ts:749`), `ScheduleHistory` (`Schedule.tsx:426`) — each row opens the load state and the signed roll file, so an uploaded schedule is visible to every role that may read it, in any session |
+| Batch build | ✓ | ✓ | ✗ | ✗ | ✗ | ✗ | Annotation `BATCH_BUILD` (`PayrollBatchController.java:53`); frontend: the batch panel is rendered only when `can('BATCH_BUILD')` (`Schedule.tsx:896`) — hidden for roles without it |
+| Batch authorise | ✗ | ✓† | ✗ | ✗ | ✗ | ✗ | Annotation `BATCH_AUTHORISE` (`PayrollBatchController.java:112`) + aspect `BATCH_AUTHORISE` + service maker≠checker (`PayrollBatchService.java:321,328`) + DB CHECK `authorised_by <> created_by` (`V20__payroll_batches.sql:80`); frontend `can('BATCH_AUTHORISE')` (`Schedule.tsx:897`) + `builtByMe` (`Schedule.tsx:903,1177`) — a disabled button with its reason when the signed-in officer built the batch, which is the intended maker≠checker control, not a dead end |
+| Batch submit | ✓ | ✓ | ✗ | ✗ | ✗ | ✗ | Annotation `BATCH_BUILD` (`PayrollBatchController.java:121`); frontend: inside the batch panel, rendered only when `can('BATCH_BUILD')` |
+| Remittance ingest | ✓ | ✓ | ✗ | ✗ | ✗ | ✗ | Annotation `BATCH_BUILD`, JSON and CSV (`PayrollBatchController.java:138,161`); frontend: inside the batch panel, rendered only when `can('BATCH_BUILD')` |
+| Reconcile (incl. reversal batches) | ✓ | ✓ | ✗ | ✗ | ✗ | ✗ | Annotation `BATCH_BUILD` (`PayrollBatchController.java:173,187,205`); frontend: inside the batch panel, rendered only when `can('BATCH_BUILD')` |
+| Exception propose | ✓ | ✓ | ✗ | ✓ | ✗ | ✗ | Annotation `EXCEPTION_PROPOSE` (`SponsorController.java:173`); frontend `can('EXCEPTION_PROPOSE')` (`Recon.tsx:440,487,667`) |
+| Exception resolve | ✗ | ✓† | ✗ | ✗ | ✗ | ✗ | **No controller annotation** — aspect `@MakerChecker(EXCEPTION_RESOLVE)` (`sponsor/impl/SponsorServiceImpl.java`) + DB CHECK `resolved_by <> proposed_by` (`V4__reconciliation.sql:83`); frontend `can('EXCEPTION_RESOLVE')` (`Recon.tsx:439,487,667`) |
+| Cycle close | ✗ | ✓ | ✗ | ✗ | ✗ | ✗ | **No controller annotation** — aspect `@MakerChecker(CYCLE_CLOSE, requiresProposal=false)` (`sponsor/impl/SponsorServiceImpl.java`); refused while exceptions are open; frontend `can('CYCLE_CLOSE')` (`Recon.tsx:203,377`) |
 | Members manage (assisted enrol, NIN verify, review queue, leaver) | ✗ | ✗ | ✗ | ✓ | ✗ | ✓ | Annotation `MEMBERS_MANAGE` (`EnrolmentController.java:65,94,106,124`; `LeaverController.java:50`); frontend `can('MEMBERS_MANAGE')` (`People.tsx:471,613,696`) |
-| Roles manage (read console-user list) | ✗ | ✗ | ✗ | ✓ | ✗ | ✓ | Annotation `ROLES_MANAGE` (`SponsorController.java:253`); frontend: none — `ConsoleSettings` calls it unconditionally (`Admin.tsx:34`) and shows NotLive on refusal |
-| Benefit-case read | ✓² | ✓² | ✓² | ✓² | ✓³ | ✓³ | ² Sponsor-scoped, limited projection, no amount/cause/documents — annotation `SPONSOR_READ` (`SponsorController.java:215-216`, `GET /sponsors/{id}/benefit-cases`); ³ scheme-wide queue — annotation `BENEFIT_CASE_READ_ANY` (`BenefitCaseController.java:137`) |
+| Roles manage (read console-user list) | ✗ | ✗ | ✗ | ✓ | ✗ | ✓ | Annotation `ROLES_MANAGE` (`SponsorController.java:293`); frontend: none — `ConsoleSettings` calls it unconditionally (`Admin.tsx:34`) and shows NotLive on refusal |
+| Benefit-case read | ✓² | ✓² | ✓² | ✓² | ✓³ | ✓³ | ² Sponsor-scoped, limited projection, no amount/cause/documents — annotation `SPONSOR_READ` (`SponsorController.java:256`, `GET /sponsors/{id}/benefit-cases`); ³ scheme-wide queue — annotation `BENEFIT_CASE_READ_ANY` (`BenefitCaseController.java:137`) |
 | Benefit-case decide | ✗ | ✗ | ✗ | ✗ | ✓ | ✗ | Annotation `BENEFIT_CASE_DECIDE` (`BenefitCaseController.java:172`); frontend `can('BENEFIT_CASE_DECIDE')` (`Assessing.tsx:63,207,302`) |
 | Benefit-case pay | ✗ | ✗ | ✗ | ✗ | ✗ | ✓† | Annotation `BENEFIT_CASE_PAY` (`BenefitCaseController.java:154`) + service payer≠decider (`BenefitCaseService.java:697`) + DB `payer_is_not_decider` (`V21__benefit_cases_replace_claims.sql:144`); frontend `can('BENEFIT_CASE_PAY')` (`Assessing.tsx:64,380`) |
-| Reports / charts read | ✓ | ✓ | ✓ | ✓ | ✗ | ✓¹ | Annotation `SPONSOR_READ` (`SponsorController.java:234-235`, CSV export — a viewer may take one, by design); frontend: none — `ConsoleReports` calls it unconditionally (`Admin.tsx:224`). No charts exist yet; the Reports screen is period chips + CSV downloads only. |
-| Scheme-wide read (any sponsor's data) | ✗ | ✗ | ✗ | ✗ | partial⁴ | ✓ | Scope: `SessionUser.assertSponsorScope` (`SessionUser.java:36`) forbids cross-sponsor access, with a `CSP_ADMIN` bypass. ⁴ Assessor reads benefit cases across MDAs only — no sponsor reads at all. |
+| Reports / charts read | ✓ | ✓ | ✓ | ✓ | ✗ | ✓¹ | Annotation `SPONSOR_READ` (`SponsorController.java:275`, CSV export — a viewer may take one, by design); frontend `ConsoleReports` (`Admin.tsx`) — period chips, CSV downloads, and four charts (MonthlyContributions, BatchStatus, ExceptionsByKind, BenefitCasesByStatus), each gated in its hook on the scope it reads |
+| Scheme-wide read (any sponsor's data) | ✗ | ✗ | ✗ | ✗ | partial⁴ | ✓ | Scope: `SessionUser.assertSponsorScope` (`identity/SessionUser.java:36`) forbids cross-sponsor access, with a `CSP_ADMIN` bypass. ⁴ Assessor reads benefit cases across MDAs only — no sponsor reads at all. |
 
-¹ **Ops holds `SPONSOR_READ` but cannot open the dashboard.** Every console
-screen starts from `GET /v1/sponsors/me/dashboard` (`src/api/client.ts:513`),
-and that handler calls `session.requireSponsorId()`
-(`SessionUser.java:24`), which throws for an unscoped session. So Ops 403s on
-the dashboard, and on every screen built on it (dashboard, schedule, recon,
-reports, settings) — even though Ops is allowed to read any sponsor's data
-through the `/{sponsorId}` endpoints, because `assertSponsorScope` explicitly
-bypasses `CSP_ADMIN`. The permission is real; the entry point is sponsor-only.
-This is the blocker-9 trigger: signed in as Ops, the console is a wall of
-"not live" panels.
+¹ **Ops holds `SPONSOR_READ` and opens the dashboard.** `useSponsorDashboard()` routes an unscoped `csp_admin` session to `GET /v1/operations/dashboard` (`SponsorController.java:66`, Ops-only) and returns the scheme's first sponsor as the dashboard's sponsor, so every console screen built on it loads. The `/sponsors/me/dashboard` endpoint itself still 403s for an unscoped session (`identity/SessionUser.java:24`) — no console screen calls it for Ops. This was the blocker-9 trigger (Ops 403ing on the dashboard); fixed in blocker 9.
 
 ² Sponsor benefit cases carry no amount, cause or document
 (`BenefitCaseService.SponsorCase`); the full case is the assessor/Ops queue.
@@ -124,10 +116,12 @@ rule (`Role.java`, `SPONSOR_ADMIN`).
   `SPONSOR_*` roles.
 - **Unscoped** (assessor, Ops): `sponsorId` is null in the session. The
   assessor sees benefit cases across every MDA and nothing sponsor-side. Ops
-  sees benefit cases across every MDA and may read/write any sponsor's data
-  through the `/{sponsorId}` endpoints (the `CSP_ADMIN` bypass in
-  `assertSponsorScope`) — but **not** through `/sponsors/me/dashboard`, which
-  demands a sponsor (see ¹ above).
+  opens the scheme dashboard (`GET /v1/operations/dashboard`) and may
+  read/write any sponsor's data through the `/{sponsorId}` endpoints (the
+  `CSP_ADMIN` bypass in `assertSponsorScope`). Ops's Schedule screen is
+  read-only oversight (blocker 10): scheme totals, per-sponsor cycle state,
+  the MDA dropdown, batch detail and history, the schedule-history list, and
+  Instruction CSV — no action buttons at all.
 - **No role is scheme-wide by default.** Scheme-wide read is not a permission;
   it is the absence of a sponsor scope plus the permissions that admit it
   (`BENEFIT_CASE_READ_ANY`, and for Ops, `SPONSOR_READ` + the bypass).
@@ -138,64 +132,63 @@ These are inconsistencies between what the UI offers and what the API allows.
 The backend is the enforcement layer in every case, so none of these is a
 hole — they are dead ends, or screens that show too much, or too little.
 
-- **M1 — Sponsor console nav shows every screen to every role.**
-  `src/surfaces/console/nav.ts:26-36`: no `CONSOLE_NAV` item has a `needs`
-  permission, so the filter at `SponsorConsoleApp.tsx:172` hides nothing.
-  Ngozi (viewer) sees "Add / remove" and "Monthly schedule"; the screens
-  render and only the action buttons are disabled. The comment at
-  `SponsorConsoleApp.tsx:122-124` ("an item the session may not use is not
-  shown at all") is not true for this console. Backend still refuses every
-  write; the mismatch is cosmetic.
-- **M2 — `/admin` nav offers sponsor screens to the assessor, who holds no
-  `SPONSOR_READ`.** `src/surfaces/admin/nav.ts:27-42`: only `assessing` has a
-  `needs` (`BENEFIT_CASE_READ_ANY`). Dashboard, Schedule oversight,
-  Reconciliation oversight, Remittances, Reports and Settings are all shown to
-  the assessor, and every one of them starts from `useSponsorDashboard()`,
-  which 403s for the assessor — so they render as "Loading…" / NotLive dead
-  ends. Only `assessing` works for the assessor.
+### Fixed in blocker 9 (kept for the record — do not re-report as open)
+
+- **M1 — Sponsor console nav shows every screen to every role.** Fixed:
+  `CONSOLE_NAV` items now carry a `needs` permission and the console filters
+  on it, so a role is not offered a screen it may not use.
+- **M2 — `/admin` nav offers sponsor screens to the assessor.** Fixed:
+  `admin/nav.ts` gates every item on its permission; the assessor sees only
+  `assessing`.
 - **M3 — Ops is offered sponsor screens the dashboard endpoint refuses.**
-  Same nav as M2, plus the sponsor console: Ops holds `SPONSOR_READ` and the
-  `CSP_ADMIN` scope bypass, so the `/{sponsorId}` reads are allowed — but the
-  UI only ever calls `/sponsors/me/dashboard`, which 403s for an unscoped
-  session (`SessionUser.java:24`). The frontend hides (by breaking) what the
-  backend allows. This is the reported blocker-9 symptom.
+  Fixed: `useSponsorDashboard()` routes Ops to `GET /v1/operations/dashboard`
+  (see ¹ above); the screens load scheme-wide data.
 - **M4 — `/admin` "Tiers, rules and roles" (settings) has no `needs`.**
-  `src/surfaces/admin/nav.ts:38`: the assessor sees it; `ConsoleSettings`
-  (`src/surfaces/console/screens/Admin.tsx:32-46`) calls `useConsoleUsers`
-  (`ROLES_MANAGE`) and `useAuditTrail` (`SPONSOR_READ`), both forbidden for
-  the assessor, so the screen is a NotLive dead end. Ops sees it and it works.
-- **M5 — No route-level permission guard in either console.**
-  `SponsorConsoleApp.tsx:60` and `SchemeAdminApp.tsx:62` check only
-  `signedIn`. Any signed-in console user can open any `/console/*` or
-  `/admin/*` URL; the screen renders and its API calls fail (NotLive) rather
-  than the route refusing. Consequence: a sponsor officer can open `/admin`
-  and see sponsor-scoped screens (allowed by the backend — same endpoints),
-  and an assessor or Ops can open `/console` and see sponsor screens that 403.
+  Fixed: settings is gated on `ROLES_MANAGE`; the assessor no longer sees it.
+- **M5 — No route-level permission guard in either console.** Fixed: both
+  consoles refuse at the route (a `RoleNotAvailable` screen) instead of
+  rendering a NotLive dead end.
 - **M6 — `GET /v1/operations/integration-calls/stuck` is gated by
-  `ROLES_MANAGE`, not by an operations permission.**
-  `api/src/main/java/ng/csp/api/integration/IntegrationController.java:37`.
-  The endpoint's own doc says "Operations only" and "the subject column
-  carries CSP-IDs from every rail, which is exactly what a sponsor must not
-  see" — but Ibrahim (sponsor_admin) holds `ROLES_MANAGE`, so a sponsor-scoped
-  admin passes the gate. No frontend surface calls this endpoint (nothing in
-  `src/` references it), so the exposure is API-only, and the row-level policy
-  underneath may still refuse rows — but the permission gate does not match
-  the documented intent.
+  `ROLES_MANAGE`, not by an operations permission.** Fixed: the method now
+  refuses anyone but `csp_admin` in its body.
+
+### Still open
+
 - **M7 — `ROLES_MANAGE` is read-only in the demo.** The only endpoint it
   gates is `GET /sponsors/{id}/users` (list) plus the stuck-calls read above.
   There is no endpoint to grant, change or revoke a role, so "roles manage"
   currently means "see who can do what", not "change who can do what". The
   Settings screen lists users and their permissions and offers no controls.
+- **M8 — Oversight is silently pinned to the scheme's first sponsor.**
+  Every oversight screen reads `sponsors[0]` (today CSP-114, Federal
+  Ministry of Works) through `useSponsorDashboard()`; there is no sponsor
+  picker. With a second MDA this shows the wrong MDA with no indication.
+  Schedule now names the MDA it is showing (the MDA dropdown, blocker 10);
+  Recon, Money, People and Admin do not yet.
+- **M9 — The joining-review queue has an API but no screen.** `GET`/`POST
+  …/joining/reviews` (`PERM_MEMBERS_MANAGE`) has zero references in `src/`;
+  Ibrahim and Ops have no surface for the review queue.
 
 ## What the frontend gets right
 
 - Every write button is gated by the same permission string the backend
-  checks (`Schedule.tsx`, `Recon.tsx`, `People.tsx`, `Assessing.tsx` — see the
-  matrix). No button is offered that the API would refuse, except through the
-  nav/dead-end cases above.
-- The authorise button additionally disables when the signed-in officer built
-  the batch (`builtByMe`, `Schedule.tsx:347,600`), matching the backend's
-  maker≠checker rule.
+  checks (`Schedule.tsx`, `Recon.tsx`, `People.tsx`, `Assessing.tsx` — see
+  the matrix). On the Schedule screen (blocker 10) the gating is by
+  **hiding**: a role that may not perform an action is not shown the action
+  at all — the upload flow, the batch panel, and the authorise button are
+  rendered only when the session holds the permission. A visible-but-disabled
+  wall of buttons is not acceptable. The one deliberate exception is the
+  maker≠checker rule: Authorise is shown to Musa and disabled with its
+  reason when the batch is not a draft, or when Musa built it — that disable
+  is the control, not a dead end.
+- The MDA field on the Schedule screen is a dropdown fed by the API, never a
+  typed name (blocker 10): a sponsor role sees its own MDA; Ops sees every
+  sponsor under oversight. The value is the exact MDA name string the
+  mandate register and batch build expect.
+- An uploaded schedule is visible to every role that may read it, in any
+  session: the schedule-history list (`GET /v1/sponsors/{sponsorId}/schedules`)
+  shows every upload with its load state and signed roll file; nothing about
+  an upload lives only in the uploader's browser session.
 - The exception form routes to propose or resolve based on the session's
   permissions (`Recon.tsx:487-488`): a preparer gets "Send for approval", an
   approver gets "Resolve and go to next", and the button is disabled when the

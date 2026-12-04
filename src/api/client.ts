@@ -14,7 +14,7 @@ import type {
   JoiningChallenge, JoiningResolved, JoiningStatus, JoiningVerified, Leaver, Ledger, MandateRegister, MandateView, MemberDetail, MemberSummary, MyBenefitCase,
   IngestResult, Paid, PayrollBatches,
   ProtectionCard,
-  ReconcileResult, Reconciliation, RemovedDependant, Remittance, RollFile, Roster, ScheduleBatch, ScheduleRow, SchemeDashboard, Session,
+  ReconcileResult, Reconciliation, RemovedDependant, Remittance, RollFile, Roster, ScheduleBatch, ScheduleLoads, ScheduleRow, SchemeDashboard, Session,
   SponsorBenefitCases, SponsorDashboard, Tokens,
 } from './types'
 import { UserFacingError } from './problems'
@@ -587,6 +587,16 @@ export class CspApi {
 
   scheduleBatch(sponsorId: string, batchId: string): Promise<ScheduleBatch> {
     return this.call('GET', `/v1/sponsors/${sponsorId}/schedules/${batchId}`)
+  }
+
+  /**
+   * Every schedule this sponsor has sent, newest first — the shared home for
+   * an upload. The upload answers with a batch to watch in the uploader's
+   * session only; without this list no other officer could open a schedule
+   * somebody else sent.
+   */
+  scheduleLoads(sponsorId: string): Promise<ScheduleLoads> {
+    return this.call('GET', `/v1/sponsors/${sponsorId}/schedules`)
   }
 
   /**

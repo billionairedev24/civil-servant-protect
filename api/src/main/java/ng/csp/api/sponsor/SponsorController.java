@@ -125,6 +125,22 @@ public class SponsorController {
   }
 
   /**
+   * Every schedule this sponsor has sent, newest first.
+   *
+   * <p>The shared home for an upload. The upload answers with a batch to watch, but that reference
+   * lived only in the uploader's session, so no other officer — operations included — could open a
+   * schedule somebody else sent. The list is the fix: any role that may read this sponsor opens any
+   * row's load state and signed record from it.
+   */
+  @GetMapping("/sponsors/{sponsorId}/schedules")
+  @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")
+  public Map<String, List<SponsorService.ScheduleLoad>> scheduleLoads(
+      SessionUser session, @PathVariable UUID sponsorId) {
+    session.assertSponsorScope(sponsorId);
+    return Map.of("schedules", sponsors.scheduleLoads(sponsorId));
+  }
+
+  /**
    * The money, month by month.
    *
    * <p>Derived from the ledger rather than from a table of its own: the cycle says what was asked

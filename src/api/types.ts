@@ -541,6 +541,36 @@ export interface ScheduleBatch {
 }
 
 /**
+ * One schedule this sponsor has sent, from GET /v1/sponsors/{id}/schedules.
+ *
+ * The shared home for an upload: the upload answers with a batch to watch in
+ * the uploader's session only, so without this list no other officer could
+ * open a schedule somebody else sent. A row opens the load's state and, once
+ * complete, its signed record. `uploadedBy` is the officer's name, null when
+ * the row predates it.
+ */
+export interface ScheduleLoad {
+  batchId: string
+  cycleId: string
+  period: string
+  filename: string | null
+  rowCount: number
+  state: 'staged' | 'complete' | 'failed'
+  stagedCount: number
+  matchedCount: number
+  loadedCount: number
+  startedAt: string | null
+  finishedAt: string | null
+  failure: string | null
+  createdAt: string
+  uploadedBy: string | null
+}
+
+export interface ScheduleLoads {
+  schedules: ScheduleLoad[]
+}
+
+/**
  * The signed record of what was sent and what was taken.
  *
  * Three states, and they are not the same thing. A key and no error: it exists.

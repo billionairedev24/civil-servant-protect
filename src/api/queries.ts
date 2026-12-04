@@ -13,7 +13,7 @@ import type {
   ConsentReadBack, CycleRow, DemoOutbox, IngestResult, Leaver,
   Ledger, MandateRegister, MandateView, MemberDetail, MemberSummary, MyBenefitCase, OutboxMessage, PayrollBatches, ProtectionCard, ReconcileResult, Reconciliation, RollFile,
   Roster,
-  ScheduleBatch, ScheduleRow, SchemeDashboard, SponsorBenefitCases, SponsorDashboard,
+  ScheduleBatch, ScheduleLoads, ScheduleRow, SchemeDashboard, SponsorBenefitCases, SponsorDashboard,
 } from './types'
 
 /**
@@ -59,6 +59,7 @@ export const keys = {
   remittances: (sponsorId: string) => [...keys.sponsor(), 'remittances', sponsorId] as const,
   audit: (sponsorId: string) => [...keys.sponsor(), 'audit', sponsorId] as const,
   scheduleBatch: (batchId: string) => [...keys.sponsor(), 'schedule', batchId] as const,
+  schedules: (sponsorId: string) => [...keys.sponsor(), 'schedules', sponsorId] as const,
   rollFile: (batchId: string) => [...keys.sponsor(), 'roll-file', batchId] as const,
   reconciliation: (sponsorId: string, cycleId: string) =>
     [...keys.sponsor(), 'reconciliation', sponsorId, cycleId] as const,
@@ -729,6 +730,30 @@ export function useScheduleBatch(
     enabled: api !== null && batchId !== null,
     refetchInterval: (query) =>
       query.state.data?.state === 'staged' ? 1_000 : false,
+  })
+}
+
+/**
+ * Every schedule this sponsor has sent, newest first.
+ *
+ * Polled like the dashboard, for the same reason: an upload lands in one
+ * officer's session, and the officer reading this list is usually a
+ * different person — operations, or the next shift — who should see it
+ * within a minute without reloading. The uploader's own client refreshes it
+ * at once: the upload invalidates `keys.sponsor()`, which this key sits
+ * under. The scheme dashboard is not invalidated by the upload — it lives
+ * under `keys.schemeDashboard()`, and only an operations session ever holds
+ * it, so there is nothing to invalidate on the uploader's client; operations
+ * sees the new schedule through this list's own poll, and the dashboard's.
+ */
+export function useScheduleLoads(sponsorId: string): UseQueryResult<ScheduleLoads> {
+  const { api } = useApi()
+  return useQuery({
+    queryKey: keys.schedules(sponsorId),
+    queryFn: () => api!.scheduleLoads(sponsorId),
+    staleTime: 15_000,
+    refetchInterval: 60_000,
+    ...sharedForSponsor(api, sponsorId),
   })
 }
 

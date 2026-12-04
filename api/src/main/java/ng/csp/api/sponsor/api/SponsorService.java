@@ -86,6 +86,33 @@ public interface SponsorService {
   /** Progress, for the console to poll while a load runs. */
   ScheduleLoader.Batch batchStatus(UUID batchId);
 
+  /**
+   * One schedule this sponsor has sent.
+   *
+   * <p>The shared home for an upload: the upload answers with a batch to watch, but that reference
+   * lived only in the uploader's session, so no other officer — operations included — could open a
+   * schedule somebody else sent. The list carries what a row needs to show and to open: the file,
+   * the month, the load's state and counts, and who sent it.
+   */
+  record ScheduleLoad(
+      UUID batchId,
+      UUID cycleId,
+      LocalDate period,
+      String filename,
+      int rowCount,
+      String state,
+      int stagedCount,
+      int matchedCount,
+      int loadedCount,
+      Instant startedAt,
+      Instant finishedAt,
+      String failure,
+      Instant createdAt,
+      String uploadedBy) {}
+
+  /** Every schedule this sponsor has sent, newest first. */
+  List<ScheduleLoad> scheduleLoads(UUID sponsorId);
+
   // ── Reconciliation ─────────────────────────────────────────────────────────
 
   record ExceptionRow(
