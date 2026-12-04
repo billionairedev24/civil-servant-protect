@@ -148,16 +148,10 @@ function Shell() {
 }
 
 function SideNav() {
-  const { screen, go } = useConsole()
-  /* An item the session may not use is not shown at all, rather than shown and
-     refused. A scheme admin who cannot decide benefit cases has no business
-     knowing there is a benefit officer's queue. */
+  const { screen, activeSponsorId, sponsors, isBackOffice, selectSponsor, go } = useConsole()
   const { can } = useAuth()
   const officer = useOfficer()
-  /* The queue counts, from the same reads the screens use — a sidebar that
-     says 57 next to a screen that says 3 is worse than no badge, because it
-     is the number an officer glances at rather than reads. */
-  const { data: dash } = useLive(useSponsorDashboard())
+  const { data: dash } = useLive(useSponsorDashboard(activeSponsorId || undefined))
   const { data: claims } = useLive(useSponsorBenefitCases(dash?.sponsor.id ?? ''))
 
   const badgeFor = (badge?: 'recon' | 'claims') => {
@@ -169,12 +163,12 @@ function SideNav() {
     <nav
       aria-label="Main"
       style={{
-        flex: 'none', width: 224, display: 'flex', flexDirection: 'column',
+        flex: 'none', width: 236, display: 'flex', flexDirection: 'column',
         background: C.white, borderRight: `1px solid ${C.line}`,
         position: 'sticky', top: 0, height: '100dvh',
       }}
     >
-      <div style={{ padding: '17px 16px 15px', borderBottom: `1px solid ${C.line}` }}>
+      <div style={{ padding: '16px 15px 14px', borderBottom: `1px solid ${C.line}` }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <div
             style={{
@@ -196,6 +190,33 @@ function SideNav() {
             <Mono size={9} color={C.g} style={{ letterSpacing: '.1em' }}>SCHEME ADMIN</Mono>
           </div>
         </div>
+        {isBackOffice && sponsors.length > 0 && can('SPONSOR_READ') && (
+          <div style={{ marginTop: 11 }}>
+            <label
+              htmlFor="admin-mda-select"
+              style={{ display: 'block', fontSize: 9.5, fontWeight: 600, letterSpacing: '.1em', color: C.faint, marginBottom: 4 }}
+            >
+              OVERSIGHT MDA ({sponsors.length})
+            </label>
+            <select
+              id="admin-mda-select"
+              aria-label="Select oversight MDA"
+              value={activeSponsorId}
+              onChange={(e) => selectSponsor(e.target.value)}
+              style={{
+                width: '100%', padding: '7px 9px', borderRadius: 8,
+                border: `1px solid ${C.gBorder}`, background: C.gTint,
+                fontSize: 12.5, fontWeight: 600, color: C.gd, fontFamily: 'inherit', cursor: 'pointer',
+              }}
+            >
+              {sponsors.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} ({s.railCode})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
 
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '12px 10px' }}>

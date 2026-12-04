@@ -55,6 +55,61 @@ public class SponsorServiceImpl implements SponsorService {
   }
 
   @Override
+  public List<SponsorSummary> listSponsors(UUID onlySponsorId) {
+    return db.sql(
+            """
+            SELECT s.id, s.name, s.short_name, s.tag, s.type::text AS type,
+                   s.method::text AS method, s.rail_code,
+                   (SELECT count(*)::int FROM members m WHERE m.sponsor_id = s.id) AS members_count,
+                   (SELECT count(*)::int FROM members m WHERE m.sponsor_id = s.id AND m.status = 'enrolled') AS enrolled_count,
+                   COALESCE((SELECT count(*)::bigint FROM reconciliation_exceptions e
+                              JOIN collection_cycles cc ON cc.id = e.cycle_id
+                             WHERE cc.sponsor_id = s.id AND e.resolved_at IS NULL), 0) AS open_exceptions,
+                   c.period AS latest_period,
+                   c.state::text AS latest_cycle_state,
+                   COALESCE(c.scheduled_minor, 0) AS scheduled_minor,
+                   pb.status AS latest_batch_status
+              FROM sponsors s
+              LEFT JOIN LATERAL (
+                SELECT id, period, state, scheduled_minor
+                  FROM collection_cycles
+                 WHERE sponsor_id = s.id
+                 ORDER BY period DESC
+                 LIMIT 1
+              ) c ON true
+              LEFT JOIN LATERAL (
+                SELECT b.status
+                  FROM payroll_batches b
+                  JOIN collection_cycles cc ON cc.id = b.cycle_id
+                 WHERE cc.sponsor_id = s.id AND b.batch_type = 'deduction'
+                 ORDER BY b.payroll_month DESC, b.created_at DESC
+                 LIMIT 1
+              ) pb ON true
+             WHERE (CAST(:onlyId AS uuid) IS NULL OR s.id = CAST(:onlyId AS uuid))
+             ORDER BY s.name
+            """)
+        .param("onlyId", onlySponsorId)
+        .query(
+            (rs, n) ->
+                new SponsorSummary(
+                    rs.getObject("id", UUID.class),
+                    rs.getString("name"),
+                    rs.getString("short_name"),
+                    rs.getString("tag"),
+                    rs.getString("type"),
+                    rs.getString("method"),
+                    rs.getString("rail_code"),
+                    rs.getInt("members_count"),
+                    rs.getInt("enrolled_count"),
+                    rs.getLong("open_exceptions"),
+                    rs.getLong("scheduled_minor"),
+                    rs.getObject("latest_period", LocalDate.class),
+                    rs.getString("latest_cycle_state"),
+                    rs.getString("latest_batch_status")))
+        .list();
+  }
+
+  @Override
   public Dashboard dashboard(UUID sponsorId) {
     var sponsor = sponsorOr404(sponsorId);
 
@@ -265,6 +320,18 @@ public class SponsorServiceImpl implements SponsorService {
 
   @Override
   public List<Remittance> remittances(UUID sponsorId, int limit) {
+    return remittances(sponsorId, null, null, limit);
+  }
+
+  @Override
+  public List<Remittance> remittances(UUID sponsorId, LocalDate from, LocalDate to, int limit) {
+    var start = from == null ? null : from.withDayOfMonth(1);
+    var end = to == null ? null : to.withDayOfMonth(1);
+    if (start != null && end != null && end.isBefore(start)) {
+      var tmp = start;
+      start = end;
+      end = tmp;
+    }
     return db.sql(
             """
             SELECT c.id, c.period, c.state::text AS state, c.rail_ref, c.returned_at,
@@ -277,10 +344,14 @@ public class SponsorServiceImpl implements SponsorService {
                               WHERE e.cycle_id = c.id AND e.resolved_at IS NULL), 0) AS open_exceptions
               FROM collection_cycles c
              WHERE c.sponsor_id = :s
+               AND (CAST(:fromDate AS date) IS NULL OR c.period >= CAST(:fromDate AS date))
+               AND (CAST(:toDate AS date) IS NULL OR c.period <= CAST(:toDate AS date))
              ORDER BY c.period DESC
              LIMIT :limit
             """)
         .param("s", sponsorId)
+        .param("fromDate", start)
+        .param("toDate", end)
         .param("limit", limit)
         .query(
             (rs, n) -> {
@@ -302,6 +373,106 @@ public class SponsorServiceImpl implements SponsorService {
                   rs.getInt("open_exceptions"));
             })
         .list();
+  }
+
+  @Override
+  public ExceptionRangeSummary exceptionsSummary(UUID sponsorId, LocalDate from, LocalDate to) {
+    sponsorOr404(sponsorId);
+    var start = from == null ? null : from.withDayOfMonth(1);
+    var end = to == null ? null : to.withDayOfMonth(1);
+    if (start != null && end != null && end.isBefore(start)) {
+      var tmp = start;
+      start = end;
+      end = tmp;
+    }
+    var byKind = new java.util.LinkedHashMap<String, Object>();
+    var openByKind = new java.util.LinkedHashMap<String, Object>();
+    var resolvedByKind = new java.util.LinkedHashMap<String, Object>();
+    final long[] totals = new long[3];
+    db.sql(
+            """
+            SELECT e.kind::text AS kind,
+                   count(*)::bigint AS total,
+                   count(*) FILTER (WHERE e.resolved_at IS NULL)::bigint AS open_count,
+                   count(*) FILTER (WHERE e.resolved_at IS NOT NULL)::bigint AS resolved_count
+              FROM reconciliation_exceptions e
+              JOIN collection_cycles c ON c.id = e.cycle_id
+             WHERE c.sponsor_id = :s
+               AND (CAST(:fromDate AS date) IS NULL OR c.period >= CAST(:fromDate AS date))
+               AND (CAST(:toDate AS date) IS NULL OR c.period <= CAST(:toDate AS date))
+             GROUP BY e.kind
+             ORDER BY total DESC
+            """)
+        .param("s", sponsorId)
+        .param("fromDate", start)
+        .param("toDate", end)
+        .query(rs -> {
+          var kind = rs.getString("kind");
+          long t = rs.getLong("total");
+          long o = rs.getLong("open_count");
+          long r = rs.getLong("resolved_count");
+          byKind.put(kind, t);
+          openByKind.put(kind, o);
+          resolvedByKind.put(kind, r);
+          totals[0] += t;
+          totals[1] += o;
+          totals[2] += r;
+        });
+    return new ExceptionRangeSummary(totals[0], totals[1], totals[2], byKind, openByKind, resolvedByKind);
+  }
+
+  @Override
+  public List<DataExchange> exchanges(UUID sponsorId) {
+    sponsorOr404(sponsorId);
+    var list = new java.util.ArrayList<DataExchange>();
+    db.sql(
+            """
+            SELECT b.id, b.payroll_month, b.mda, b.line_count, b.total_amount_minor,
+                   b.hash_total, b.status, b.submitted_at, b.created_at,
+                   COUNT(l.id) FILTER (WHERE l.status IN ('matched', 'partial'))::int AS returned_lines,
+                   COALESCE(SUM(l.actual_amount_minor), 0)::bigint AS received_minor
+              FROM payroll_batches b
+              JOIN collection_cycles c ON c.id = b.cycle_id
+              LEFT JOIN payroll_batch_lines l ON l.batch_id = b.id
+             WHERE c.sponsor_id = :s
+             GROUP BY b.id
+             ORDER BY COALESCE(b.submitted_at, b.created_at) DESC
+             LIMIT 40
+            """)
+        .param("s", sponsorId)
+        .query(rs -> {
+          var id = rs.getObject("id", UUID.class);
+          var period = rs.getObject("payroll_month", LocalDate.class);
+          var mda = rs.getString("mda");
+          var count = rs.getInt("line_count");
+          var total = rs.getLong("total_amount_minor");
+          var hash = rs.getString("hash_total");
+          var status = rs.getString("status");
+          var submittedAt = Rows.instant(rs, "submitted_at");
+          var createdAt = Rows.instant(rs, "created_at");
+          int retLines = rs.getInt("returned_lines");
+          long recMinor = rs.getLong("received_minor");
+          if ("remitted".equals(status) || "reconciled".equals(status)) {
+            list.add(
+                new DataExchange(
+                    id, "inbound", "IPPIS -> CSP", period, mda, retLines > 0 ? retLines : count,
+                    recMinor > 0 ? recMinor : total, hash, status,
+                    submittedAt != null ? submittedAt : createdAt,
+                    "Return remittance received & matched line by line"));
+          }
+          list.add(
+              new DataExchange(
+                  id, "outbound", "CSP -> MDA / IPPIS", period, mda, count, total, hash, status,
+                  submittedAt != null ? submittedAt : createdAt,
+                  "submitted".equals(status)
+                      ? "Deduction instruction dispatched; awaiting IPPIS return extract"
+                      : "draft".equals(status)
+                          ? "Prepared outbound batch awaiting checker authorisation"
+                          : "authorised".equals(status)
+                              ? "Authorised instruction ready for dispatch to IPPIS"
+                              : "Deduction instruction sent to IPPIS payroll unit"));
+        });
+    return list;
   }
 
   @Override
@@ -543,7 +714,13 @@ public class SponsorServiceImpl implements SponsorService {
   // ── Roster, roles, audit ───────────────────────────────────────────────────
 
   @Override
-  public Roster roster(UUID sponsorId, String search, int limit) {
+  public Roster roster(UUID sponsorId, String search, String filter, int page, int limit) {
+    String cleanSearch = (search == null || search.isBlank()) ? null : search.trim();
+    String cleanFilter = (filter == null || filter.isBlank()) ? "all" : filter.trim().toLowerCase();
+    int safePage = Math.max(0, page);
+    int safeLimit = Math.clamp(limit, 1, 200);
+    int offset = safePage * safeLimit;
+
     var members =
         db.sql(
                 """
@@ -552,23 +729,9 @@ public class SponsorServiceImpl implements SponsorService {
                        m.member_since,
                        c.status::text AS collection_state,
                        c.period       AS last_period,
-                       /*
-                        * A column, not a subquery. A sponsor may not read
-                        * beneficiaries, and a subquery under that policy does
-                        * not fail — it returns nothing, so every member read as
-                        * unnominated. The flag is maintained by trigger on a row
-                        * the sponsor can see. See V10.
-                        */
                        m.has_payee_beneficiary AS has_beneficiary,
                        m.left_payroll_on, m.grace_until
                   FROM members m
-                  /*
-                   * The most recent contribution, whatever its state. LATERAL
-                   * rather than a join on a grouped subquery: this runs once per
-                   * row of the page being shown, which at fifty rows is fifty
-                   * index lookups, where the grouped version scans every
-                   * contribution the sponsor has ever had.
-                   */
                   LEFT JOIN LATERAL (
                     SELECT status, period FROM contributions
                      WHERE member_id = m.id
@@ -580,12 +743,20 @@ public class SponsorServiceImpl implements SponsorService {
                         OR m.display_name ILIKE '%' || CAST(:q AS text) || '%'
                         OR m.csp_id       ILIKE '%' || CAST(:q AS text) || '%'
                         OR m.service_no   ILIKE '%' || CAST(:q AS text) || '%')
-                 ORDER BY m.display_name
-                 LIMIT :limit
+                   AND (
+                     :f = 'all'
+                     OR (:f = 'paid' AND c.status = 'confirmed')
+                     OR (:f = 'not_deducted' AND c.status IS DISTINCT FROM 'confirmed' AND m.left_payroll_on IS NULL)
+                     OR (:f = 'no_beneficiary' AND NOT m.has_payee_beneficiary)
+                   )
+                 ORDER BY m.display_name, m.id
+                 LIMIT :limit OFFSET :offset
                 """)
             .param("s", sponsorId)
-            .param("q", search)
-            .param("limit", limit)
+            .param("q", cleanSearch)
+            .param("f", cleanFilter)
+            .param("limit", safeLimit)
+            .param("offset", offset)
             .query(
                 (rs, n) ->
                     new RosterMember(
@@ -604,26 +775,38 @@ public class SponsorServiceImpl implements SponsorService {
                         rs.getObject("grace_until", LocalDate.class)))
             .list();
 
-    /*
-     * Counts over the whole roster, not over the page.
-     *
-     * A chip saying "12 not deducted" when the list is showing fifty of 8,440
-     * has to mean twelve on the sponsor, or it is telling an officer their
-     * problem is smaller than it is.
-     */
+    var total =
+        db.sql(
+                """
+                SELECT count(*)::int
+                  FROM members m
+                  LEFT JOIN LATERAL (
+                    SELECT status FROM contributions
+                     WHERE member_id = m.id ORDER BY period DESC LIMIT 1
+                  ) c ON true
+                 WHERE m.sponsor_id = :s
+                   AND (CAST(:q AS text) IS NULL
+                        OR m.display_name ILIKE '%' || CAST(:q AS text) || '%'
+                        OR m.csp_id       ILIKE '%' || CAST(:q AS text) || '%'
+                        OR m.service_no   ILIKE '%' || CAST(:q AS text) || '%')
+                   AND (
+                     :f = 'all'
+                     OR (:f = 'paid' AND c.status = 'confirmed')
+                     OR (:f = 'not_deducted' AND c.status IS DISTINCT FROM 'confirmed' AND m.left_payroll_on IS NULL)
+                     OR (:f = 'no_beneficiary' AND NOT m.has_payee_beneficiary)
+                   )
+                """)
+            .param("s", sponsorId)
+            .param("q", cleanSearch)
+            .param("f", cleanFilter)
+            .query(Integer.class)
+            .single();
+
     var counts =
         db.sql(
                 """
                 SELECT count(*)::int AS all_members,
                        count(*) FILTER (WHERE c.status = 'confirmed')::int AS paid,
-                       /*
-                        * Leavers excluded. Somebody who came off the payroll in
-                        * August is not a collection that failed — they have
-                        * left the payroll, which is a different screen and a
-                        * different piece of work. Counting them here puts a
-                        * number in front of an officer that they cannot act on
-                        * and cannot make go down.
-                        */
                        count(*) FILTER (WHERE c.status IS DISTINCT FROM 'confirmed'
                                           AND m.left_payroll_on IS NULL)::int
                          AS not_deducted,
@@ -646,7 +829,7 @@ public class SponsorServiceImpl implements SponsorService {
                         rs.getInt("no_beneficiary")))
             .single();
 
-    return new Roster(members, counts);
+    return new Roster(members, counts, safePage, safeLimit, total);
   }
 
   @Override
@@ -774,7 +957,7 @@ public class SponsorServiceImpl implements SponsorService {
                     new MemberConsent(
                         rs.getObject("id", UUID.class),
                         rs.getString("tier_id"),
-                        rs.getObject("given_at", Instant.class),
+                        Rows.instant(rs, "given_at"),
                         rs.getString("method")))
             .optional()
             .orElse(null);
@@ -860,7 +1043,10 @@ public class SponsorServiceImpl implements SponsorService {
     return db.sql(
             """
             SELECT id, full_name, email, role::text AS role, last_seen_at, disabled_at
-              FROM users WHERE sponsor_id = :s ORDER BY full_name
+              FROM users
+             WHERE sponsor_id = :s
+                OR (sponsor_id IS NULL AND role::text IN ('sponsor_preparer', 'sponsor_approver', 'sponsor_viewer', 'sponsor_admin', 'csp_admin'))
+             ORDER BY full_name
             """)
         .param("s", sponsorId)
         .query(

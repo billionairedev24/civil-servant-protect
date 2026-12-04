@@ -5,6 +5,7 @@ import {
   BatchStatusChart,
   BenefitCasesByStatusChart,
   ExceptionsByKindChart,
+  MdaComparisonChart,
   MonthlyContributionsChart,
 } from '../../../components/charts'
 import { Kicker, Mono } from '../../../components/primitives'
@@ -34,8 +35,8 @@ function lastSeen(at: string | null): string {
 }
 
 export function ConsoleSettings() {
-  const { profile, sponsor } = useConsole()
-  const { data: dash } = useLive(useSponsorDashboard())
+  const { activeSponsorId, profile, sponsor } = useConsole()
+  const { data: dash } = useLive(useSponsorDashboard(activeSponsorId || undefined))
   const { data: people, failed } = useLive(useConsoleUsers(dash?.sponsor.id ?? ''))
   const { data: trail } = useLive(useAuditTrail(dash?.sponsor.id ?? ''))
   if (!dash || !people || !trail) {
@@ -48,7 +49,7 @@ export function ConsoleSettings() {
   }
 
   const settings = [
-    { k: 'Deduction code', v: profile.code, note: 'Quoted on every row of the schedule' },
+    { k: 'Deduction code', v: dash.sponsor.tag || profile.code, note: 'Quoted on every row of the schedule' },
     { k: 'Payroll cut-off', v: '5th', note: 'Schedule must be with them by this date' },
     { k: 'Expected return', v: '28th', note: 'When the file should come back' },
     { k: 'Grace period', v: '60 days', note: 'Before membership ends for non-payment' },
@@ -58,7 +59,7 @@ export function ConsoleSettings() {
     <>
       <PageTitle>Sponsor settings</PageTitle>
       <PageSub style={{ lineHeight: 1.55, maxWidth: 640 }}>
-        Who can act on behalf of {sponsor?.org ?? 'this sponsor'}, and the details that decide how money is collected.
+        Who can act on behalf of {dash.sponsor.name ?? sponsor?.org ?? 'this MDA'}, and the details that decide how money is collected.
       </PageSub>
       {/* Roles are read-only in the demo: there is no endpoint to grant,
           change or revoke a role, so this screen lists who can do what and
@@ -220,38 +221,86 @@ export function ConsoleSettings() {
  * then hands back a single month is a file somebody sends an auditor under the
  * wrong name.
  */
-function recentMonths(): { label: string; period: string }[] {
+type RangePreset = '3m' | '6m' | '12m' | 'ytd' | 'all' | 'custom'
+
+function ymOffset(monthsBack: number): string {
   const now = new Date()
-  return [0, 1, 2, 3].map((back) => {
-    const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1))
-    return {
-      label: `${LONG_MONTHS[month.getUTCMonth()]} ${month.getUTCFullYear()}`,
-      period: month.toISOString().slice(0, 10),
-    }
-  })
+  const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - monthsBack, 1))
+  return d.toISOString().slice(0, 7)
 }
 
+function monthLabel(ym: string): string {
+  if (!ym || ym.length < 7) return ''
+  const [y, m] = ym.split('-').map(Number)
+  if (!y || !m) return ym
+  return `${LONG_MONTHS[m - 1] ?? ''} ${y}`
+}
+
+const PRESETS: { id: Exclude<RangePreset, 'custom'>; label: string }[] = [
+  { id: '3m', label: 'Last 3M' },
+  { id: '6m', label: 'Last 6M' },
+  { id: '12m', label: 'Last 12M' },
+  { id: 'ytd', label: 'Year to date' },
+  { id: 'all', label: 'All history' },
+]
+
 export function ConsoleReports() {
-  const { period, set } = useConsole()
-  const { data: dash } = useLive(useSponsorDashboard())
-  const report = useReport(dash?.sponsor.id ?? '')
+  const { activeSponsorId, isBackOffice, sponsors, selectSponsor } = useConsole()
+  const { data: dash } = useLive(useSponsorDashboard(activeSponsorId || undefined))
+  const sponsorId = dash?.sponsor.id ?? ''
+  const report = useReport(sponsorId)
   const [taking, setTaking] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
-  const months = recentMonths()
-  const chosen = months[period] ?? months[0]
+
+  const [preset, setPreset] = useState<RangePreset>('12m')
+  const [fromMonth, setFromMonth] = useState<string>(() => ymOffset(11))
+  const [toMonth, setToMonth] = useState<string>(() => ymOffset(0))
+
+  const applyPreset = (id: Exclude<RangePreset, 'custom'>) => {
+    setPreset(id)
+    const nowYm = ymOffset(0)
+    if (id === '3m') {
+      setFromMonth(ymOffset(2))
+      setToMonth(nowYm)
+    } else if (id === '6m') {
+      setFromMonth(ymOffset(5))
+      setToMonth(nowYm)
+    } else if (id === '12m') {
+      setFromMonth(ymOffset(11))
+      setToMonth(nowYm)
+    } else if (id === 'ytd') {
+      setFromMonth(`${nowYm.slice(0, 4)}-01`)
+      setToMonth(nowYm)
+    } else {
+      setFromMonth('')
+      setToMonth('')
+    }
+  }
+
+  const fromDate = fromMonth ? `${fromMonth}-01` : undefined
+  const toDate = toMonth ? `${toMonth}-01` : undefined
+  const rangeSummary =
+    preset === 'all' || (!fromMonth && !toMonth)
+      ? 'All history'
+      : fromMonth && toMonth
+        ? `${monthLabel(fromMonth)} – ${monthLabel(toMonth)}`
+        : fromMonth
+          ? `From ${monthLabel(fromMonth)}`
+          : `Through ${monthLabel(toMonth)}`
 
   /*
    * A download, from a response that needed a bearer token.
-   *
-   * The file cannot be an ordinary link: a URL that works without a header is
-   * an export anybody with the address can take. So it is fetched like every
-   * other call and handed to the browser as a blob.
    */
   const take = (kind: string) => {
     setProblem(null)
     setTaking(kind)
     report.mutate(
-      { kind, period: chosen.period },
+      {
+        kind,
+        from: fromDate,
+        to: toDate,
+        period: !fromDate && !toDate ? `${ymOffset(0)}-01` : undefined,
+      },
       {
         onSuccess: ({ filename, csv }) => {
           const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
@@ -268,38 +317,124 @@ export function ConsoleReports() {
     )
   }
 
-  const sponsorId = dash?.sponsor.id ?? ''
-
   return (
     <>
       <PageTitle>Reports</PageTitle>
-      <PageSub style={{ lineHeight: 1.55, maxWidth: 660 }}>
-        Collections, payroll batches, cycle exceptions, and year-end audit exports for your sponsor.
+      <PageSub style={{ lineHeight: 1.55, maxWidth: 680 }}>
+        Collections trajectory, batch pipeline, exception resolution, benefit funnel, and audit exports
+        {dash ? ` · ${dash.sponsor.name}` : ''}.
       </PageSub>
 
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 20, alignItems: 'center' }}>
-        <Kicker size={9.5}>PERIOD</Kicker>
-        {months.map((month, i) => {
-          const on = period === i
-          return (
-            <button
-              key={month.period}
-              type="button"
-              className="chip"
-              onClick={() => set({ period: i })}
-              style={{
-                padding: '8px 13px', borderRadius: 999,
-                border: `1.5px solid ${on ? C.g : C.line3}`,
-                background: on ? C.gTint : C.white,
-                color: on ? C.gd : C.ink,
-                fontSize: 12.5, fontWeight: on ? 600 : 500,
-              }}
-            >
-              {month.label}
-            </button>
-          )
-        })}
-      </div>
+      <Panel pad={14} style={{ marginTop: 18 }}>
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            <Kicker size={9.5} style={{ marginRight: 4 }}>DATE RANGE</Kicker>
+            {PRESETS.map((p) => {
+              const on = preset === p.id
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="chip"
+                  onClick={() => applyPreset(p.id)}
+                  style={{
+                    padding: '7px 12px',
+                    borderRadius: 999,
+                    border: `1.5px solid ${on ? C.g : C.line3}`,
+                    background: on ? C.gTint : C.white,
+                    color: on ? C.gd : C.ink,
+                    fontSize: 12.5,
+                    fontWeight: on ? 600 : 500,
+                  }}
+                >
+                  {p.label}
+                </button>
+              )
+            })}
+          </div>
+
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <label htmlFor="report-from-month" style={{ fontSize: 12, fontWeight: 600, color: C.mut }}>
+                From
+              </label>
+              <input
+                id="report-from-month"
+                type="month"
+                value={fromMonth}
+                max={toMonth || undefined}
+                onChange={(e) => {
+                  setPreset('custom')
+                  setFromMonth(e.target.value)
+                }}
+                style={{
+                  height: 36,
+                  padding: '0 10px',
+                  borderRadius: 8,
+                  border: `1px solid ${C.line3}`,
+                  background: C.white,
+                  fontSize: 12.5,
+                  color: C.ink,
+                }}
+              />
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <label htmlFor="report-to-month" style={{ fontSize: 12, fontWeight: 600, color: C.mut }}>
+                To
+              </label>
+              <input
+                id="report-to-month"
+                type="month"
+                value={toMonth}
+                min={fromMonth || undefined}
+                onChange={(e) => {
+                  setPreset('custom')
+                  setToMonth(e.target.value)
+                }}
+                style={{
+                  height: 36,
+                  padding: '0 10px',
+                  borderRadius: 8,
+                  border: `1px solid ${C.line3}`,
+                  background: C.white,
+                  fontSize: 12.5,
+                  color: C.ink,
+                }}
+              />
+            </div>
+
+            {isBackOffice && sponsors.length > 1 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <label htmlFor="reports-mda-select" style={{ fontSize: 12, fontWeight: 600, color: C.mut }}>
+                  MDA
+                </label>
+                <select
+                  id="reports-mda-select"
+                  value={sponsorId}
+                  onChange={(e) => selectSponsor(e.target.value)}
+                  style={{
+                    height: 36,
+                    padding: '0 10px',
+                    borderRadius: 8,
+                    border: `1px solid ${C.line3}`,
+                    background: C.white,
+                    fontSize: 12.5,
+                    fontWeight: 600,
+                    color: C.ink,
+                  }}
+                >
+                  {sponsors.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} ({s.tag})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+        </div>
+      </Panel>
 
       {problem && (
         <div
@@ -314,11 +449,12 @@ export function ConsoleReports() {
         </div>
       )}
 
-      {/* Analytics bento: each chart owns its SPONSOR_READ gate and waits for a
-          valid sponsor UUID, so unauthorized roles see nothing and no 403 fires. */}
-      <Kicker size={9.5} style={{ marginTop: 24 }}>ANALYTICS OVERVIEW</Kicker>
+      {/* Analytics bento: distinct visualizations across the selected [from, to] range */}
+      <Kicker size={9.5} style={{ marginTop: 22 }}>
+        ANALYTICS OVERVIEW · {rangeSummary.toUpperCase()}
+      </Kicker>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 9 }}>
-        <MonthlyContributionsChart sponsorId={sponsorId} />
+        <MonthlyContributionsChart sponsorId={sponsorId} from={fromDate} to={toDate} />
         <div
           style={{
             display: 'grid',
@@ -327,14 +463,17 @@ export function ConsoleReports() {
             alignItems: 'stretch',
           }}
         >
-          <BatchStatusChart sponsorId={sponsorId} />
-          <ExceptionsByKindChart sponsorId={sponsorId} />
+          <BatchStatusChart sponsorId={sponsorId} from={fromDate} to={toDate} />
+          <ExceptionsByKindChart sponsorId={sponsorId} from={fromDate} to={toDate} />
           <BenefitCasesByStatusChart scope="sponsor" sponsorId={sponsorId} />
         </div>
+        {isBackOffice && (
+          <MdaComparisonChart activeSponsorId={sponsorId} onSelectSponsor={selectSponsor} />
+        )}
       </div>
 
       <Kicker size={9.5} style={{ marginTop: 26 }}>
-        AUDIT EXPORTS · {chosen.label.toUpperCase()}
+        AUDIT EXPORTS · {rangeSummary.toUpperCase()}
       </Kicker>
       <div
         style={{

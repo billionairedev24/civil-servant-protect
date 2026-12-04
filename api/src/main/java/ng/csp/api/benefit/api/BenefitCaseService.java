@@ -143,7 +143,13 @@ public interface BenefitCaseService {
 
   public record QueueItem(
       String ref, String status, Instant reportedAt,
-      String memberName, String cspId, int outstandingDocs) {}
+      String memberName, String cspId, int outstandingDocs, String mda) {
+    public QueueItem(
+        String ref, String status, Instant reportedAt,
+        String memberName, String cspId, int outstandingDocs) {
+      this(ref, status, reportedAt, memberName, cspId, outstandingDocs, null);
+    }
+  }
 
   /** The benefit officer's queue. A different role, and a different organisation. */
   public List<QueueItem> queue();

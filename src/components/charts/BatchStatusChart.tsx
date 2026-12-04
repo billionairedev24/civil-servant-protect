@@ -5,7 +5,7 @@ import { ChartCard } from './ChartCard'
 import { Donut } from './svg'
 
 /**
- * Payroll batches by lifecycle status: draft → authorised → submitted → remitted → reconciled.
+ * Payroll batches by lifecycle status: draft -> authorised -> submitted -> remitted -> reconciled.
  */
 const BATCH_COLORS: Record<string, string> = {
   draft: C.line9,
@@ -15,22 +15,30 @@ const BATCH_COLORS: Record<string, string> = {
   reconciled: C.g,
 }
 
-export function BatchStatusChart({ sponsorId }: { sponsorId: string }) {
-  const { allowed, loading, failed, data } = useBatchStatusCounts(sponsorId)
+export function BatchStatusChart({
+  sponsorId,
+  from,
+  to,
+}: {
+  sponsorId: string
+  from?: string
+  to?: string
+}) {
+  const { allowed, loading, failed, data } = useBatchStatusCounts(sponsorId, { from, to })
   if (!allowed) return null
   if (loading) {
-    return <ChartCard title="BATCHES BY STATUS" state="loading" />
+    return <ChartCard title="BATCH PIPELINE BY STAGE" state="loading" />
   }
   if (failed) {
-    return <ChartCard title="BATCHES BY STATUS" state="failed" />
+    return <ChartCard title="BATCH PIPELINE BY STAGE" state="failed" />
   }
   if (!data) return null
   if (data.total === 0) {
     return (
       <ChartCard
-        title="BATCHES BY STATUS"
+        title="BATCH PIPELINE BY STAGE"
         state="empty"
-        emptyText="No batches built yet — the first batch appears here once a preparer builds it."
+        emptyText="No payroll batches inside the selected date range."
       />
     )
   }
@@ -41,14 +49,14 @@ export function BatchStatusChart({ sponsorId }: { sponsorId: string }) {
     color: BATCH_COLORS[status] ?? C.mut,
   }))
   const reconciled = data.counts.find((c) => c.status === 'reconciled')?.count ?? 0
-  const summary = `Payroll batches by status: ${segments
+  const summary = `Payroll batches by stage: ${segments
     .map((s) => `${s.value} ${s.label.toLowerCase()}`)
-    .join(', ')}. ${data.total} batches in total.`
+    .join(', ')}. ${data.total} batches in range.`
 
   return (
     <ChartCard
-      title="BATCHES BY STATUS"
-      sub={`${data.total} batches from draft to reconciled`}
+      title="BATCH PIPELINE BY STAGE"
+      sub={`${data.total} payroll batches from draft to reconciled`}
       kpi={{
         value: `${reconciled}/${data.total}`,
         label: 'reconciled',

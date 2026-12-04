@@ -96,10 +96,14 @@ public class RlsScopeFilter extends OncePerRequestFilter {
           : RlsScope.forMember(UUID.fromString(memberId));
     }
 
-    // A console token from Keycloak does not carry our sponsor id — it carries
-    // the rail code the realm knows. CurrentUser resolves that, so the scope is
-    // set there instead, once we know which sponsor it maps to.
+    // CSP back-office staff (either CSP_ADMIN or unscoped sponsor-side operators
+    // with no sponsor_id claim) work across participating MDAs via /{sponsorId}
+    // endpoints guarded by assertSponsorScope and role permissions. A single-MDA
+    // officer carrying sponsor_id on their token remains strictly row-isolated.
     var sponsorId = jwt.getClaimAsString(TokenService.CLAIM_SPONSOR_ID);
-    return sponsorId == null ? RlsScope.none() : RlsScope.forSponsor(UUID.fromString(sponsorId));
+    if (sponsorId != null && !sponsorId.isBlank()) {
+      return RlsScope.forSponsor(UUID.fromString(sponsorId));
+    }
+    return role.isSponsorSide() ? RlsScope.system() : RlsScope.none();
   }
 }

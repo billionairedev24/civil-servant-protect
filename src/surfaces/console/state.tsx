@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useMemo, useState } from 'react'
-import { useSponsorDashboard } from '../../api/queries'
+import { useAuth } from '../../api/auth'
+import { useSponsorDashboard, useSponsors } from '../../api/queries'
 import { sponsorFromDashboard, type Sponsor, type SponsorId } from '../../api/sponsor'
+import type { SponsorSummary } from '../../api/types'
 import { CONSOLE_PROFILE, type ConsoleProfile } from './data'
 import type { ConsoleScreen } from './nav'
 
@@ -30,6 +32,13 @@ export interface ConsoleCtx extends ConsoleStateShape {
   screen: ConsoleScreen
   /** Null until the dashboard loads — the sponsor comes from the API. */
   sponsor: Sponsor | null
+  /** Active MDA UUID in the workspace. Empty string until loaded. */
+  activeSponsorId: string
+  /** Participating MDAs this officer may work on. */
+  sponsors: SponsorSummary[]
+  /** True when the signed-in user is CSP back-office staff operating across MDAs. */
+  isBackOffice: boolean
+  selectSponsor: (sponsorId: string) => void
   profile: ConsoleProfile
   set: (patch: Partial<ConsoleStateShape>) => void
   go: (screen: ConsoleScreen) => void
@@ -41,6 +50,14 @@ export function useConsole(): ConsoleCtx {
   const ctx = useContext(Ctx)
   if (!ctx) throw new Error('useConsole must be used inside <ConsoleStateProvider>')
   return ctx
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function initialMdaParam(): string | null {
+  if (typeof window === 'undefined') return null
+  const val = new URLSearchParams(window.location.search).get('mda')
+  return val && UUID_RE.test(val) ? val : null
 }
 
 export function ConsoleStateProvider({
@@ -57,22 +74,61 @@ export function ConsoleStateProvider({
   demo?: { late: boolean; offline: boolean; sun: boolean }
   children: React.ReactNode
 }) {
+  const { session, can } = useAuth()
   const [state, setState] = useState<ConsoleStateShape>({ ...INITIAL, late: demo?.late ?? false })
-  const { data: dash } = useSponsorDashboard()
+  const [pickedSponsorId, setPickedSponsorId] = useState<string | null>(initialMdaParam)
+
+  const { data: sponsorList } = useSponsors()
+  const sponsors = sponsorList?.sponsors ?? []
+  const isBackOffice = session != null && session.sponsorId == null && can('SPONSOR_READ')
+
+  const activeSponsorId = useMemo(() => {
+    if (session?.sponsorId) return session.sponsorId
+    if (pickedSponsorId && sponsors.some((s) => s.id === pickedSponsorId)) return pickedSponsorId
+    return sponsors[0]?.id ?? ''
+  }, [session?.sponsorId, pickedSponsorId, sponsors])
+
+  const { data: dash } = useSponsorDashboard(activeSponsorId || undefined)
+
+  const selectSponsor = useCallback(
+    (nextId: string) => {
+      if (session?.sponsorId) return
+      setPickedSponsorId(nextId)
+      if (typeof window !== 'undefined') {
+        const url = new URL(window.location.href)
+        url.searchParams.set('mda', nextId)
+        window.history.replaceState({}, '', url.pathname + url.search)
+      }
+    },
+    [session?.sponsorId],
+  )
 
   const set = useCallback((patch: Partial<ConsoleStateShape>) => setState((s) => ({ ...s, ...patch })), [])
   const go = navigate
 
   const value = useMemo<ConsoleCtx>(() => {
+    const baseProfile = CONSOLE_PROFILE[sponsorId]
+    const resolvedSponsor = dash ? sponsorFromDashboard(dash.sponsor) : null
+    const profile: ConsoleProfile = resolvedSponsor
+      ? {
+          ...baseProfile,
+          code: resolvedSponsor.rail,
+          codeNote: `IPPIS deduction code ${resolvedSponsor.rail} · ${resolvedSponsor.org}. Every row sent or returned for this ministry must quote it.`,
+        }
+      : baseProfile
     return {
       ...state,
       screen,
-      sponsor: dash ? sponsorFromDashboard(dash.sponsor) : null,
-      profile: CONSOLE_PROFILE[sponsorId],
+      sponsor: resolvedSponsor,
+      activeSponsorId: activeSponsorId || dash?.sponsor.id || '',
+      sponsors,
+      isBackOffice,
+      selectSponsor,
+      profile,
       set,
       go,
     }
-  }, [state, screen, sponsorId, dash, set, go])
+  }, [state, screen, sponsorId, dash, activeSponsorId, sponsors, isBackOffice, selectSponsor, set, go])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

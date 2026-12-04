@@ -1,6 +1,8 @@
 import { friendly, UserFacingError } from '../../../api/problems'
 import { useState } from 'react'
 import { Icon } from '../../../components/Icon'
+import { Pagination } from '../../../components/Pagination'
+import { Sheet } from '../../../components/Sheet'
 import { BenefitCasesByStatusChart } from '../../../components/charts'
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
@@ -52,6 +54,8 @@ export function ConsoleAssessing() {
   const { can } = useAuth()
   const { data: queue, failed } = useLive(useBenefitCaseQueue())
   const [openRef, setOpenRef] = useState<string | null>(null)
+  const [page, setPage] = useState(0)
+  const pageSize = 10
   if (!queue) {
     return (
       <>
@@ -68,11 +72,17 @@ export function ConsoleAssessing() {
   const toDecide = queue.cases.filter((c) => c.status === 'verifying').length
   const toPay = queue.cases.filter((c) => c.status === 'approved').length
 
+  const totalPages = Math.max(1, Math.ceil(queue.cases.length / pageSize))
+  const safePage = Math.min(page, totalPages - 1)
+  const pagedCases = queue.cases.slice(safePage * pageSize, (safePage + 1) * pageSize)
+  const openIdx = openRef ? queue.cases.findIndex((c) => c.ref === openRef) : -1
+  const openCaseSummary = openIdx >= 0 ? queue.cases[openIdx] : null
+
   return (
     <>
       <PageTitle>Benefit cases to decide</PageTitle>
       <PageSub style={{ lineHeight: 1.55, maxWidth: 680 }}>
-        Every benefit case in the scheme, oldest first. Deciding one and paying it are two permissions
+        Every benefit case across participating MDAs, oldest first. Deciding one and paying it are two permissions
         held by two people — the database enforces that separately, so a console that offered both to
         one account would still be refused.
       </PageSub>
@@ -94,23 +104,18 @@ export function ConsoleAssessing() {
 
       {failed && <NotLive what="This queue" />}
 
-      {/* Benefit cases by status, scheme-wide — the chart owns its role gate,
-          so a role without BENEFIT_CASE_READ_ANY sees nothing here and no
-          query fires. Case volumes only; the queue carries no amounts. */}
       <div style={{ marginTop: 18 }}>
         <BenefitCasesByStatusChart scope="scheme" />
       </div>
 
       <Kicker size={9.5} style={{ marginTop: 24 }}>THE QUEUE</Kicker>
       <div style={{ marginTop: 9, display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {queue.cases.map((benefitCase) => (
+        {pagedCases.map((benefitCase) => (
           <QueueRow
             key={benefitCase.ref}
             benefitCase={benefitCase}
             open={openRef === benefitCase.ref}
             onToggle={() => setOpenRef(openRef === benefitCase.ref ? null : benefitCase.ref)}
-            mayDecide={mayDecide}
-            mayPay={mayPay}
           />
         ))}
         {queue.cases.length === 0 && (
@@ -119,6 +124,27 @@ export function ConsoleAssessing() {
           </div>
         )}
       </div>
+
+      {queue.cases.length > pageSize && (
+        <Pagination page={safePage} pageSize={pageSize} total={queue.cases.length} noun="cases" onPageChange={setPage} />
+      )}
+
+      <Sheet
+        open={openRef !== null}
+        onClose={() => setOpenRef(null)}
+        kicker="BENEFIT CASE"
+        title={openCaseSummary ? `Late ${openCaseSummary.memberName}` : (openRef ?? 'Benefit case')}
+        subtitle={
+          openCaseSummary
+            ? `${openCaseSummary.ref} · ${openCaseSummary.cspId}${openCaseSummary.mda ? ` · ${openCaseSummary.mda}` : ''}`
+            : undefined
+        }
+        positionLabel={openIdx >= 0 ? `Case ${openIdx + 1} of ${queue.cases.length}` : undefined}
+        onPrev={openIdx > 0 ? () => setOpenRef(queue.cases[openIdx - 1].ref) : undefined}
+        onNext={openIdx >= 0 && openIdx < queue.cases.length - 1 ? () => setOpenRef(queue.cases[openIdx + 1].ref) : undefined}
+      >
+        {openRef && <BenefitCaseDetail key={openRef} caseRef={openRef} mayDecide={mayDecide} mayPay={mayPay} />}
+      </Sheet>
     </>
   )
 }
@@ -127,52 +153,50 @@ function QueueRow({
   benefitCase,
   open,
   onToggle,
-  mayDecide,
-  mayPay,
 }: {
   benefitCase: BenefitCaseQueueItem
   open: boolean
   onToggle: () => void
-  mayDecide: boolean
-  mayPay: boolean
 }) {
   const look = stateLook(benefitCase.status)
   const skin = SKIN[look.tone]
 
   return (
-    <div style={{ border: `1px solid ${open ? C.line3 : skin.bc}`, borderRadius: 11, background: C.white }}>
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={open}
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      style={{
+        width: '100%', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap',
+        padding: 15,
+        border: open ? `1.5px solid ${C.g}` : `1px solid ${skin.bc}`,
+        borderRadius: 11,
+        background: open ? C.gTint : C.white,
+        cursor: 'pointer', textAlign: 'left',
+      }}
+    >
+      <Mono size={11.5} color={C.faint} style={{ minWidth: 110 }}>{benefitCase.ref}</Mono>
+      <span style={{ flex: 1, minWidth: 150 }}>
+        <span style={{ display: 'block', fontSize: 14, fontWeight: 600 }}>
+          Late {benefitCase.memberName}
+        </span>
+        <span style={{ display: 'block', fontSize: 12, color: C.faint, marginTop: 1 }}>
+          {benefitCase.cspId}
+          {benefitCase.mda ? ` · ${benefitCase.mda}` : ''}
+          {' '}· reported {dayFirst(benefitCase.reportedAt)}
+          {benefitCase.outstandingDocs > 0 && ` · ${benefitCase.outstandingDocs} paper${benefitCase.outstandingDocs > 1 ? 's' : ''} outstanding`}
+        </span>
+      </span>
+      <span
         style={{
-          width: '100%', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap',
-          padding: 15, background: 'transparent', border: 0, cursor: 'pointer', textAlign: 'left',
+          flex: 'none', fontSize: 12.5, fontWeight: 600, color: skin.fg,
+          background: skin.bg, border: `1px solid ${skin.bc}`, borderRadius: 99, padding: '4px 11px',
         }}
       >
-        <Mono size={11.5} color={C.faint} style={{ minWidth: 110 }}>{benefitCase.ref}</Mono>
-        <span style={{ flex: 1, minWidth: 150 }}>
-          <span style={{ display: 'block', fontSize: 14, fontWeight: 600 }}>
-            Late {benefitCase.memberName}
-          </span>
-          <span style={{ display: 'block', fontSize: 12, color: C.faint, marginTop: 1 }}>
-            {benefitCase.cspId} · reported {dayFirst(benefitCase.reportedAt)}
-            {benefitCase.outstandingDocs > 0 && ` · ${benefitCase.outstandingDocs} paper${benefitCase.outstandingDocs > 1 ? 's' : ''} outstanding`}
-          </span>
-        </span>
-        <span
-          style={{
-            flex: 'none', fontSize: 12.5, fontWeight: 600, color: skin.fg,
-            background: skin.bg, border: `1px solid ${skin.bc}`, borderRadius: 99, padding: '4px 11px',
-          }}
-        >
-          {look.label}
-        </span>
-        <Icon name={open ? 'ph ph-caret-up' : 'ph ph-caret-down'} size={15} color={C.faint} />
-      </button>
-
-      {open && <BenefitCaseDetail caseRef={benefitCase.ref} mayDecide={mayDecide} mayPay={mayPay} />}
-    </div>
+        {look.label}
+      </span>
+      <Icon name="ph ph-caret-right" size={15} color={C.faint} />
+    </button>
   )
 }
 

@@ -32,7 +32,25 @@ public interface SponsorService {
   record Dashboard(
       SponsorInfo sponsor, CycleInfo cycle, RosterInfo roster, ExceptionSummary exceptions) {}
 
-  /** The console's home screen: this month, in one call. */
+  record SponsorSummary(
+      UUID id,
+      String name,
+      String shortName,
+      String tag,
+      String type,
+      String method,
+      String railCode,
+      int membersCount,
+      int enrolledCount,
+      long openExceptions,
+      long scheduledMinor,
+      LocalDate latestPeriod,
+      String latestCycleState,
+      String latestBatchStatus) {}
+
+  List<SponsorSummary> listSponsors(UUID onlySponsorId);
+
+  /** The scheme's active sponsor id for an unscoped operations call that did not pick one. */
   Dashboard dashboard(UUID sponsorId);
 
   record SchemeTotals(int sponsors, int members, long openExceptions, long scheduledMinor) {}
@@ -159,6 +177,35 @@ public interface SponsorService {
    */
   List<Remittance> remittances(UUID sponsorId, int limit);
 
+  default List<Remittance> remittances(UUID sponsorId, LocalDate from, LocalDate to, int limit) {
+    return remittances(sponsorId, limit);
+  }
+
+  record ExceptionRangeSummary(
+      long total,
+      long open,
+      long resolved,
+      Map<String, Object> byKind,
+      Map<String, Object> openByKind,
+      Map<String, Object> resolvedByKind) {}
+
+  ExceptionRangeSummary exceptionsSummary(UUID sponsorId, LocalDate from, LocalDate to);
+
+  record DataExchange(
+      UUID id,
+      String direction,
+      String channel,
+      LocalDate period,
+      String mda,
+      int lineCount,
+      long totalMinor,
+      String hashTotal,
+      String status,
+      Instant occurredAt,
+      String note) {}
+
+  List<DataExchange> exchanges(UUID sponsorId);
+
   Reconciliation reconciliation(UUID sponsorId, UUID cycleId);
 
   /** A preparer says what they think should happen. Nothing moves yet. */
@@ -237,9 +284,17 @@ public interface SponsorService {
   /** The chip counts, so the filters say something true rather than something fixed. */
   record RosterCounts(int all, int paid, int notDeducted, int noBeneficiary) {}
 
-  record Roster(List<RosterMember> members, RosterCounts counts) {}
+  record Roster(List<RosterMember> members, RosterCounts counts, int page, int limit, int total) {
+    public Roster(List<RosterMember> members, RosterCounts counts) {
+      this(members, counts, 0, members.size(), counts.all());
+    }
+  }
 
-  Roster roster(UUID sponsorId, String search, int limit);
+  default Roster roster(UUID sponsorId, String search, int limit) {
+    return roster(sponsorId, search, null, 0, limit);
+  }
+
+  Roster roster(UUID sponsorId, String search, String filter, int page, int limit);
 
   /**
    * One member's deduction mandate, as an HR officer reads it.

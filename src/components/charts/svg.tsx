@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { type CSSProperties, useId, useState } from 'react'
 import { C, MONO } from '../../theme/tokens'
-import { shortNaira } from '../../api/live'
+import { naira, shortNaira } from '../../api/live'
 
 /**
  * Dependency-free charts built from crisp HTML/CSS typography and compact SVG
@@ -606,6 +606,608 @@ export function SwatchLegend({ items }: { items: { label: string; color: string;
           {it.hint && <span style={{ color: C.faint }}>({it.hint})</span>}
         </span>
       ))}
+    </div>
+  )
+}
+
+// ── Combo Area + Line trajectory & Scheduled reference bars ─────────────────
+
+export interface TrendPoint {
+  label: string
+  detailLabel: string
+  scheduled: number
+  received: number
+  variance: number
+  state: string
+}
+
+/**
+ * Combo chart: Scheduled obligations as subtle vertical reference bars, and
+ * actual Credited collections as a smooth gradient SVG area + crisp line with
+ * interactive monthly inspection strip. Visually distinct from donuts/bars.
+ */
+export function TrendAreaChart({
+  points,
+  summary,
+}: {
+  points: TrendPoint[]
+  summary: string
+}) {
+  const [hovered, setHovered] = useState<number | null>(null)
+  const gradId = useId()
+  const maxVal = Math.max(1, ...points.flatMap((p) => [p.scheduled, p.received]))
+  const niceMax = niceCeiling(maxVal)
+  const ticks = [1, 0.5, 0].map((ratio) => niceMax * ratio)
+
+  const activeIdx = hovered !== null && points[hovered] ? hovered : points.length - 1
+  const active = points[activeIdx]
+  const rate =
+    active && active.scheduled > 0
+      ? Math.round((active.received / active.scheduled) * 1000) / 10
+      : null
+  const rateGood = rate === null || rate >= 95
+
+  const W = 720
+  const H = 160
+  const n = points.length
+  const slotW = W / Math.max(1, n)
+  const xs = points.map((_, i) => slotW * (i + 0.5))
+  const ys = points.map((p) => H - (niceMax > 0 ? (p.received / niceMax) * (H - 12) : 0))
+
+  const linePath = xs
+    .map((x, i) => `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${ys[i].toFixed(1)}`)
+    .join(' ')
+  const areaPath =
+    n > 0
+      ? `${linePath} L ${xs[n - 1].toFixed(1)} ${H} L ${xs[0].toFixed(1)} ${H} Z`
+      : ''
+
+  const showEvery = n > 12 ? 2 : 1
+
+  return (
+    <div role="region" aria-label={summary} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {active && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            flexWrap: 'wrap',
+            padding: '10px 12px',
+            borderRadius: 10,
+            background: C.surface,
+            border: `1px solid ${C.line}`,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 12.5, fontWeight: 700, color: C.ink }}>
+              {active.detailLabel}
+            </span>
+            <span style={{ fontSize: 12, color: C.mut }}>
+              Credited <strong style={{ fontFamily: MONO, color: C.ink }}>{naira(active.received)}</strong>
+              {' · '}
+              Scheduled <span style={{ fontFamily: MONO, color: C.mut }}>{naira(active.scheduled)}</span>
+              {active.variance !== 0 && (
+                <>
+                  {' · '}
+                  <span
+                    style={{
+                      fontFamily: MONO,
+                      color: active.variance < 0 ? C.clayInk : C.gd,
+                      fontWeight: 600,
+                    }}
+                  >
+                    {active.variance < 0 ? `${naira(active.variance)} variance` : `+${naira(active.variance)}`}
+                  </span>
+                </>
+              )}
+            </span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <span
+              style={{
+                fontFamily: MONO,
+                fontSize: 11,
+                fontWeight: 600,
+                padding: '3px 8px',
+                borderRadius: 999,
+                background: C.white,
+                color: C.mut,
+                border: `1px solid ${C.line2}`,
+              }}
+            >
+              {active.state.replace(/_/g, ' ')}
+            </span>
+            {rate !== null && (
+              <span
+                style={{
+                  fontFamily: MONO,
+                  fontSize: 11.5,
+                  fontWeight: 600,
+                  padding: '3px 8px',
+                  borderRadius: 999,
+                  background: rateGood ? C.gTint : C.ochreBg,
+                  color: rateGood ? C.gd : C.ochreInk,
+                  border: `1px solid ${rateGood ? C.gBorder : C.ochreBorder}`,
+                }}
+              >
+                {rate}% collected
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+
+      <div style={{ display: 'flex', alignItems: 'stretch', gap: 10 }}>
+        <div
+          aria-hidden="true"
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            height: 176,
+            paddingBottom: 22,
+            boxSizing: 'border-box',
+            flex: 'none',
+            textAlign: 'right',
+            fontFamily: MONO,
+            fontSize: 10.5,
+            color: C.faint,
+          }}
+        >
+          {ticks.map((t) => (
+            <span key={t} style={{ lineHeight: 1 }}>
+              {shortNaira(t)}
+            </span>
+          ))}
+        </div>
+
+        <div style={{ position: 'relative', flex: 1, minWidth: 0, height: 176, display: 'flex', flexDirection: 'column' }}>
+          <div style={{ position: 'relative', flex: 1, minHeight: 0 }}>
+            <svg
+              role="img"
+              aria-label={summary}
+              viewBox={`0 0 ${W} ${H}`}
+              preserveAspectRatio="none"
+              style={{ display: 'block', width: '100%', height: '100%' }}
+            >
+              <defs>
+                <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={C.g} stopOpacity="0.28" />
+                  <stop offset="100%" stopColor={C.g} stopOpacity="0.02" />
+                </linearGradient>
+              </defs>
+
+              {[0, 0.5, 1].map((r) => (
+                <line
+                  key={r}
+                  x1={0}
+                  x2={W}
+                  y1={r === 1 ? H - 0.5 : 12 + (H - 12) * r}
+                  y2={r === 1 ? H - 0.5 : 12 + (H - 12) * r}
+                  stroke={r === 1 ? C.line2 : C.line}
+                  strokeDasharray={r === 1 ? undefined : '4 4'}
+                  strokeWidth={1}
+                />
+              ))}
+
+              {/* Scheduled target bars */}
+              {points.map((p, i) => {
+                const bh = niceMax > 0 ? (p.scheduled / niceMax) * (H - 12) : 0
+                const barW = Math.min(24, slotW * 0.42)
+                const isAct = i === activeIdx
+                return (
+                  <rect
+                    key={`${p.label}-${i}`}
+                    x={xs[i] - barW / 2}
+                    y={H - bh}
+                    width={barW}
+                    height={bh}
+                    rx={3}
+                    fill={isAct ? C.gTint2 : C.gTint3}
+                    stroke={isAct ? C.gSoft : C.line2}
+                    strokeWidth={1}
+                  />
+                )
+              })}
+
+              {/* Credited collections smooth area + line */}
+              {n > 1 && <path d={areaPath} fill={`url(#${gradId})`} />}
+              {n > 1 && (
+                <path
+                  d={linePath}
+                  fill="none"
+                  stroke={C.gd}
+                  strokeWidth={2.5}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                />
+              )}
+
+              {/* Data points */}
+              {points.map((p, i) => {
+                const isAct = i === activeIdx
+                return (
+                  <circle
+                    key={`pt-${p.label}-${i}`}
+                    cx={xs[i]}
+                    cy={ys[i]}
+                    r={isAct ? 5 : 3.5}
+                    fill={isAct ? C.g : C.white}
+                    stroke={C.gd}
+                    strokeWidth={2}
+                  />
+                )
+              })}
+            </svg>
+
+            {/* Interactive hover / tap columns layered cleanly */}
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                display: 'flex',
+              }}
+            >
+              {points.map((p, i) => (
+                <button
+                  key={`hit-${p.label}-${i}`}
+                  type="button"
+                  aria-label={`${p.detailLabel}: credited ${naira(p.received)}, scheduled ${naira(p.scheduled)}`}
+                  onMouseEnter={() => setHovered(i)}
+                  onMouseLeave={() => setHovered(null)}
+                  onFocus={() => setHovered(i)}
+                  onClick={() => setHovered(i)}
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    height: '100%',
+                    border: 0,
+                    background: 'transparent',
+                    padding: 0,
+                    cursor: 'pointer',
+                  }}
+                />
+              ))}
+            </div>
+          </div>
+
+          <div
+            style={{
+              height: 22,
+              display: 'flex',
+              alignItems: 'flex-end',
+            }}
+          >
+            {points.map((p, i) => {
+              const show = i === activeIdx || i === points.length - 1 || i % showEvery === 0
+              return (
+                <span
+                  key={`lbl-${p.label}-${i}`}
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    textAlign: 'center',
+                    fontFamily: MONO,
+                    fontSize: 10.5,
+                    fontWeight: i === activeIdx ? 700 : 400,
+                    color: i === activeIdx ? C.ink : C.faint,
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                  }}
+                >
+                  {show ? p.label : ''}
+                </span>
+              )
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ── Stacked Open-vs-Resolved breakdown bars ──────────────────────────────────
+
+export interface StackedSplitRow {
+  label: string
+  resolved: number
+  open: number
+  color?: string
+}
+
+/**
+ * Stacked horizontal breakdown distinguishing cleared vs unresolved items per category.
+ */
+export function StackedSplitBars({
+  rows,
+  summary,
+}: {
+  rows: StackedSplitRow[]
+  summary: string
+}) {
+  const maxTotal = Math.max(1, ...rows.map((r) => r.resolved + r.open))
+
+  return (
+    <div role="region" aria-label={summary} style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
+      {rows.map((r) => {
+        const total = r.resolved + r.open
+        const resolvedPct = (r.resolved / maxTotal) * 100
+        const openPct = (r.open / maxTotal) * 100
+        return (
+          <div key={r.label} style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 13, fontWeight: 600, color: C.ink }}>{r.label}</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontFamily: MONO, fontSize: 11.5 }}>
+                <span style={{ color: C.gd }}>{r.resolved} resolved</span>
+                <span style={{ color: C.faint }}>·</span>
+                <span style={{ color: r.open > 0 ? C.clayInk : C.mut, fontWeight: r.open > 0 ? 700 : 500 }}>
+                  {r.open} open
+                </span>
+              </div>
+            </div>
+            <div
+              aria-hidden="true"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 2,
+                height: 11,
+                borderRadius: 999,
+                background: C.line7,
+                overflow: 'hidden',
+              }}
+            >
+              {r.resolved > 0 && (
+                <div
+                  style={{
+                    width: `${resolvedPct}%`,
+                    minWidth: 6,
+                    height: '100%',
+                    background: C.gSoft,
+                    borderRadius: r.open > 0 ? '999px 2px 2px 999px' : 999,
+                  }}
+                />
+              )}
+              {r.open > 0 && (
+                <div
+                  style={{
+                    width: `${openPct}%`,
+                    minWidth: 6,
+                    height: '100%',
+                    background: r.color ?? C.clay,
+                    borderRadius: r.resolved > 0 ? '2px 999px 999px 2px' : 999,
+                  }}
+                />
+              )}
+            </div>
+            {total === 0 && (
+              <div style={{ fontSize: 11.5, color: C.faint }}>No items in range</div>
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+// ── Benefit Pipeline Funnel ──────────────────────────────────────────────────
+
+export interface FunnelStage {
+  label: string
+  count: number
+  color: string
+}
+
+/**
+ * Sequential workflow funnel showing stage conversion (`Reported -> Verifying ->
+ * Approved -> Paid`) plus an explicit Declined chip underneath.
+ */
+export function PipelineFunnel({
+  stages,
+  declined,
+  total,
+  summary,
+}: {
+  stages: FunnelStage[]
+  declined: number
+  total: number
+  summary: string
+}) {
+  const maxStage = Math.max(1, total, ...stages.map((s) => s.count))
+
+  return (
+    <div role="region" aria-label={summary} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      {stages.map((st, idx) => {
+        const share = total > 0 ? Math.round((st.count / total) * 100) : 0
+        const barPct = st.count === 0 ? 18 : Math.max(28, (st.count / maxStage) * 100)
+        return (
+          <div
+            key={st.label}
+            style={{ display: 'flex', alignItems: 'center', gap: 10 }}
+          >
+            <div style={{ width: 84, flex: 'none' }}>
+              <div style={{ fontSize: 12.5, fontWeight: 600, color: C.ink }}>
+                {idx + 1}. {st.label}
+              </div>
+              <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.faint }}>{share}%</div>
+            </div>
+            <div style={{ flex: 1, minWidth: 0, display: 'flex', justifyContent: 'center' }}>
+              <div
+                style={{
+                  width: `${barPct}%`,
+                  minHeight: 30,
+                  borderRadius: 8,
+                  background: st.count > 0 ? st.color : C.surface,
+                  border: `1px solid ${st.count > 0 ? st.color : C.line2}`,
+                  color: st.count > 0 ? C.white : C.mut,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontFamily: MONO,
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  transition: 'width 260ms ease',
+                }}
+              >
+                {st.count}
+              </div>
+            </div>
+          </div>
+        )
+      })}
+
+      <div
+        style={{
+          marginTop: 4,
+          paddingTop: 8,
+          borderTop: `1px dashed ${C.line}`,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          fontSize: 12,
+        }}
+      >
+        <span style={{ color: C.mut }}>Declined after review</span>
+        <span
+          style={{
+            fontFamily: MONO,
+            fontWeight: 700,
+            fontSize: 12,
+            padding: '2px 8px',
+            borderRadius: 999,
+            background: declined > 0 ? C.clayBg : C.surface,
+            color: declined > 0 ? C.clayInk : C.mut,
+            border: `1px solid ${declined > 0 ? C.clayBorder : C.line2}`,
+          }}
+        >
+          {declined}
+        </span>
+      </div>
+    </div>
+  )
+}
+
+// ── Multi-MDA Leaderboard Comparison ─────────────────────────────────────────
+
+export interface MdaBarItem {
+  id: string
+  name: string
+  tag: string
+  membersCount: number
+  enrolledCount: number
+  openExceptions: number
+  scheduledMinor: number
+  latestBatchStatus: string | null
+  active?: boolean
+}
+
+export function MdaLeaderboardBars({
+  items,
+  onSelect,
+  summary,
+}: {
+  items: MdaBarItem[]
+  onSelect?: (id: string) => void
+  summary: string
+}) {
+  const maxMoney = Math.max(1, ...items.map((i) => i.scheduledMinor), ...items.map((i) => i.membersCount * 2500))
+
+  return (
+    <div role="region" aria-label={summary} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {items.map((m) => {
+        const refVal = m.scheduledMinor > 0 ? m.scheduledMinor : m.membersCount * 2500
+        const pct = Math.max(8, Math.round((refVal / maxMoney) * 100))
+        const body = (
+          <>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                <span style={{ fontSize: 13.5, fontWeight: 700, color: C.ink }}>{m.name}</span>
+                <span
+                  style={{
+                    fontFamily: MONO,
+                    fontSize: 10.5,
+                    color: C.mut,
+                    background: C.surface,
+                    border: `1px solid ${C.line}`,
+                    borderRadius: 999,
+                    padding: '1px 7px',
+                  }}
+                >
+                  {m.tag}
+                </span>
+                {m.latestBatchStatus && (
+                  <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.gd }}>
+                    batch {m.latestBatchStatus}
+                  </span>
+                )}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontFamily: MONO, fontSize: 12 }}>
+                <span style={{ color: C.mut }}>{m.enrolledCount}/{m.membersCount} enrolled</span>
+                <span
+                  style={{
+                    color: m.openExceptions > 0 ? C.clayInk : C.gd,
+                    fontWeight: 700,
+                  }}
+                >
+                  {m.openExceptions} open
+                </span>
+                <span style={{ fontWeight: 700, color: C.ink, minWidth: 74, textAlign: 'right' }}>
+                  {naira(m.scheduledMinor)}
+                </span>
+              </div>
+            </div>
+            <div
+              aria-hidden="true"
+              style={{
+                height: 7,
+                borderRadius: 999,
+                background: C.line7,
+                overflow: 'hidden',
+                marginTop: 7,
+              }}
+            >
+              <div
+                style={{
+                  width: `${pct}%`,
+                  height: '100%',
+                  borderRadius: 999,
+                  background: m.active ? C.gd : C.g,
+                  transition: 'width 240ms ease',
+                }}
+              />
+            </div>
+          </>
+        )
+
+        const sharedStyle: CSSProperties = {
+          width: '100%',
+          textAlign: 'left',
+          padding: '10px 12px',
+          borderRadius: 10,
+          border: `1.5px solid ${m.active ? C.g : C.line}`,
+          background: m.active ? C.gTint : C.white,
+          cursor: onSelect ? 'pointer' : 'default',
+          display: 'block',
+        }
+
+        return onSelect ? (
+          <button
+            key={m.id}
+            type="button"
+            aria-label={`Select ${m.name} (${m.tag})`}
+            onClick={() => onSelect(m.id)}
+            style={sharedStyle}
+          >
+            {body}
+          </button>
+        ) : (
+          <div key={m.id} style={sharedStyle}>
+            {body}
+          </div>
+        )
+      })}
     </div>
   )
 }

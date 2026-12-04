@@ -22,6 +22,7 @@ import ng.csp.api.integration.IppisPayroll;
 import ng.csp.api.integration.Nimc;
 import ng.csp.api.integration.NinVerification;
 import ng.csp.api.identity.OtpStore;
+import ng.csp.api.util.Rows;
 import ng.csp.api.web.ApiException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -444,7 +445,7 @@ public class JoiningServiceImpl implements JoiningService {
                             rs.getString("tier_id"),
                             rs.getObject("monthly_contribution_minor", Long.class),
                             rs.getObject("benefit_amount_minor", Long.class),
-                            rs.getObject("given_at", Instant.class),
+                            Rows.instant(rs, "given_at"),
                             rs.getString("method")))
                 .optional()
                 .orElseThrow(
@@ -586,7 +587,7 @@ public class JoiningServiceImpl implements JoiningService {
                             rs.getString("mda"),
                             rs.getString("grade"),
                             rs.getString("review_note"),
-                            rs.getObject("retrieved_at", Instant.class)))
+                            Rows.instant(rs, "retrieved_at")))
                 .list());
   }
 

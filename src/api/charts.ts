@@ -5,10 +5,13 @@ import { useApi } from './provider'
 import {
   keys,
   useCycles,
+  useExceptionsSummary,
   usePayrollBatches,
   useRemittances,
   useSponsorBenefitCases,
+  useSponsors,
 } from './queries'
+import type { SponsorSummary } from './types'
 
 /**
  * Chart data, read through the same endpoints the screens already use.
@@ -98,11 +101,23 @@ export interface MonthContribution {
  * sponsor the wiring passes in). The assessor holds no `SPONSOR_READ`, so
  * `allowed` is false and nothing fires.
  */
-export function useMonthlyContributions(sponsorId: string): ChartData<MonthContribution[]> {
+export interface ChartRange {
+  from?: string
+  to?: string
+}
+
+export function useMonthlyContributions(
+  sponsorId: string,
+  range: ChartRange = {},
+): ChartData<MonthContribution[]> {
   const { can } = useAuth()
   const { live } = useApi()
   const allowed = can('SPONSOR_READ')
-  const query = useRemittances(gatedSponsorId(sponsorId, allowed))
+  const query = useRemittances(gatedSponsorId(sponsorId, allowed), {
+    from: range.from || undefined,
+    to: range.to || undefined,
+    limit: 24,
+  })
   const months = query.data?.remittances
     .slice()
     .sort((a, b) => a.period.localeCompare(b.period))
@@ -145,12 +160,20 @@ export interface BatchStatusCounts {
  * returns, newest month first, including reversal batches (they carry their
  * own status like any other). Roles: as `useMonthlyContributions`.
  */
-export function useBatchStatusCounts(sponsorId: string): ChartData<BatchStatusCounts> {
+export function useBatchStatusCounts(
+  sponsorId: string,
+  range: ChartRange = {},
+): ChartData<BatchStatusCounts> {
   const { can } = useAuth()
   const { live } = useApi()
   const allowed = can('SPONSOR_READ')
   const query = usePayrollBatches(gatedSponsorId(sponsorId, allowed))
-  const batches = query.data?.batches ?? []
+  const allBatches = query.data?.batches ?? []
+  const batches = allBatches.filter(
+    (b) =>
+      (!range.from || b.payrollMonth >= range.from) &&
+      (!range.to || b.payrollMonth <= range.to),
+  )
   const data =
     query.data === undefined
       ? undefined
@@ -161,6 +184,73 @@ export function useBatchStatusCounts(sponsorId: string): ChartData<BatchStatusCo
             count: batches.filter((b) => b.status === status).length,
           })),
         }
+  return chart(
+    allowed,
+    allowed && isLoading(query.isPending, query.fetchStatus),
+    allowed && live && query.isError,
+    allowed ? data : undefined,
+  )
+}
+
+export interface RangeExceptionRow {
+  kind: string
+  total: number
+  open: number
+  resolved: number
+}
+
+export interface RangeExceptionsSummary {
+  open: number
+  resolved: number
+  total: number
+  byKind: RangeExceptionRow[]
+}
+
+/** Exceptions aggregated over an explicit `[from, to]` date range, split open vs resolved. */
+export function useRangeExceptions(
+  sponsorId: string,
+  range: ChartRange = {},
+): ChartData<RangeExceptionsSummary> {
+  const { can } = useAuth()
+  const { live } = useApi()
+  const allowed = can('SPONSOR_READ')
+  const query = useExceptionsSummary(gatedSponsorId(sponsorId, allowed), {
+    from: range.from || undefined,
+    to: range.to || undefined,
+  })
+  const d = query.data
+  const data: RangeExceptionsSummary | undefined = d
+    ? {
+        total: d.total,
+        open: d.open,
+        resolved: d.resolved,
+        byKind: Object.entries(d.byKind)
+          .map(([kind, total]) => ({
+            kind,
+            total: Number(total),
+            open: Number(d.openByKind?.[kind] ?? 0),
+            resolved: Number(d.resolvedByKind?.[kind] ?? 0),
+          }))
+          .sort((a, b) => b.total - a.total),
+      }
+    : undefined
+  return chart(
+    allowed,
+    allowed && isLoading(query.isPending, query.fetchStatus),
+    allowed && live && query.isError,
+    allowed ? data : undefined,
+  )
+}
+
+/** Multi-MDA comparison for CSP back-office staff. */
+export function useMdaComparison(): ChartData<SponsorSummary[]> {
+  const { can } = useAuth()
+  const { live } = useApi()
+  const allowed = can('SPONSOR_READ')
+  const query = useSponsors()
+  const data = query.data?.sponsors
+    .slice()
+    .sort((a, b) => b.scheduledMinor - a.scheduledMinor || b.membersCount - a.membersCount)
   return chart(
     allowed,
     allowed && isLoading(query.isPending, query.fetchStatus),

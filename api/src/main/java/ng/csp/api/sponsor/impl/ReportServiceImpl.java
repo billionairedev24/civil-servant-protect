@@ -18,39 +18,52 @@ public class ReportServiceImpl implements ReportService {
   }
 
   @Override
-  public Report of(UUID sponsorId, String wire, LocalDate period) {
+  public Report of(UUID sponsorId, String wire, LocalDate period, LocalDate from, LocalDate to) {
     var kind = Kind.of(wire);
-    var month = period == null ? LocalDate.now().withDayOfMonth(1) : period.withDayOfMonth(1);
+    var anchor = period == null ? LocalDate.now().withDayOfMonth(1) : period.withDayOfMonth(1);
+    var start = (from == null ? anchor : from.withDayOfMonth(1));
+    var end = (to == null ? (from == null ? anchor : start) : to.withDayOfMonth(1));
+    if (end.isBefore(start)) {
+      var tmp = start;
+      start = end;
+      end = tmp;
+    }
     return switch (kind) {
-      case SCHEDULE -> new Report(name("deduction-schedule", month), schedule(sponsorId, month));
-      case REMITTANCES -> new Report(name("remittances", month), remittances(sponsorId));
-      case MOVEMENT -> new Report(name("membership-movement", month), movement(sponsorId, month));
-      case BENEFIT_CASES -> new Report(name("benefit-cases-summary", month), benefitCases(sponsorId));
-      case LAPSE_RISK -> new Report(name("lapse-risk", month), lapseRisk(sponsorId));
+      case SCHEDULE -> new Report(rangeName("deduction-schedule", start, end), schedule(sponsorId, start, end));
+      case REMITTANCES -> new Report(rangeName("remittances", start, end), remittances(sponsorId, start, end));
+      case MOVEMENT -> new Report(rangeName("membership-movement", start, end), movement(sponsorId, start, end));
+      case BENEFIT_CASES -> new Report(rangeName("benefit-cases-summary", start, end), benefitCases(sponsorId, start, end));
+      case LAPSE_RISK -> new Report(rangeName("lapse-risk", start, end), lapseRisk(sponsorId));
     };
   }
 
-  private static String name(String stem, LocalDate month) {
-    return "%s-%s.csv".formatted(stem, month.toString().substring(0, 7));
+  private static String rangeName(String stem, LocalDate start, LocalDate end) {
+    if (start.equals(end)) {
+      return "%s-%s.csv".formatted(stem, start.toString().substring(0, 7));
+    }
+    return "%s-%s-to-%s.csv".formatted(stem, start.toString().substring(0, 7), end.toString().substring(0, 7));
   }
 
-  /** What was asked of payroll, member by member. */
-  private String schedule(UUID sponsorId, LocalDate month) {
+  /** What was asked of payroll, member by member, across the selected range. */
+  private String schedule(UUID sponsorId, LocalDate start, LocalDate end) {
     var rows =
         db.sql(
                 """
-                SELECT m.csp_id, m.service_no, m.full_name, m.grade, m.tier,
+                SELECT c.period, m.csp_id, m.service_no, m.full_name, m.grade, m.tier,
                        c.amount_minor, c.status::text AS status
                   FROM contributions c
                   JOIN members m ON m.id = c.member_id
-                 WHERE c.period = :p AND m.sponsor_id = :s
-                 ORDER BY m.csp_id
+                 WHERE m.sponsor_id = :s
+                   AND c.period >= :from AND c.period <= :to
+                 ORDER BY c.period DESC, m.csp_id
                 """)
-            .param("p", month)
+            .param("from", start)
+            .param("to", end)
             .param("s", sponsorId)
             .query(
                 (rs, n) ->
                     List.of(
+                        rs.getObject("period", LocalDate.class).toString().substring(0, 7),
                         rs.getString("csp_id"),
                         or(rs.getString("service_no")),
                         rs.getString("full_name"),
@@ -60,11 +73,11 @@ public class ReportServiceImpl implements ReportService {
                         rs.getString("status")))
             .list();
 
-    return csv(List.of("csp_id", "service_no", "name", "grade", "tier", "amount", "status"), rows);
+    return csv(List.of("period", "csp_id", "service_no", "name", "grade", "tier", "amount", "status"), rows);
   }
 
   /** The one auditors ask for: what was scheduled, what arrived, and the difference. */
-  private String remittances(UUID sponsorId) {
+  private String remittances(UUID sponsorId, LocalDate start, LocalDate end) {
     var rows =
         db.sql(
                 """
@@ -78,9 +91,12 @@ public class ReportServiceImpl implements ReportService {
                                   WHERE e.cycle_id = c.id AND e.resolved_at IS NULL), 0) AS open_rows
                   FROM collection_cycles c
                  WHERE c.sponsor_id = :s
+                   AND c.period >= :from AND c.period <= :to
                  ORDER BY c.period DESC
                 """)
             .param("s", sponsorId)
+            .param("from", start)
+            .param("to", end)
             .query(
                 (rs, n) -> {
                   var scheduled = rs.getLong("scheduled_minor");
@@ -105,12 +121,9 @@ public class ReportServiceImpl implements ReportService {
   }
 
   /**
-   * Starters and leavers, with the dates that decide what is owed.
-   *
-   * <p>Both in one file on purpose. The question this answers is "why did the total change", and
-   * separating the two halves means reconciling two files to answer it.
+   * Starters and leavers, with the dates that decide what is owed across the range.
    */
-  private String movement(UUID sponsorId, LocalDate month) {
+  private String movement(UUID sponsorId, LocalDate start, LocalDate end) {
     var rows =
         db.sql(
                 """
@@ -128,12 +141,12 @@ public class ReportServiceImpl implements ReportService {
                  ORDER BY on_date, csp_id
                 """)
             .param("s", sponsorId)
-            .param("from", month)
-            .param("to", month.plusMonths(1))
+            .param("from", start)
+            .param("to", end.plusMonths(1))
             .query(
                 (rs, n) ->
                     List.of(
-                        rs.getString("csp_id"),
+                        or(rs.getString("csp_id")),
                         or(rs.getString("service_no")),
                         rs.getString("full_name"),
                         rs.getString("tier"),
@@ -146,14 +159,8 @@ public class ReportServiceImpl implements ReportService {
         List.of("csp_id", "service_no", "name", "tier", "movement", "date", "reason"), rows);
   }
 
-  /**
-   * Counts and outcomes. No amount, no cause, no document.
-   *
-   * <p>Read from the sponsor's projection rather than from benefit_cases, so this export cannot
-   * grow a column an employer should never have: what a colleague's household was paid, or what
-   * they died of.
-   */
-  private String benefitCases(UUID sponsorId) {
+  /** Counts and outcomes across the selected range. No amount, no cause, no document. */
+  private String benefitCases(UUID sponsorId, LocalDate start, LocalDate end) {
     var rows =
         db.sql(
                 """
@@ -161,10 +168,13 @@ public class ReportServiceImpl implements ReportService {
                        count(*) FILTER (WHERE awaiting_sponsor)::int AS awaiting
                   FROM sponsor_benefit_case_view
                  WHERE sponsor_id = :s
+                   AND created_at >= :from AND created_at < :to
                  GROUP BY state
                  ORDER BY state
                 """)
             .param("s", sponsorId)
+            .param("from", start.atStartOfDay(java.time.ZoneOffset.UTC).toInstant())
+            .param("to", end.plusMonths(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant())
             .query(
                 (rs, n) ->
                     List.of(
@@ -176,13 +186,7 @@ public class ReportServiceImpl implements ReportService {
     return csv(List.of("state", "cases", "awaiting_this_employer"), rows);
   }
 
-  /**
-   * Who loses cover next, soonest first.
-   *
-   * <p>Nobody asks for this one until a family has been refused. It is the report that exists so
-   * that conversation happens in September rather than at a graveside — everyone whose grace period
-   * is running and who has not paid this month.
-   */
+  /** Who loses cover next, soonest first. */
   private String lapseRisk(UUID sponsorId) {
     var rows =
         db.sql(
@@ -205,10 +209,8 @@ public class ReportServiceImpl implements ReportService {
             .query(
                 (rs, n) ->
                     List.of(
-                        rs.getString("csp_id"),
+                        or(rs.getString("csp_id")),
                         rs.getString("full_name"),
-                        // The number to ring. This is the one report whose whole
-                        // purpose is somebody picking up a telephone.
                         or(rs.getString("msisdn")),
                         or(rs.getString("reason")),
                         String.valueOf(rs.getObject("left_payroll_on", LocalDate.class)),
@@ -225,18 +227,10 @@ public class ReportServiceImpl implements ReportService {
     return value == null ? "" : value;
   }
 
-  /** Kobo to a plain decimal. No currency symbol, no thousands separator: it goes into a cell. */
   private static String naira(long minor) {
     return "%d.%02d".formatted(minor / 100, Math.abs(minor % 100));
   }
 
-  /**
-   * Rows to CSV.
-   *
-   * <p>Quotes every field rather than deciding which need it. A name with a comma in it is the
-   * commonest thing in these files — "OKAFOR, ADAEZE N" — and a quoting rule with an exception in it
-   * is a rule that will meet the exception on somebody's roster of eight thousand.
-   */
   private static String csv(List<String> header, List<List<String>> rows) {
     var out = new StringBuilder();
     out.append(line(header));
@@ -248,13 +242,11 @@ public class ReportServiceImpl implements ReportService {
 
   private static String line(List<String> cells) {
     var out = new StringBuilder();
-    for (var i = 0; i < cells.size(); i++) {
-      if (i > 0) {
-        out.append(',');
-      }
-      out.append('"').append(cells.get(i).replace("\"", "\"\"")).append('"');
+    for (int i = 0; i < cells.size(); i++) {
+      if (i > 0) out.append(',');
+      var cell = cells.get(i) == null ? "" : cells.get(i);
+      out.append('"').append(cell.replace("\"", "\"\"")).append('"');
     }
-    // CRLF, because Excel on a ministry desktop is the reader that matters.
-    return out.append("\r\n").toString();
+    return out.append('\n').toString();
   }
 }

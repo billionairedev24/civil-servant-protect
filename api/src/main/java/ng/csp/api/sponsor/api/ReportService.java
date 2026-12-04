@@ -45,5 +45,9 @@ public interface ReportService {
     }
   }
 
-  Report of(UUID sponsorId, String wire, LocalDate period);
+  default Report of(UUID sponsorId, String wire, LocalDate period) {
+    return of(sponsorId, wire, period, null, null);
+  }
+
+  Report of(UUID sponsorId, String wire, LocalDate period, LocalDate from, LocalDate to);
 }

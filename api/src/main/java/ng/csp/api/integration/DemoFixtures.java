@@ -74,7 +74,12 @@ public final class DemoFixtures {
   private final List<PayoutRow> payout;
 
   public DemoFixtures(Path fixturesDir) {
-    this.roster = List.copyOf(readRoster(fixturesDir.resolve("roster.csv")));
+    var combined = new ArrayList<RosterRow>(readRoster(fixturesDir.resolve("roster.csv")));
+    var extra = fixturesDir.resolve("mda_rosters.csv");
+    if (Files.isRegularFile(extra)) {
+      combined.addAll(readRoster(extra));
+    }
+    this.roster = List.copyOf(combined);
     this.deductionInstruction =
         List.copyOf(readDeduction(fixturesDir.resolve("deduction_instruction.csv")));
     this.remittance = List.copyOf(readRemittance(fixturesDir.resolve("remittance.csv")));

@@ -440,7 +440,7 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
     return db.sql(
             """
             SELECT b.case_ref, b.status::text AS status, b.created_at,
-                   m.display_name, m.csp_id,
+                   m.display_name, m.csp_id, m.mda,
                    (SELECT count(*) FILTER (WHERE d.state = 'required')
                       FROM benefit_case_documents d WHERE d.benefit_case_id = b.id)::int AS outstanding
               FROM benefit_cases b JOIN members m ON m.id = b.member_id
@@ -456,7 +456,8 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
                     Rows.instant(rs, "created_at"),
                     rs.getString("display_name"),
                     rs.getString("csp_id"),
-                    rs.getInt("outstanding")))
+                    rs.getInt("outstanding"),
+                    rs.getString("mda")))
         .list();
   }
 

@@ -2,33 +2,38 @@ import { useMonthlyContributions } from '../../api/charts'
 import { monthName, naira } from '../../api/live'
 import { C } from '../../theme/tokens'
 import { ChartCard } from './ChartCard'
-import { GroupedBars, SwatchLegend } from './svg'
+import { SwatchLegend, TrendAreaChart } from './svg'
 
 /**
- * Contributions received by month, against what was scheduled.
+ * Contributions received vs. scheduled over the selected date range `[from, to]`.
  *
- * Two bars per month: scheduled and received. "Received" is what the ledger
- * credited to members, not what a bank statement quoted — see the remittances
- * endpoint. Roles: Amina, Musa, Ngozi, Ibrahim (their own sponsor) and Ops (a
- * sponsor the wiring passes in). The assessor holds no `SPONSOR_READ`, so this
- * renders nothing for them and fires no query.
+ * Rendered as a combo trend chart: smooth shaded area + line for actual member
+ * credits overlaid on subtle reference bars for scheduled payroll deductions.
  */
-export function MonthlyContributionsChart({ sponsorId }: { sponsorId: string }) {
-  const { allowed, loading, failed, data } = useMonthlyContributions(sponsorId)
+export function MonthlyContributionsChart({
+  sponsorId,
+  from,
+  to,
+}: {
+  sponsorId: string
+  from?: string
+  to?: string
+}) {
+  const { allowed, loading, failed, data } = useMonthlyContributions(sponsorId, { from, to })
   if (!allowed) return null
   if (loading) {
-    return <ChartCard title="CONTRIBUTIONS BY MONTH" state="loading" />
+    return <ChartCard title="COLLECTIONS TREND VS. SCHEDULED" state="loading" />
   }
   if (failed) {
-    return <ChartCard title="CONTRIBUTIONS BY MONTH" state="failed" />
+    return <ChartCard title="COLLECTIONS TREND VS. SCHEDULED" state="failed" />
   }
   if (!data) return null
   if (data.length === 0) {
     return (
       <ChartCard
-        title="CONTRIBUTIONS BY MONTH"
+        title="COLLECTIONS TREND VS. SCHEDULED"
         state="empty"
-        emptyText="No collection cycles yet — nothing has been received."
+        emptyText="No collection cycles inside the selected date range."
       />
     )
   }
@@ -39,12 +44,15 @@ export function MonthlyContributionsChart({ sponsorId }: { sponsorId: string }) 
     scheduledTotal > 0 ? Math.round((receivedTotal / scheduledTotal) * 1000) / 10 : null
   const first = data[0]
   const last = data[data.length - 1]
-  const range = `${monthName(first.period)} ${new Date(first.period).getUTCFullYear()} – ${monthName(last.period)} ${new Date(last.period).getUTCFullYear()}`
+  const range =
+    first.period === last.period
+      ? `${monthName(first.period)} ${new Date(first.period).getUTCFullYear()}`
+      : `${monthName(first.period)} ${new Date(first.period).getUTCFullYear()} – ${monthName(last.period)} ${new Date(last.period).getUTCFullYear()}`
 
   return (
     <ChartCard
-      title="CONTRIBUTIONS BY MONTH"
-      sub={`${naira(receivedTotal)} received of ${naira(scheduledTotal)} scheduled · ${range}`}
+      title="COLLECTIONS TREND VS. SCHEDULED"
+      sub={`${naira(receivedTotal)} credited of ${naira(scheduledTotal)} scheduled · ${range}`}
       kpi={
         rate !== null
           ? { value: `${rate}%`, label: 'collected', tone: rate >= 95 ? 'green' : 'ochre' }
@@ -52,25 +60,21 @@ export function MonthlyContributionsChart({ sponsorId }: { sponsorId: string }) 
       }
       state="ready"
     >
-      <GroupedBars
-        groups={data.map((m) => ({
-          label: monthName(m.period).slice(0, 3).toUpperCase(),
+      <TrendAreaChart
+        points={data.map((m) => ({
+          label: `${monthName(m.period).slice(0, 3).toUpperCase()} '${String(new Date(m.period).getUTCFullYear()).slice(2)}`,
           detailLabel: `${monthName(m.period)} ${new Date(m.period).getUTCFullYear()}`,
-          a: m.scheduledMinor,
-          b: m.receivedMinor,
-          aTitle: naira(m.scheduledMinor),
-          bTitle: naira(m.receivedMinor),
+          scheduled: m.scheduledMinor,
+          received: m.receivedMinor,
+          variance: m.varianceMinor,
+          state: m.state,
         }))}
-        aLabel="Scheduled"
-        bLabel="Received"
-        aColor={C.gSoft}
-        bColor={C.g}
-        summary={`Contributions by month, ${range}: ${naira(receivedTotal)} received of ${naira(scheduledTotal)} scheduled.`}
+        summary={`Collections trend, ${range}: ${naira(receivedTotal)} credited of ${naira(scheduledTotal)} scheduled.`}
       />
       <SwatchLegend
         items={[
-          { label: 'Scheduled', color: C.gSoft, hint: 'on file' },
-          { label: 'Received', color: C.g, hint: 'credited to members' },
+          { label: 'Credited trajectory', color: C.gd, hint: 'posted to member ledgers' },
+          { label: 'Scheduled file', color: C.gTint2, hint: 'instructed to payroll' },
         ]}
       />
     </ChartCard>

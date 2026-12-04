@@ -46,28 +46,41 @@ public class SponsorController {
     this.reports = reports;
   }
 
+  @GetMapping("/sponsors")
+  @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")
+  public Map<String, List<SponsorService.SponsorSummary>> listSponsors(SessionUser session) {
+    var onlyId = session.isCspBackOffice() ? null : session.requireSponsorId();
+    return Map.of("sponsors", sponsors.listSponsors(onlyId));
+  }
+
   @GetMapping("/sponsors/me/dashboard")
   @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")
   public SponsorService.Dashboard dashboard(SessionUser session) {
-    return sponsors.dashboard(session.requireSponsorId());
+    if (session.sponsorId() != null) {
+      return sponsors.dashboard(session.sponsorId());
+    }
+    if (session.isCspBackOffice()) {
+      var first = sponsors.listSponsors(null).stream().findFirst()
+          .orElseThrow(() -> ApiException.notFound("No participating MDA sponsors configured."));
+      return sponsors.dashboard(first.id());
+    }
+    throw ApiException.forbidden(
+        "This is a sponsor-scoped route; your session (%s) has no sponsor.".formatted(session.role().wire()));
   }
 
-  /**
-   * The scheme-wide dashboard for CSP operations: every sponsor's dashboard, summed, plus the
-   * benefit-case queue counts.
-   *
-   * <p>Operations only. The annotation admits every sponsor role too — they hold
-   * {@code SPONSOR_READ} — but a sponsor-scoped session must never see another MDA's figures,
-   * and the dashboard endpoint it may call is {@code /sponsors/me/dashboard}. Authorities are
-   * permissions only (see SecurityConfig), so no role can be named in the annotation; the role
-   * is checked here, on the session the server built. The assessor is refused by the annotation
-   * itself — it holds no {@code SPONSOR_READ} — and by this check.
-   */
+  @GetMapping("/sponsors/{sponsorId}/dashboard")
+  @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")
+  public SponsorService.Dashboard sponsorDashboard(
+      SessionUser session, @PathVariable UUID sponsorId) {
+    session.assertSponsorScope(sponsorId);
+    return sponsors.dashboard(sponsorId);
+  }
+
   @GetMapping("/operations/dashboard")
   @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")
   public SponsorService.SchemeDashboard schemeDashboard(SessionUser session) {
-    if (session.role() != Role.CSP_ADMIN) {
-      throw ApiException.forbidden("This view is for scheme operations.");
+    if (!session.isCspBackOffice()) {
+      throw ApiException.forbidden("This view is for CSP scheme back-office staff.");
     }
     return sponsors.schemeDashboard();
   }
@@ -152,9 +165,30 @@ public class SponsorController {
   public Map<String, List<SponsorService.Remittance>> remittances(
       SessionUser session,
       @PathVariable UUID sponsorId,
-      @RequestParam(defaultValue = "12") int limit) {
+      @RequestParam(required = false) LocalDate from,
+      @RequestParam(required = false) LocalDate to,
+      @RequestParam(defaultValue = "24") int limit) {
     session.assertSponsorScope(sponsorId);
-    return Map.of("remittances", sponsors.remittances(sponsorId, Math.clamp(limit, 1, 60)));
+    return Map.of("remittances", sponsors.remittances(sponsorId, from, to, Math.clamp(limit, 1, 60)));
+  }
+
+  @GetMapping("/sponsors/{sponsorId}/exceptions/summary")
+  @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")
+  public SponsorService.ExceptionRangeSummary exceptionsSummary(
+      SessionUser session,
+      @PathVariable UUID sponsorId,
+      @RequestParam(required = false) LocalDate from,
+      @RequestParam(required = false) LocalDate to) {
+    session.assertSponsorScope(sponsorId);
+    return sponsors.exceptionsSummary(sponsorId, from, to);
+  }
+
+  @GetMapping("/sponsors/{sponsorId}/exchanges")
+  @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")
+  public Map<String, List<SponsorService.DataExchange>> exchanges(
+      SessionUser session, @PathVariable UUID sponsorId) {
+    session.assertSponsorScope(sponsorId);
+    return Map.of("exchanges", sponsors.exchanges(sponsorId));
   }
 
   @GetMapping("/sponsors/{sponsorId}/reconciliation/{cycleId}")
@@ -202,9 +236,11 @@ public class SponsorController {
       SessionUser session,
       @PathVariable UUID sponsorId,
       @RequestParam(required = false) String search,
+      @RequestParam(required = false) String filter,
+      @RequestParam(defaultValue = "0") @Min(0) int page,
       @RequestParam(defaultValue = "50") @Min(1) @Max(200) int limit) {
     session.assertSponsorScope(sponsorId);
-    return sponsors.roster(sponsorId, search, limit);
+    return sponsors.roster(sponsorId, search, filter, page, limit);
   }
 
   /** The mandate register for the batch panel: who holds an active deduction mandate. */
@@ -278,9 +314,11 @@ public class SponsorController {
       SessionUser session,
       @PathVariable UUID sponsorId,
       @PathVariable String kind,
-      @RequestParam(required = false) LocalDate period) {
+      @RequestParam(required = false) LocalDate period,
+      @RequestParam(required = false) LocalDate from,
+      @RequestParam(required = false) LocalDate to) {
     session.assertSponsorScope(sponsorId);
-    var report = reports.of(sponsorId, kind, period);
+    var report = reports.of(sponsorId, kind, period, from, to);
     return ResponseEntity.ok()
         // Named, because a folder of report.csv, report(1).csv, report(2).csv is
         // how the wrong month gets sent to an auditor.

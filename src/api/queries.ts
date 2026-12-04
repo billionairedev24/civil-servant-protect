@@ -10,10 +10,10 @@ import { useAuth } from './auth'
 import { useApi } from './provider'
 import type {
   AssistedJoining, BatchDetail, BenefitCase, BenefitCaseQueueItem, BeneficiarySet,
-  ConsentReadBack, CycleRow, DemoOutbox, IngestResult, Leaver,
+  ConsentReadBack, CycleRow, DataExchange, DemoOutbox, ExceptionRangeSummary, IngestResult, Leaver,
   Ledger, MandateRegister, MandateView, MemberDetail, MemberSummary, MyBenefitCase, OutboxMessage, PayrollBatches, ProtectionCard, ReconcileResult, Reconciliation, RollFile,
   Roster,
-  ScheduleBatch, ScheduleLoads, ScheduleRow, SchemeDashboard, SponsorBenefitCases, SponsorDashboard,
+  ScheduleBatch, ScheduleLoads, ScheduleRow, SchemeDashboard, SponsorBenefitCases, SponsorDashboard, SponsorSummary,
 } from './types'
 
 /**
@@ -38,9 +38,12 @@ export const keys = {
   dependants: () => [...keys.member(), 'dependants'] as const,
   benefitCase: (ref: string) => ['benefit-case', ref] as const,
   sponsor: () => ['sponsor'] as const,
-  dashboard: () => [...keys.sponsor(), 'dashboard'] as const,
+  sponsors: () => ['sponsor', 'list'] as const,
+  dashboard: (sponsorId?: string) =>
+    sponsorId ? ([...keys.sponsor(), 'dashboard', sponsorId] as const) : ([...keys.sponsor(), 'dashboard'] as const),
   schemeDashboard: () => ['scheme', 'dashboard'] as const,
-  roster: (sponsorId: string, search: string, limit = 50) => [...keys.sponsor(), 'roster', sponsorId, search, limit] as const,
+  roster: (sponsorId: string, search: string, limit = 50, page = 0, filter = 'all') =>
+    [...keys.sponsor(), 'roster', sponsorId, search, limit, page, filter] as const,
   memberDetail: (sponsorId: string, memberId: string) =>
     [...keys.sponsor(), 'member', sponsorId, memberId] as const,
   sponsorMemberMandate: (sponsorId: string, memberId: string) =>
@@ -56,7 +59,11 @@ export const keys = {
   sponsorBenefitCases: (sponsorId: string) => [...keys.sponsor(), 'benefit-cases', sponsorId] as const,
   leavers: (sponsorId: string) => [...keys.sponsor(), 'leavers', sponsorId] as const,
   consoleUsers: (sponsorId: string) => [...keys.sponsor(), 'users', sponsorId] as const,
-  remittances: (sponsorId: string) => [...keys.sponsor(), 'remittances', sponsorId] as const,
+  remittances: (sponsorId: string, params: object = {}) =>
+    [...keys.sponsor(), 'remittances', sponsorId, params] as const,
+  exceptionsSummary: (sponsorId: string, params: object = {}) =>
+    [...keys.sponsor(), 'exceptions-summary', sponsorId, params] as const,
+  exchanges: (sponsorId: string) => [...keys.sponsor(), 'exchanges', sponsorId] as const,
   audit: (sponsorId: string) => [...keys.sponsor(), 'audit', sponsorId] as const,
   scheduleBatch: (batchId: string) => [...keys.sponsor(), 'schedule', batchId] as const,
   schedules: (sponsorId: string) => [...keys.sponsor(), 'schedules', sponsorId] as const,
@@ -361,39 +368,36 @@ export function useRemoveDependant() {
  * The hook stays disabled until the session has loaded, so it never fires
  * the sponsor endpoint before it knows the session has no sponsor.
  */
-export function useSponsorDashboard(): UseQueryResult<SponsorDashboard> {
+export function useSponsors(): UseQueryResult<{ sponsors: SponsorSummary[] }> {
   const { api } = useApi()
   const { session } = useAuth()
-  const scoped = session?.sponsorId != null
-  const isOps = session?.role === 'csp_admin'
-  const sponsorQuery = useQuery({
-    queryKey: keys.dashboard(),
-    queryFn: () => api!.sponsorDashboard(),
+  return useQuery({
+    queryKey: keys.sponsors(),
+    queryFn: () => api!.sponsors(),
+    staleTime: 30_000,
+    enabled: api !== null && session != null && session.permissions.includes('SPONSOR_READ'),
+  })
+}
+
+export function useSponsorDashboard(selectedSponsorId?: string): UseQueryResult<SponsorDashboard> {
+  const { api } = useApi()
+  const { session } = useAuth()
+  const hasExplicit = selectedSponsorId !== undefined && UUID.test(selectedSponsorId)
+  const canRead = session?.permissions.includes('SPONSOR_READ') === true
+  const fallbackSponsorId = session?.sponsorId ?? undefined
+  const targetId = hasExplicit ? selectedSponsorId : fallbackSponsorId
+  return useQuery({
+    queryKey: keys.dashboard(targetId),
+    queryFn: () => api!.sponsorDashboard(targetId),
     staleTime: 15_000,
     refetchInterval: 60_000,
-    enabled: api !== null && session != null && scoped,
+    enabled: api !== null && session != null && canRead,
   })
-  const schemeQuery = useQuery({
-    queryKey: keys.schemeDashboard(),
-    queryFn: () => api!.schemeDashboard(),
-    staleTime: 15_000,
-    refetchInterval: 60_000,
-    enabled: api !== null && session != null && !scoped && isOps,
-  })
-  if (scoped) return sponsorQuery
-  // One MDA in the demo: the sponsor under oversight is the scheme's first.
-  // The scheme view itself comes from useSchemeDashboard, not from here.
-  return { ...schemeQuery, data: schemeQuery.data?.sponsors[0] } as UseQueryResult<SponsorDashboard>
 }
 
 /**
- * The scheme-wide dashboard for CSP operations: every sponsor's dashboard,
+ * The scheme-wide dashboard for CSP back-office staff: every MDA's dashboard,
  * summed, plus the benefit-case queue counts.
- *
- * Operations only, and the hook stays disabled for any other session — the
- * endpoint refuses a sponsor officer, and the assessor's dashboard is the
- * benefit-case queue, not this. Polled like the sponsor dashboard, for the
- * same reason: two people working one queue.
  */
 export function useSchemeDashboard(): UseQueryResult<SchemeDashboard> {
   const { api } = useApi()
@@ -403,7 +407,11 @@ export function useSchemeDashboard(): UseQueryResult<SchemeDashboard> {
     queryFn: () => api!.schemeDashboard(),
     staleTime: 15_000,
     refetchInterval: 60_000,
-    enabled: api !== null && session != null && session.role === 'csp_admin',
+    enabled:
+      api !== null &&
+      session != null &&
+      session.sponsorId == null &&
+      session.permissions.includes('SPONSOR_READ'),
   })
 }
 
@@ -416,28 +424,24 @@ export function useReconciliation(
     queryKey: keys.reconciliation(sponsorId, cycleId),
     queryFn: () => api!.reconciliation(sponsorId, cycleId),
     staleTime: 15_000,
-    ...sharedForSponsor(api, sponsorId),
+    enabled: api !== null && UUID.test(sponsorId) && UUID.test(cycleId),
   })
 }
 
 /**
- * The member roster.
- *
- * Keyed on the search term, so typing does not throw away the unfiltered list —
- * clearing the box paints the full roster instantly from cache while the
- * request for it runs.
+ * The member roster, paginated and filtered server-side.
  */
 export function useRoster(
   sponsorId: string,
   search: string,
   limit = 50,
+  page = 0,
+  filter = 'all',
 ): UseQueryResult<Roster> {
   const { api } = useApi()
   return useQuery({
-    queryKey: keys.roster(sponsorId, search, limit),
-    queryFn: () => api!.roster(sponsorId, search || undefined, limit),
-    // A roster of eight thousand does not change while somebody reads it, and
-    // re-fetching on every keystroke's debounce would be the expensive part.
+    queryKey: keys.roster(sponsorId, search, limit, page, filter),
+    queryFn: () => api!.roster(sponsorId, search || undefined, limit, page, filter),
     staleTime: 60_000,
     ...sharedForSponsor(api, sponsorId),
   })
@@ -843,19 +847,57 @@ export function useLeave(sponsorId: string) {
 export function useReport(sponsorId: string) {
   const { api } = useApi()
   return useMutation({
-    mutationFn: (input: { kind: string; period?: string }) =>
-      api!.report(sponsorId, input.kind, input.period),
+    mutationFn: (input: { kind: string; period?: string; from?: string; to?: string }) =>
+      api!.report(sponsorId, input.kind, { period: input.period, from: input.from, to: input.to }),
   })
 }
 
-/** The money, month by month. */
-export function useRemittances(sponsorId: string) {
+/** The money, month by month, optionally bounded by a date range. */
+export function useRemittances(
+  sponsorId: string,
+  params: { from?: string; to?: string; limit?: number } = {},
+) {
   const { api } = useApi()
   return useQuery({
-    queryKey: keys.remittances(sponsorId),
-    queryFn: () => api!.remittances(sponsorId),
+    queryKey: keys.remittances(sponsorId, params),
+    queryFn: () => api!.remittances(sponsorId, params),
     staleTime: 60_000,
     ...sharedForSponsor(api, sponsorId),
+  })
+}
+
+export function useExceptionsSummary(
+  sponsorId: string,
+  params: { from?: string; to?: string } = {},
+): UseQueryResult<ExceptionRangeSummary> {
+  const { api } = useApi()
+  return useQuery({
+    queryKey: keys.exceptionsSummary(sponsorId, params),
+    queryFn: () => api!.exceptionsSummary(sponsorId, params),
+    staleTime: 60_000,
+    ...sharedForSponsor(api, sponsorId),
+  })
+}
+
+export function useExchanges(sponsorId: string): UseQueryResult<{ exchanges: DataExchange[] }> {
+  const { api } = useApi()
+  return useQuery({
+    queryKey: keys.exchanges(sponsorId),
+    queryFn: () => api!.exchanges(sponsorId),
+    staleTime: 15_000,
+    ...sharedForSponsor(api, sponsorId),
+  })
+}
+
+export function useReceiveExchangeReturn(sponsorId: string) {
+  const { api } = useApi()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (batchId: string) => api!.receiveExchangeReturn(sponsorId, batchId),
+    onSuccess: (_result: IngestResult, batchId: string) => {
+      queryClient.invalidateQueries({ queryKey: keys.sponsor() })
+      queryClient.invalidateQueries({ queryKey: keys.payrollBatch(sponsorId, batchId) })
+    },
   })
 }
 

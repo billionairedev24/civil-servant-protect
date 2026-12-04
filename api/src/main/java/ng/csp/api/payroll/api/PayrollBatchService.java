@@ -170,6 +170,9 @@ public interface PayrollBatchService {
   /** Read the remittance through the IPPIS adapter and ingest it. The demo path. */
   public IngestResult ingestMockRemittance(SessionUser actor, UUID batchId);
 
+  /** Build a sample remittance return CSV stamped with this batch's UUID and member lines. */
+  public String sampleRemittanceCsv(UUID batchId);
+
   // ── Step 6: reconciliation ─────────────────────────────────────────────────
 
   /**

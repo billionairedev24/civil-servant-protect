@@ -1,4 +1,5 @@
 import { Icon } from '../../../components/Icon'
+import { MdaComparisonChart } from '../../../components/charts'
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
 import { useSchemeDashboard } from '../../../api/queries'
@@ -18,8 +19,8 @@ import { useConsole } from '../state'
  * open that sponsor's oversight — reconciliation first, because the open
  * exceptions are the number that needs work.
  */
-export function SchemeDashboardView() {
-  const { go } = useConsole()
+export function SchemeDashboardView({ onPickMda }: { onPickMda?: () => void } = {}) {
+  const { activeSponsorId, go, selectSponsor } = useConsole()
   const { data: scheme, failed } = useLive(useSchemeDashboard())
   if (!scheme) {
     return (
@@ -129,6 +130,17 @@ export function SchemeDashboardView() {
         pay the ones already approved — and never one it decided.
       </div>
 
+      <div style={{ marginTop: 22 }}>
+        <MdaComparisonChart
+          activeSponsorId={activeSponsorId}
+          onSelectSponsor={(id) => {
+            selectSponsor(id)
+            if (onPickMda) onPickMda()
+            else go('recon')
+          }}
+        />
+      </div>
+
       <Kicker size={9.5} style={{ marginTop: 26 }}>SPONSORS</Kicker>
       <div style={{ marginTop: 9, display: 'flex', flexDirection: 'column', gap: 8 }}>
         {scheme.sponsors.map((d) => {
@@ -158,15 +170,33 @@ export function SchemeDashboardView() {
                   {d.exceptions.total} exceptions · {naira(d.cycle?.scheduledMinor ?? 0)} scheduled
                 </div>
               </div>
-              <button
-                type="button"
-                className="btn btn-sm btn-secondary"
-                style={{ height: 40, padding: '0 16px', gap: 7 }}
-                onClick={() => go('recon')}
-              >
-                <Icon name="ph ph-git-diff" size={15} />
-                Oversight
-              </button>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-secondary"
+                  style={{ height: 38, padding: '0 13px', gap: 6 }}
+                  onClick={() => {
+                    selectSponsor(d.sponsor.id)
+                    go('upload')
+                  }}
+                >
+                  <Icon name="ph ph-upload-simple" size={14} />
+                  Schedule
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-secondary"
+                  style={{ height: 38, padding: '0 13px', gap: 6 }}
+                  onClick={() => {
+                    selectSponsor(d.sponsor.id)
+                    if (onPickMda) onPickMda()
+                    else go('recon')
+                  }}
+                >
+                  <Icon name="ph ph-git-diff" size={14} />
+                  Open MDA
+                </button>
+              </div>
             </div>
           )
         })}

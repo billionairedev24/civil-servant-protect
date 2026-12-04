@@ -1,7 +1,9 @@
 import { friendly } from '../../../api/problems'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { Icon } from '../../../components/Icon'
+import { Pagination } from '../../../components/Pagination'
+import { Sheet } from '../../../components/Sheet'
 import { ExceptionsByKindChart } from '../../../components/charts'
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
@@ -128,31 +130,29 @@ function detailFor(e: ReconciliationException): string {
  * match. The cycle stays blocked until every row here has an answer.
  */
 export function ConsoleRecon() {
-  const { filter, set, go } = useConsole()
+  const { filter, activeSponsorId, set } = useConsole()
   const { can } = useAuth()
 
-  /* Two reads. The dashboard carries which cycle is open — there is no cycle id
-     in the URL, because an officer navigates to "reconciliation", not to a
-     cycle — and the reconciliation itself hangs off that. TanStack dedupes the
-     dashboard with the one the home screen already fetched. */
-  const { data: dash } = useLive(useSponsorDashboard())
-  /* The cycle picker: every cycle on this sponsor, newest first. The officer
-     picks one; until they do, the dashboard's latest cycle is the one shown.
-     The reconciliation, the close button and the copy below all follow the
-     picked cycle, not the dashboard's. */
+  const { data: dash } = useLive(useSponsorDashboard(activeSponsorId || undefined))
   const { data: cycleList } = useLive(useCycles(dash?.sponsor.id ?? ''))
   const [pickedCycleId, setPickedCycleId] = useState<string | null>(null)
+  const [selectedExceptionId, setSelectedExceptionId] = useState<string | null>(null)
+  const [page, setPage] = useState(0)
+  const pageSize = 10
+
+  useEffect(() => {
+    setPickedCycleId(null)
+    setSelectedExceptionId(null)
+    setPage(0)
+  }, [activeSponsorId])
+
+  useEffect(() => {
+    setPage(0)
+  }, [filter, pickedCycleId])
+
   const effectiveCycleId = pickedCycleId ?? dash?.cycle?.id ?? ''
   const pickedCycle = cycleList?.cycles.find((c) => c.cycleId === effectiveCycleId)
   const { data: recon, failed } = useLive(useReconciliation(dash?.sponsor.id ?? '', effectiveCycleId))
-  /*
-   * Every hook above the early return. useCloseCycle used to sit below it,
-   * so the loading render called one fewer hook than the loaded render and
-   * React threw "rendered more hooks than during the previous render" the
-   * moment the data arrived — with no error boundary the whole tree
-   * unmounted. The mutation fires only on click, so calling it before the
-   * data loads changes nothing but the hook order.
-   */
   const close = useCloseCycle()
   if (!dash || !recon) {
     return (
@@ -190,6 +190,12 @@ export function ConsoleRecon() {
     filter === 0
       ? recon.exceptions
       : recon.exceptions.filter((e) => e.kind === kinds[filter - 1]?.[0])
+
+  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize))
+  const safePage = Math.min(page, totalPages - 1)
+  const pagedRows = rows.slice(safePage * pageSize, (safePage + 1) * pageSize)
+  const selectedIdx = selectedExceptionId ? rows.findIndex((e) => e.id === selectedExceptionId) : -1
+  const selectedException = selectedIdx >= 0 ? rows[selectedIdx] : null
 
   const total = recon.matched + recon.summary.total
 
@@ -313,26 +319,27 @@ export function ConsoleRecon() {
       </div>
 
       <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {rows.map((e) => {
+        {pagedRows.map((e) => {
           const kind = kindOf(e.kind)
           const skin = tone(kind.tone)
+          const active = selectedExceptionId === e.id
           return (
             <button
               key={e.id}
               type="button"
               className="pick"
-              onClick={() => go('exception')}
+              onClick={() => setSelectedExceptionId(e.id)}
+              aria-expanded={active}
               style={{
-                gap: 13, padding: '14px 15px', border: `1px solid ${skin.bc}`,
-                borderRadius: 11, background: C.white, flexWrap: 'wrap',
+                gap: 13, padding: '14px 15px',
+                border: active ? `1.5px solid ${C.g}` : `1px solid ${skin.bc}`,
+                borderRadius: 11,
+                background: active ? C.gTint : C.white,
+                flexWrap: 'wrap',
               }}
             >
               <Icon name={kind.icon} size={19} color={skin.ic} />
               <span style={{ flex: 1, minWidth: 170 }}>
-                {/* The name as the file wrote it, when we could not match it.
-                    "ADAEZE N OKAFOR" in shouting caps against our "Adaeze Nkiru
-                    Okafor" is the mismatch, and normalising it here would hide
-                    the one thing the officer is being asked to look at. */}
                 <span style={{ display: 'block', fontSize: 14, fontWeight: 600 }}>
                   {e.nameAsWritten ?? e.memberName ?? 'Unknown'}
                 </span>
@@ -352,6 +359,43 @@ export function ConsoleRecon() {
           )
         })}
       </div>
+
+      {rows.length > 0 && (
+        <Pagination
+          page={safePage}
+          pageSize={pageSize}
+          total={rows.length}
+          noun="exceptions"
+          onPageChange={setPage}
+        />
+      )}
+
+      <Sheet
+        open={selectedException !== null}
+        onClose={() => setSelectedExceptionId(null)}
+        kicker={selectedException ? kindOf(selectedException.kind).label.toUpperCase() : 'EXCEPTION'}
+        title={selectedException ? `${naira(selectedException.receivedMinor)} — ${selectedException.nameAsWritten ?? selectedException.memberName ?? kindOf(selectedException.kind).label}` : 'Exception'}
+        subtitle={selectedException ? `${selectedException.id}${selectedException.cspId ? ` · ${selectedException.cspId}` : ''}` : undefined}
+        positionLabel={selectedIdx >= 0 ? `Exception ${selectedIdx + 1} of ${rows.length}` : undefined}
+        onPrev={selectedIdx > 0 ? () => setSelectedExceptionId(rows[selectedIdx - 1].id) : undefined}
+        onNext={selectedIdx >= 0 && selectedIdx < rows.length - 1 ? () => setSelectedExceptionId(rows[selectedIdx + 1].id) : undefined}
+      >
+        {selectedException && (
+          <ExceptionDetailBody
+            key={selectedException.id}
+            sponsorId={dash.sponsor.id}
+            cyclePeriod={cyclePeriod}
+            exception={selectedException}
+            onDone={() => {
+              if (selectedIdx >= 0 && selectedIdx < rows.length - 1) {
+                setSelectedExceptionId(rows[selectedIdx + 1].id)
+              } else {
+                setSelectedExceptionId(null)
+              }
+            }}
+          />
+        )}
+      </Sheet>
 
       <div style={{ display: 'flex', gap: 9, marginTop: 16, flexWrap: 'wrap' }}>
         <button
@@ -438,180 +482,118 @@ export function ConsoleRecon() {
 }
 
 /**
- * A single exception, with the file row and the member record side by side and
- * four decisions. This is where money becomes membership — or does not.
+ * Shared exception detail body used both inside the Reconciliation slide-over Sheet
+ * and on the permalink route `/console/reconciliation/exceptions/:id`.
  */
-export function ConsoleException() {
-  const { profile, go } = useConsole()
-  /* Maker-checker, in the console as well as in the aspect layer and the DB
-     constraint. Three places, because the first two are conveniences and only
-     the third cannot be gone around.
-
-     Two separate capabilities, not one: a preparer may *propose* and an
-     approver may *apply*. Gating both on "may resolve" left the preparer with a
-     button they could read and not press, which is the opposite of the point —
-     proposing is their half of the control.
-
-     A role with neither capability sees no decision controls at all (below):
-     the cards, the note and the submit button are not rendered for them, and
-     they read the proposed resolution instead. */
+function ExceptionDetailBody({
+  sponsorId,
+  cyclePeriod,
+  exception,
+  onDone,
+}: {
+  sponsorId: string
+  cyclePeriod?: string
+  exception: ReconciliationException
+  onDone: () => void
+}) {
+  const { profile } = useConsole()
   const { can, session } = useAuth()
   const mayResolve = can('EXCEPTION_RESOLVE')
   const mayPropose = can('EXCEPTION_PROPOSE')
   const mayAct = mayPropose || mayResolve
 
-  const { data: dash } = useLive(useSponsorDashboard())
-  const { data: recon } = useLive(useReconciliation(dash?.sponsor.id ?? '', dash?.cycle?.id ?? ''))
-  /*
-   * Every hook above the early return. These five used to sit below it, so
-   * the loading render called fewer hooks than the loaded render and React
-   * threw "rendered more hooks than during the previous render" the moment
-   * the data arrived — with no error boundary the whole tree unmounted.
-   * The mutations fire only on click and the form state starts empty, so
-   * calling them before the data loads changes nothing but the hook order.
-   */
-  const { pathname } = useLocation()
   const [note, setNote] = useState('')
-  const [chosen, setChosen] = useState<ExceptionAction | null>(null)
+  const [chosen, setChosen] = useState<ExceptionAction | null>(
+    (exception.proposedAction as ExceptionAction | null) ?? null,
+  )
   const propose = useProposeResolution()
   const resolve = useResolveException()
-  if (!dash || !recon) {
-    return (
-      <>
-        <PageTitle>Reconciliation</PageTitle>
-        <PageSub>Loading…</PageSub>
-      </>
-    )
-  }
-  /* The queue's first undecided row. The URL carries a member reference rather
-     than an exception id — an officer forwards "the exception on CSP-114-88214"
-     to a colleague by pasting the address bar — so the row is found by it and
-     falls back to the head of the queue. The console is one `/console/*` route,
-     so the reference is read off the path rather than from a route param. */
-  const record = decodeURIComponent(pathname.split('/').filter(Boolean).pop() ?? '')
-  const exception =
-    recon.exceptions.find((e) => e.cspId === record) ??
-    recon.exceptions.find((e) => e.resolvedAt === null) ??
-    recon.exceptions[0]
 
   const pending = propose.isPending || resolve.isPending
   const failure = propose.error ?? resolve.error
   const done = propose.isSuccess || resolve.isSuccess
 
-  /* Maker–checker is a person, not a role — the Authorise pattern, one screen
-     over. Musa holds EXCEPTION_RESOLVE as well as EXCEPTION_PROPOSE, so a role
-     check alone would offer him Resolve on an exception he proposed, and the
-     server would refuse him. The exception carries its proposer (proposed_by,
-     the officer's user id), so the match is exact — the same user-id
-     comparison Authorise uses (batch.createdBy vs session.userId). */
   const proposedByMe =
     mayResolve &&
-    exception?.proposedBy != null &&
+    exception.proposedBy != null &&
     session?.userId != null &&
     exception.proposedBy === session.userId
 
-  /* One button, two halves of the same control. A preparer's press records what
-     they think should happen; an approver's applies it. The server refuses an
-     approver who is also the proposer — see checker_is_not_maker — so this is a
-     convenience, not the safeguard. */
   const submit = () => {
-    if (!exception || pending || proposedByMe || !note.trim()) return
+    if (pending || proposedByMe || !note.trim()) return
     const action = chosen ?? defaultActionFor(exception.kind)
-    if (mayResolve) resolve.mutate({ exceptionId: exception.id, note })
+    if (mayResolve) resolve.mutate({ exceptionId: exception.id, note }, { onSuccess: onDone })
     else if (mayPropose) propose.mutate({ exceptionId: exception.id, action, note })
   }
 
-  // From the exception itself: what the file or the bank wrote, and what our
-  // record holds. The member's grade and MDA come from the member-detail read
-  // below, where the exception has a member to read them from — the exception
-  // object carries neither. A masked NIN is still not shown: no endpoint
-  // exposes it.
   const filePanel = [
-    { k: 'Name as written', v: exception?.nameAsWritten ?? '—', alert: true },
-    { k: 'Service number', v: exception?.serviceNoAsWritten ?? '—', alert: true },
-    { k: 'Amount deducted', v: exception ? naira(exception.receivedMinor) : '—', alert: false },
+    { k: 'Name as written', v: exception.nameAsWritten ?? '—', alert: true },
+    { k: 'Service number', v: exception.serviceNoAsWritten ?? '—', alert: true },
+    { k: 'Amount deducted', v: naira(exception.receivedMinor), alert: false },
     { k: 'Deduction code', v: profile.code, alert: false },
   ]
 
   const memberPanel = [
-    { k: 'Name on our record', v: exception?.memberName ?? '—', match: true },
-    { k: 'Service number', v: exception?.ourServiceNo ?? '—', match: false },
-    { k: 'Plan amount', v: exception ? naira(exception.expectedMinor) : '—', match: true },
-    { k: 'CSP-ID', v: exception?.cspId ?? '—', match: null },
+    { k: 'Name on our record', v: exception.memberName ?? '—', match: true },
+    { k: 'Service number', v: exception.ourServiceNo ?? '—', match: false },
+    { k: 'Plan amount', v: naira(exception.expectedMinor), match: true },
+    { k: 'CSP-ID', v: exception.cspId ?? '—', match: null },
   ]
 
   const actions = [
-    { title: `Link this deduction to ${exception?.memberName ?? 'this member'}`, sub: `Credits the ${monthName(dash.cycle?.period)} contribution and corrects the service number on our record. They get an SMS today.`, icon: 'ph-fill ph-link', t: 'green' as const, action: 'match' as const },
+    { title: `Link this deduction to ${exception.memberName ?? 'this member'}`, sub: `Credits the ${monthName(cyclePeriod)} contribution and corrects the service number on our record. They get an SMS today.`, icon: 'ph-fill ph-link', t: 'green' as const, action: 'match' as const },
     { title: 'Create a new member from the file row', sub: 'Use only if this really is a different person. Enrolment still needs their NIN verified and a beneficiary named.', icon: 'ph ph-user-plus', t: 'neutral' as const, action: 'remove' as const },
-    { title: 'Return the money to payroll', sub: `${exception ? naira(exception.receivedMinor) : '—'} goes back on next month’s schedule as a credit. Use when nobody should have been deducted.`, icon: 'ph ph-arrow-u-up-left', t: 'ochre' as const, action: 'waive' as const },
+    { title: 'Return the money to payroll', sub: `${naira(exception.receivedMinor)} goes back on next month’s schedule as a credit. Use when nobody should have been deducted.`, icon: 'ph ph-arrow-u-up-left', t: 'ochre' as const, action: 'waive' as const },
     { title: `Hold and ask ${profile.destShort}`, sub: 'Parks the row and drafts a query with the file reference. The cycle stays open until it comes back.', icon: 'ph ph-chat-circle-text', t: 'neutral' as const, action: 'chase' as const },
   ]
 
   return (
     <>
-      <button type="button" className="btn-back" onClick={() => go('recon')} style={{ padding: '2px 0 10px' }}>
-        <Icon name="ph ph-arrow-left" size={16} />
-        Reconciliation queue
-      </button>
+      <div style={{ fontSize: 13.5, lineHeight: 1.55, color: C.mut }}>
+        {exception.railResponse ?? 'The payroll file and our record do not agree on this row. Until it is resolved the money sits unallocated and nobody gets credited.'}
+      </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-        <Mono
-          size={10}
-          color={C.clay}
-          style={{ letterSpacing: '.1em', border: `1px solid ${C.clayBorder}`, borderRadius: 5, padding: '3px 8px' }}
+      {exception.proposedAction && !exception.resolvedAction && (
+        <div
+          style={{
+            marginTop: 12, padding: '10px 12px', borderRadius: 9,
+            border: `1px solid ${C.ochreBorder}`, background: C.ochreBg,
+            fontSize: 12.5, color: C.ochreInk,
+          }}
         >
-          {exception ? kindOf(exception.kind).label.toUpperCase() : 'EXCEPTION'}
-        </Mono>
-        <Mono size={11.5} color={C.faint}>
-          {exception ? `${exception.id} · ${recon.exceptions.indexOf(exception) + 1} of ${recon.exceptions.length}` : '—'}
-        </Mono>
-      </div>
-
-      <div style={{ fontSize: 23, fontWeight: 700, letterSpacing: '-.02em', marginTop: 8, textWrap: 'balance' }}>
-        {exception ? `${naira(exception.receivedMinor)} — ${kindOf(exception.kind).label}` : 'Exception'}
-      </div>
-      <div style={{ fontSize: 13.5, lineHeight: 1.55, color: C.mut, marginTop: 6, maxWidth: 660 }}>
-        {exception?.railResponse ?? 'The payroll file and our record do not agree on this row. Until it is resolved the money sits unallocated and nobody gets credited.'}
-      </div>
+          <strong>Proposal ready:</strong> {exception.proposedAction.toUpperCase()} — {exception.proposedNote ?? 'awaiting approver'}
+        </div>
+      )}
 
       <div
         style={{
-          display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(272px,1fr))',
-          gap: 12, marginTop: 20, alignItems: 'start',
+          display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))',
+          gap: 12, marginTop: 14, alignItems: 'start',
         }}
       >
-        <div style={{ padding: 17, border: `1.5px solid ${C.clayBorder}`, borderRadius: 12, background: C.white }}>
-          <Kicker size={9.5} color={C.clay}>
-            FROM THE PAYROLL FILE
-          </Kicker>
+        <div style={{ padding: 15, border: `1.5px solid ${C.clayBorder}`, borderRadius: 12, background: C.white }}>
+          <Kicker size={9.5} color={C.clay}>FROM THE PAYROLL FILE</Kicker>
           {filePanel.map((r) => (
             <div
               key={r.k}
-              style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '10px 0', borderBottom: `1px solid ${C.line7}` }}
+              style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '8px 0', borderBottom: `1px solid ${C.line7}` }}
             >
-              <span style={{ fontSize: 12.5, color: C.mut }}>{r.k}</span>
-              <Mono size={13} weight={500} color={r.alert ? C.clay : C.ink} style={{ textAlign: 'right' }}>{r.v}</Mono>
+              <span style={{ fontSize: 12, color: C.mut }}>{r.k}</span>
+              <Mono size={12.5} weight={500} color={r.alert ? C.clay : C.ink} style={{ textAlign: 'right' }}>{r.v}</Mono>
             </div>
           ))}
-          <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 11 }}>
-            {`From the ${periodLabel(dash.cycle?.period)} return file, exactly as sent by ${profile.destShort}.`}
-          </div>
         </div>
 
-        <div style={{ padding: 17, border: `1px solid ${C.gBorder}`, borderRadius: 12, background: C.white }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-            <Kicker size={9.5} color={C.g}>
-              CLOSEST MEMBER MATCH
-            </Kicker>
-          </div>
+        <div style={{ padding: 15, border: `1px solid ${C.gBorder}`, borderRadius: 12, background: C.white }}>
+          <Kicker size={9.5} color={C.g}>CLOSEST MEMBER MATCH</Kicker>
           {memberPanel.map((r) => (
             <div
               key={r.k}
-              style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '10px 0', borderBottom: `1px solid ${C.line7}` }}
+              style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '8px 0', borderBottom: `1px solid ${C.line7}` }}
             >
-              <span style={{ fontSize: 12.5, color: C.mut }}>{r.k}</span>
+              <span style={{ fontSize: 12, color: C.mut }}>{r.k}</span>
               <Mono
-                size={13}
+                size={12.5}
                 weight={500}
                 color={r.match === null ? C.ink : r.match ? C.g : C.clay}
                 style={{ textAlign: 'right' }}
@@ -620,19 +602,16 @@ export function ConsoleException() {
               </Mono>
             </div>
           ))}
-          {exception?.memberId && (
-            <ExceptionMemberIdentity sponsorId={dash.sponsor.id} memberId={exception.memberId} />
+          {exception.memberId && (
+            <ExceptionMemberIdentity sponsorId={sponsorId} memberId={exception.memberId} />
           )}
-          <div style={{ fontSize: 12, lineHeight: 1.5, color: C.mut, marginTop: 11 }}>
-            Same NIN, same grade level, name spelled differently and one digit out on the service number — almost certainly a payroll typo, not a different person.
-          </div>
         </div>
       </div>
 
       {mayAct && (
         <>
-          <Kicker size={9.5} style={{ marginTop: 24 }}>WHAT DO YOU WANT TO DO</Kicker>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 9 }}>
+          <Kicker size={9.5} style={{ marginTop: 20 }}>WHAT DO YOU WANT TO DO</Kicker>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
             {actions.map((a) => {
               const skin = tone(a.t)
               return (
@@ -643,11 +622,7 @@ export function ConsoleException() {
                   aria-pressed={chosen === a.action}
                   onClick={() => setChosen(a.action)}
                   style={{
-                    alignItems: 'flex-start', gap: 12, padding: '14px 15px',
-                    // The chosen one is outlined rather than merely tinted: this is
-                    // a record of a decision someone is accountable for, and which
-                    // one they picked must be legible at a glance before they
-                    // write the note that goes on the audit trail.
+                    alignItems: 'flex-start', gap: 12, padding: '12px 13px',
                     border: `1.5px solid ${
                       chosen === a.action ? C.g : a.t === 'green' ? C.gBorder3 : skin.bc
                     }`,
@@ -655,10 +630,10 @@ export function ConsoleException() {
                     background: chosen === a.action || a.t === 'green' ? C.gTint : C.white,
                   }}
                 >
-                  <Icon name={a.icon} size={19} color={skin.ic} style={{ marginTop: 1 }} />
+                  <Icon name={a.icon} size={18} color={skin.ic} style={{ marginTop: 1 }} />
                   <span style={{ flex: 1 }}>
-                    <span style={{ display: 'block', fontSize: 14, fontWeight: 600, color: skin.fg }}>{a.title}</span>
-                    <span style={{ display: 'block', fontSize: 12.5, lineHeight: 1.45, color: C.mut, marginTop: 2 }}>{a.sub}</span>
+                    <span style={{ display: 'block', fontSize: 13.5, fontWeight: 600, color: skin.fg }}>{a.title}</span>
+                    <span style={{ display: 'block', fontSize: 12, lineHeight: 1.45, color: C.mut, marginTop: 2 }}>{a.sub}</span>
                   </span>
                 </button>
               )
@@ -668,13 +643,13 @@ export function ConsoleException() {
       )}
 
       {!mayAct && (
-        <Panel pad={16} style={{ marginTop: 24, padding: '15px 16px' }}>
+        <Panel pad={15} style={{ marginTop: 16 }}>
           <div style={{ fontSize: 13, fontWeight: 600 }}>What happens next</div>
-          {exception?.proposedAction ? (
+          {exception.proposedAction ? (
             <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>
               Proposed{exception.proposedAt ? ` ${dayFirst(exception.proposedAt)}` : ''}:{' '}
               {actions.find((a) => a.action === exception.proposedAction)?.title ?? exception.proposedAction}
-              {exception.proposedNote ? ` — “${exception.proposedNote}”` : ''}
+              {exception.proposedNote ? ` — "${exception.proposedNote}"` : ''}
             </div>
           ) : (
             <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>
@@ -689,19 +664,17 @@ export function ConsoleException() {
             <button
               type="button"
               className="btn btn-sm btn-secondary"
-              style={{ height: 44, padding: '0 18px', color: C.mut }}
-              onClick={() => go('recon')}
+              style={{ height: 42, padding: '0 16px', color: C.mut }}
+              onClick={onDone}
             >
-              Skip for now
+              Close
             </button>
           </div>
         </Panel>
       )}
 
       {mayAct && (
-        <Panel pad={16} style={{ marginTop: 16, padding: '15px 16px' }}>
-          {/* Whatever is decided, the reason is kept — this is the audit trail the
-              whole product is sold on. */}
+        <Panel pad={15} style={{ marginTop: 14 }}>
           <div style={{ fontSize: 13, fontWeight: 600 }}>
             Why did this happen? <span style={{ fontWeight: 400, color: C.faint }}>(kept on the audit trail)</span>
           </div>
@@ -712,7 +685,7 @@ export function ConsoleException() {
             onChange={(e) => setNote(e.target.value)}
             placeholder="e.g. name corrected on payroll in July, our record not updated"
             style={{
-              width: '100%', boxSizing: 'border-box', marginTop: 9, padding: '11px 12px',
+              width: '100%', boxSizing: 'border-box', marginTop: 8, padding: '10px 12px',
               border: `1px solid ${C.line3}`, borderRadius: 9, background: '#FDFDFB',
               fontSize: 13, lineHeight: 1.5, color: C.ink, resize: 'vertical', fontFamily: 'inherit',
             }}
@@ -721,18 +694,15 @@ export function ConsoleException() {
             <button
               type="button"
               className="btn btn-sm btn-secondary"
-              style={{ height: 44, padding: '0 18px', color: C.mut }}
-              onClick={() => go('recon')}
+              style={{ height: 42, padding: '0 16px', color: C.mut }}
+              onClick={onDone}
             >
-              Skip for now
+              Close
             </button>
             <button
               type="button"
               className="btn btn-sm btn-primary"
-              style={{ height: 44, padding: '0 20px' }}
-              /* A note is required, not encouraged. The server enforces it too,
-                 but being told after the fact that the reason was too short means
-                 retyping it — and this is the field the audit trail is made of. */
+              style={{ height: 42, padding: '0 18px' }}
               disabled={proposedByMe || pending || note.trim().length < 4}
               title={
                 proposedByMe
@@ -772,17 +742,11 @@ export function ConsoleException() {
               }}
             >
               <Icon name="ph-fill ph-warning-circle" size={16} color={C.clay} />
-              {/* Verbatim. "An exception cannot be resolved by the person who
-                  proposed it" is the control explaining itself; a generic
-                  apology teaches an officer that the console is flaky. */}
               <span style={{ fontSize: 13, lineHeight: 1.45, color: C.clayInk }}>
                 {friendly(failure, 'That could not be saved.')}
               </span>
             </div>
           )}
-          {/* Greyed out with the reason, not hidden. A preparer who cannot find
-              the button assumes the console is broken; one who is told an approver
-              has to sign it off has learned how the control works. */}
           {!mayResolve && mayPropose && (
             <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint, marginTop: 9 }}>
               Resolving an exception is an approver's decision, and it cannot be the
@@ -795,6 +759,67 @@ export function ConsoleException() {
             </div>
           )}
         </Panel>
+      )}
+    </>
+  )
+}
+
+/**
+ * Permalink route for a single exception (`/console/reconciliation/exceptions/:id`).
+ */
+export function ConsoleException() {
+  const { activeSponsorId, go } = useConsole()
+  const { data: dash } = useLive(useSponsorDashboard(activeSponsorId || undefined))
+  const { data: recon } = useLive(useReconciliation(dash?.sponsor.id ?? '', dash?.cycle?.id ?? ''))
+  const { pathname } = useLocation()
+  if (!dash || !recon) {
+    return (
+      <>
+        <PageTitle>Reconciliation</PageTitle>
+        <PageSub>Loading…</PageSub>
+      </>
+    )
+  }
+  const record = decodeURIComponent(pathname.split('/').filter(Boolean).pop() ?? '')
+  const exception =
+    recon.exceptions.find((e) => e.id === record || e.cspId === record) ??
+    recon.exceptions.find((e) => e.resolvedAt === null) ??
+    recon.exceptions[0]
+
+  return (
+    <>
+      <button type="button" className="btn-back" onClick={() => go('recon')} style={{ padding: '2px 0 10px' }}>
+        <Icon name="ph ph-arrow-left" size={16} />
+        Reconciliation queue
+      </button>
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <Mono
+          size={10}
+          color={C.clay}
+          style={{ letterSpacing: '.1em', border: `1px solid ${C.clayBorder}`, borderRadius: 5, padding: '3px 8px' }}
+        >
+          {exception ? kindOf(exception.kind).label.toUpperCase() : 'EXCEPTION'}
+        </Mono>
+        <Mono size={11.5} color={C.faint}>
+          {exception ? `${exception.id} · ${recon.exceptions.indexOf(exception) + 1} of ${recon.exceptions.length}` : '—'}
+        </Mono>
+      </div>
+
+      <div style={{ fontSize: 23, fontWeight: 700, letterSpacing: '-.02em', marginTop: 8, textWrap: 'balance' }}>
+        {exception ? `${naira(exception.receivedMinor)} — ${kindOf(exception.kind).label}` : 'Exception'}
+      </div>
+
+      {exception && (
+        <div style={{ marginTop: 12 }}>
+          <ExceptionDetailBody
+            key={exception.id}
+            sponsorId={dash.sponsor.id}
+            cyclePeriod={dash.cycle?.period}
+            exception={exception}
+            onDone={() => go('recon')}
+          />
+        </div>
       )}
     </>
   )

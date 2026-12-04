@@ -93,6 +93,8 @@ public class CurrentUser implements HandlerMethodArgumentResolver {
 
     if (session.sponsorId() != null) {
       RlsScope.set(RlsScope.forSponsor(session.sponsorId()));
+    } else if (session.isCspBackOffice()) {
+      RlsScope.set(RlsScope.system());
     }
     return session;
   }

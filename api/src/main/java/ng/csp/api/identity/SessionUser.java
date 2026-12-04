@@ -30,11 +30,22 @@ public record SessionUser(UUID userId, Role role, UUID memberId, UUID sponsorId,
   }
 
   /**
-   * A sponsor-side caller may only touch their own sponsor, whatever the URL says. Without this an
-   * approver at one ministry could read another's reconciliation by editing the path.
+   * True for CSP entity back-office staff (CSP_ADMIN directorate or unscoped scheme operators
+   * holding preparer/approver/viewer/admin roles across all MDAs). False for workers, next of kin,
+   * benefit assessors (strictly fenced to benefit cases), and single-MDA officers pinned to one
+   * sponsorId.
+   */
+  public boolean isCspBackOffice() {
+    return role == Role.CSP_ADMIN || (role.isSponsorSide() && sponsorId == null);
+  }
+
+  /**
+   * A single-MDA caller may only touch their own sponsor, whatever the URL says. CSP back-office
+   * staff ({@link #isCspBackOffice()}) operate across all participating MDAs while still enforced
+   * per-role and maker–checker on every action.
    */
   public void assertSponsorScope(UUID requested) {
-    if (role == Role.CSP_ADMIN) {
+    if (isCspBackOffice()) {
       return;
     }
     if (!requested.equals(sponsorId)) {

@@ -9,14 +9,19 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import ng.csp.api.domain.Money;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import ng.csp.api.domain.Nin;
+import ng.csp.api.domain.Pricing;
 import ng.csp.api.evidence.Evidence;
 import ng.csp.api.integration.DemoFixtures;
+import ng.csp.api.payroll.api.PayrollBatchService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -24,15 +29,15 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Seeds the demo. Active only under the {@code seed} profile.
+ * Seeds the multi-MDA demo. Active only under the {@code seed} profile.
  *
- * <p>These are the same figures the UI fixtures use — Adaeze Okafor, CSP-114-88214, 14 months paid,
- * Chinedu 60 / Ngozi 40 / Emeka 0 — so that pointing the apps at the API changes where the data
- * comes from and nothing a demo would notice.
+ * <p>CSP itself is the operating entity whose back-office staff (preparer, approver, viewer, admin,
+ * benefit officer, operations) manage participating Federal MDAs across payroll cycles, while
+ * individual civil servants see only their own workplace (MDA) when verifying via OTP.
  *
- * <p>Idempotent: it truncates the demo tables and rewrites them, so it can be run against a database
- * that already has a previous run in it. TRUNCATE rather than DELETE because the append-only
- * triggers are row-level and fire on DELETE, which is exactly what they are there to stop.
+ * <p>Idempotent: truncates demo tables and repopulates all 5 MDAs, 170 members, consent records,
+ * mandates, 14-month contribution ledgers, multi-stage payroll batches, exceptions, leavers,
+ * benefit cases, and audit entries.
  */
 @Component
 @Profile("seed")
@@ -40,15 +45,6 @@ public class DemoSeed implements CommandLineRunner {
 
   private static final Logger log = LoggerFactory.getLogger(DemoSeed.class);
 
-  /*
-   * Subjects for the console accounts.
-   *
-   * These are the `sub` values an environment-configured console account must
-   * carry to land on the seeded officer (see AuthServerProperties). The
-   * authorization server owns the identity, this table owns the sponsor scope,
-   * and the subject is the only thing that joins them. Change one and you must
-   * change the other.
-   */
   private static final String SUBJECT_AMINA = "11111111-0000-4000-8000-000000000001";
   private static final String SUBJECT_MUSA = "11111111-0000-4000-8000-000000000002";
   private static final String SUBJECT_NGOZI = "11111111-0000-4000-8000-000000000003";
@@ -56,52 +52,49 @@ public class DemoSeed implements CommandLineRunner {
   private static final String SUBJECT_ASSESSOR = "11111111-0000-4000-8000-000000000005";
   private static final String SUBJECT_OPS = "11111111-0000-4000-8000-000000000006";
 
-  /*
-   * Chiamaka Ngozi Eze — the declined case in demo/fixtures/README.md. The
-   * rest of the roster is invited; she is recorded as declined, not chased.
-   */
   private static final String DECLINED_SERVICE_NO = "5512019";
-
-  /*
-   * Chinedu Emeka Obi — the joining-demo member in DEMO.md step 2. He stays
-   * invited, with no mandate and no deduction, so the five-step Join flow
-   * has a plain happy path. Do not enrol him: Adaeze Okafor (5512001) is
-   * the enrolled demo member, and the Join flow refuses her at consent.
-   */
   private static final String JOIN_DEMO_SERVICE_NO = "5512002";
+  private static final String ADAEZE_SERVICE_NO = "5512001";
+  private static final String MISMATCH_SERVICE_NO = "5512007";
 
-  private static final long PREMIUM = Money.PREMIUM_STANDARD;
+  private static final Set<String> EXTRA_DECLINED_SERVICES = Set.of("6101035", "6201035");
+  private static final Set<String> EXTRA_JOIN_DEMO_SERVICES = Set.of("6101002", "6201002", "6301014");
+  private static final Set<String> LEAVER_SERVICES = Set.of("5512029", "6101017", "6201027", "6401008");
 
-  /**
-   * The one sponsor: a single federal MDA (§1, §12.1).
-   *
-   * <p>Federal Ministry of Works — the demo MDA in {@code demo/fixtures/roster.csv}, fifty
-   * fictional members across grades GL01–GL17. The counts are the roster's own arithmetic:
-   * 50 people, 46 of them on the deduction file — the declined member, the member with no
-   * phone, the name-mismatch member in the review queue, and the joining-demo member hold
-   * no mandate yet — 44 of those credited, the gap being the partial and rejected lines
-   * in the remittance file. Every screen that counts gets the same answer because it is
-   * counting the same rows.
-   */
+  private static final List<String> WITHOUT_BENEFICIARY_SERVICE_NOS =
+      List.of("5512048", "5512049", "5512050", "6101025", "6101033", "6201018", "6301020", "6401022");
+
   private record SponsorSeed(
       String type, String name, String shortName, String tag,
       String method, String code, String label, int day,
-      int roster, int scheduled, int credited) {}
+      String batchDemoStage) {}
 
-  private static final SponsorSeed SPONSOR =
-      new SponsorSeed("federal", "Federal Ministry of Works", "IPPIS", "FEDERAL",
-          "payroll", "CSP-114", "IPPIS deduction code CSP-114 · OAGF approved", 28,
-          50, 46, 44);
+  private static final List<SponsorSeed> SPONSORS =
+      List.of(
+          new SponsorSeed("federal", "Federal Ministry of Works", "Works", "FEDERAL",
+              "payroll", "CSP-114", "IPPIS deduction code CSP-114 · OAGF approved", 28, "reconciling"),
+          new SponsorSeed("federal", "Federal Ministry of Health", "Health", "FEDERAL",
+              "payroll", "CSP-201", "IPPIS deduction code CSP-201 · OAGF approved", 28, "remitted"),
+          new SponsorSeed("federal", "Federal Ministry of Education", "Education", "FEDERAL",
+              "payroll", "CSP-202", "IPPIS deduction code CSP-202 · OAGF approved", 28, "draft"),
+          new SponsorSeed("federal", "Federal Ministry of Finance", "Finance", "FEDERAL",
+              "payroll", "CSP-203", "IPPIS deduction code CSP-203 · OAGF approved", 28, "submitted"),
+          new SponsorSeed("federal", "Federal Ministry of Agriculture", "Agriculture", "FEDERAL",
+              "payroll", "CSP-204", "IPPIS deduction code CSP-204 · OAGF approved", 28, "authorised"));
 
-  /** The roster row the canonical demo member is: Adaeze Nkiru Okafor, service 5512001. */
-  private static final String ADAEZE_SERVICE_NO = "5512001";
-
-  /** The roster row whose NIN spells the name differently: Mohammed/Muhammad. */
-  private static final String MISMATCH_SERVICE_NO = "5512007";
-
-  /** Enrolled members with no beneficiary named — the chase list on the console. */
-  private static final List<String> WITHOUT_BENEFICIARY_SERVICE_NOS =
-      List.of("5512048", "5512049", "5512050");
+  private record SeededMember(
+      UUID id,
+      UUID sponsorId,
+      String mda,
+      String railCode,
+      String serviceNo,
+      String cspId,
+      String grade,
+      String tier,
+      long premiumMinor,
+      LocalDate memberSince,
+      boolean enrolled,
+      String displayName) {}
 
   private final JdbcClient db;
   private final Nin nin;
@@ -118,171 +111,666 @@ public class DemoSeed implements CommandLineRunner {
   @Override
   @Transactional
   public void run(String... args) {
-    // The seeder writes across every sponsor, so it is explicitly unscoped
-    // rather than fighting the row-level policies it is populating.
     db.sql("SET LOCAL csp.unscoped = 'on'").update();
 
     for (var table :
-        List.of("audit_log", "reconciliation_exceptions", "schedule_batches", "benefit_case_documents",
-            "benefit_case_stages", "benefit_cases", "beneficiary_events", "beneficiaries", "dependants",
-            "contributions", "collection_cycles", "users", "members", "sponsors")) {
+        List.of(
+            "payroll_batch_lines", "payroll_batches", "audit_log", "reconciliation_exceptions",
+            "schedule_batches", "source_profiles", "benefit_case_documents", "benefit_case_stages",
+            "benefit_cases", "beneficiary_events", "beneficiaries", "dependants", "mandates",
+            "consent_records", "contributions", "collection_cycles", "users", "members", "sponsors")) {
       db.sql("TRUNCATE TABLE " + table + " CASCADE").update();
     }
 
-    var sponsorId =
-        db.sql(
-                """
-                INSERT INTO sponsors
-                  (type, name, short_name, tag, method, rail_code, rail_label, collection_day)
-                VALUES (CAST(:t AS sponsor_type), :n, :sn, :tag,
-                        CAST(:m AS collection_method), :code, :label, :day)
-                RETURNING id
-                """)
-            .param("t", SPONSOR.type()).param("n", SPONSOR.name()).param("sn", SPONSOR.shortName())
-            .param("tag", SPONSOR.tag()).param("m", SPONSOR.method()).param("code", SPONSOR.code())
-            .param("label", SPONSOR.label()).param("day", SPONSOR.day())
-            .query(UUID.class)
-            .single();
+    var sponsorByMda = new HashMap<String, UUID>();
+    var seedByMda = new HashMap<String, SponsorSeed>();
+    for (var sp : SPONSORS) {
+      var sid =
+          db.sql(
+                  """
+                  INSERT INTO sponsors
+                    (type, name, short_name, tag, method, rail_code, rail_label, collection_day)
+                  VALUES (CAST(:t AS sponsor_type), :n, :sn, :tag,
+                          CAST(:m AS collection_method), :code, :label, :day)
+                  RETURNING id
+                  """)
+              .param("t", sp.type()).param("n", sp.name()).param("sn", sp.shortName())
+              .param("tag", sp.tag()).param("m", sp.method()).param("code", sp.code())
+              .param("label", sp.label()).param("day", sp.day())
+              .query(UUID.class)
+              .single();
+      sponsorByMda.put(sp.name(), sid);
+      seedByMda.put(sp.name(), sp);
+    }
+
+    // Seed CSP back-office staff (sponsor_id = NULL: CSP is the operating entity).
+    record Staff(String subject, String name, String email, String role, Integer lastSeenDaysAgo) {}
+    var userIds = new HashMap<String, UUID>();
+    for (var s :
+        List.of(
+            new Staff(SUBJECT_AMINA, "Amina Bello", "a.bello@csp.ng", "sponsor_preparer", 0),
+            new Staff(SUBJECT_MUSA, "Musa Danjuma", "m.danjuma@csp.ng", "sponsor_approver", 1),
+            new Staff(SUBJECT_NGOZI, "Ngozi Eze", "n.eze@csp.ng", "sponsor_viewer", 14),
+            new Staff(SUBJECT_IBRAHIM, "Ibrahim Sule", "i.sule@csp.ng", "sponsor_admin", 4),
+            new Staff(SUBJECT_ASSESSOR, "A. Bello", "assessor@csp.ng", "assessor", 0),
+            new Staff(SUBJECT_OPS, "CSP Operations", "ops@csp.ng", "csp_admin", 0))) {
+      var uid =
+          db.sql(
+                  """
+                  INSERT INTO users (oidc_subject, full_name, email, role, sponsor_id, last_seen_at)
+                  VALUES (:s, :n, :e, CAST(:r AS user_role), NULL,
+                          CASE WHEN CAST(:days AS int) IS NULL THEN NULL
+                               ELSE now() - make_interval(days => CAST(:days AS int)) END)
+                  RETURNING id
+                  """)
+              .param("s", s.subject()).param("n", s.name()).param("e", s.email())
+              .param("r", s.role()).param("days", s.lastSeenDaysAgo())
+              .query(UUID.class)
+              .single();
+      userIds.put(s.role(), uid);
+    }
 
     var periods = periods(14);
-    var inForce = periods.getFirst();
+    var oldestMonth = periods.getFirst();
+    var allRoster = new DemoFixtures(resolveFixturesDir()).roster();
 
-    /*
-     * The fifty fictional members (§12.1), straight from the roster file the
-     * mock IPPIS adapter reads — so the joining flow resolves the same people
-     * the seed created, by the same service numbers and the same NIN
-     * references. The planted cases carry their own states: the declined
-     * member is recorded declined, not chased; the member with no phone, the
-     * name-mismatch member, and the joining-demo member stay invited, with
-     * no CSP-ID and no tier yet — both are issued at enrolment. The other
-     * forty-six are enrolled, and the first of them is the canonical demo
-     * member, Adaeze Okafor.
-     *
-     * Members hold no accounts, so there is no users row for any of these —
-     * a member verifies with a one-time code to the phone on record and holds
-     * a session for minutes.
-     */
-    var memberIds = new java.util.HashMap<String, UUID>();
-    for (var row : new DemoFixtures(resolveFixturesDir()).roster()) {
-      var declined = DECLINED_SERVICE_NO.equals(row.serviceNo());
+    var seededByMda = new HashMap<String, List<SeededMember>>();
+    var byServiceNo = new HashMap<String, SeededMember>();
+
+    int idx = 0;
+    for (var row : allRoster) {
+      var sponsorId = sponsorByMda.get(row.mda());
+      var sponsorSeed = seedByMda.get(row.mda());
+      if (sponsorId == null || sponsorSeed == null) {
+        continue;
+      }
+      var declined = DECLINED_SERVICE_NO.equals(row.serviceNo())
+          || EXTRA_DECLINED_SERVICES.contains(row.serviceNo());
       var mismatch = MISMATCH_SERVICE_NO.equals(row.serviceNo());
-      var joinDemo = JOIN_DEMO_SERVICE_NO.equals(row.serviceNo());
+      var joinDemo = JOIN_DEMO_SERVICE_NO.equals(row.serviceNo())
+          || EXTRA_JOIN_DEMO_SERVICES.contains(row.serviceNo());
       var enrolled = !declined && !mismatch && !joinDemo && row.phone() != null;
       var status = declined ? "declined" : enrolled ? "enrolled" : "invited";
-      // CSP-114-88214 for Adaeze, CSP-114-<last five of the service number>
-      // for the rest — the members table constrains the shape.
+
+      var stem = sponsorSeed.code().replaceAll("[^0-9]", "");
+      var suffix = row.serviceNo().substring(row.serviceNo().length() - 5);
       var cspId =
           enrolled
               ? ADAEZE_SERVICE_NO.equals(row.serviceNo())
                   ? "CSP-114-88214"
-                  : "CSP-114-" + row.serviceNo().substring(row.serviceNo().length() - 5)
+                  : "CSP-%s-%s".formatted(stem, suffix)
               : null;
-      var id =
+
+      var tier = ADAEZE_SERVICE_NO.equals(row.serviceNo()) ? "standard" : tierFor(row.grade(), idx);
+      long premiumMinor = Pricing.contributionFor(tier);
+      var joinMonthOffset = ADAEZE_SERVICE_NO.equals(row.serviceNo()) ? 0 : (idx % 7 == 0 ? (idx % 5) : 0);
+      var memberSince = periods.get(Math.min(joinMonthOffset, periods.size() - 3));
+      if ("Federal Ministry of Works".equals(row.mda())) {
+        memberSince = (idx % 9 == 0 && idx > 5) ? periods.get(periods.size() - 3) : oldestMonth;
+      }
+
+      boolean isLeaver = LEAVER_SERVICES.contains(row.serviceNo()) && enrolled;
+      LocalDate leftOn = isLeaver ? LocalDate.now(ZoneOffset.UTC).minusDays(18) : null;
+      String leaveReason = isLeaver ? leaveReasonFor(row.serviceNo()) : null;
+      LocalDate graceUntil = leftOn == null ? null : leftOn.plusDays(60);
+
+      var display = displayName(row.fullName());
+      var memberId =
           db.sql(
                   """
                   INSERT INTO members
                     (csp_id, sponsor_id, service_no, full_name, display_name, date_of_birth,
-                     grade, msisdn, tier, member_since, status, enrolled_at, mda, nin_hmac)
+                     grade, msisdn, tier, member_since, status, enrolled_at, mda, nin_hmac,
+                     left_payroll_on, leave_reason, grace_until)
                   VALUES (:csp, :sp, :svc, :full, :name, :dob,
-                          :grade, :msisdn, 'standard', :since,
-                          CAST(:status AS member_status), :since, :mda, :hmac)
+                          :grade, :msisdn, :tier, :since,
+                          CAST(:status AS member_status), :since, :mda, :hmac,
+                          :leftOn, CAST(:leaveReason AS leave_reason), :grace)
                   RETURNING id
                   """)
               .param("csp", cspId).param("sp", sponsorId).param("svc", row.serviceNo())
-              .param("full", row.fullName()).param("name", displayName(row.fullName()))
+              .param("full", row.fullName()).param("name", display)
               .param("dob", row.dob()).param("grade", row.grade()).param("msisdn", row.phone())
-              .param("since", enrolled ? inForce : null)
-              .param("status", status).param("mda", row.mda())
+              .param("tier", tier)
+              .param("since", enrolled ? memberSince : null)
+              .param("status", status)
+              .param("mda", row.mda())
               .param("hmac", nin.hmac(row.ninRef()))
+              .param("leftOn", leftOn)
+              .param("leaveReason", leaveReason)
+              .param("grace", graceUntil)
               .query(UUID.class)
               .single();
-      memberIds.put(row.serviceNo(), id);
+
+      if (enrolled) {
+        var method = (idx % 5 == 0) ? "assisted" : (idx % 2 == 0 ? "one_time_code" : "nin_auth");
+        var givenBy = "assisted".equals(method) ? userIds.get("sponsor_admin") : null;
+        var consentId =
+            db.sql(
+                    """
+                    INSERT INTO consent_records (member_id, scope, method, given_at, artefact_ref, given_by)
+                    VALUES (:m, ARRAY['identity_verification','payroll_deduction','benefit_administration'],
+                            CAST(:method AS consent_method), :givenAt, :artefact, :by)
+                    RETURNING id
+                    """)
+                .param("m", memberId)
+                .param("method", method)
+                .param("givenAt", memberSince.atStartOfDay(ZoneOffset.UTC).toOffsetDateTime())
+                .param("artefact", "DEMO-" + row.serviceNo())
+                .param("by", givenBy)
+                .query(UUID.class)
+                .single();
+
+        db.sql(
+                """
+                INSERT INTO mandates
+                  (member_id, tier_id, mda, effective_from, effective_to, status,
+                   authorisation_ref, monthly_contribution_minor)
+                VALUES (:m, :tier, :mda, :from, :to,
+                        CAST(:mst AS mandate_status), :authRef, :amt)
+                """)
+            .param("m", memberId)
+            .param("tier", tier)
+            .param("mda", row.mda())
+            .param("from", memberSince)
+            .param("to", leftOn)
+            .param("mst", isLeaver ? "ended" : "active")
+            .param("authRef", consentId)
+            .param("amt", premiumMinor)
+            .update();
+      }
+
+      var seeded =
+          new SeededMember(
+              memberId, sponsorId, row.mda(), sponsorSeed.code(), row.serviceNo(),
+              cspId, row.grade(), tier, premiumMinor, memberSince, enrolled, display);
+      seededByMda.computeIfAbsent(row.mda(), k -> new ArrayList<>()).add(seeded);
+      byServiceNo.put(row.serviceNo(), seeded);
+      idx++;
     }
 
-    /*
-     * The console roles, so a demo can sign in as each and see the difference
-     * rather than being told about it.
-     *
-     * Keyed by `oidc_subject` and not by a phone number, because the console
-     * door is the authorization server — an OTP sign-in is refused for these
-     * roles on purpose (see AuthService: the query filters to member and
-     * next_of_kin, so a preparer cannot skip the console sign-in by asking for
-     * an SMS). The subjects match the `sub` values of the environment-configured
-     * console accounts. Without that pinning the server mints a subject that
-     * matches nothing, resolveOidcUser finds nobody, and the first sign-in
-     * silently creates a *second* Amina Bello alongside this one.
-     */
-    /*
-     * `lastSeenDaysAgo` is part of the story, not decoration. An account nobody
-     * has ever used is the one an administrator should be looking at on the
-     * settings screen — and with every account showing "never signed in", which
-     * is what this seed produced, that signal says nothing at all. Three people
-     * who use this console and one who has never opened it is the shape of a
-     * real ministry.
-     */
-    record Staff(String subject, String name, String email, String role, Integer lastSeenDaysAgo) {}
-    for (var s :
-        List.of(
-            new Staff(SUBJECT_AMINA, "Amina Bello", "a.bello@works.gov.ng", "sponsor_preparer", 0),
-            new Staff(SUBJECT_MUSA, "Musa Danjuma", "m.danjuma@works.gov.ng", "sponsor_approver", 2),
-            new Staff(SUBJECT_NGOZI, "Ngozi Eze", "n.eze@works.gov.ng", "sponsor_viewer", 23),
-            new Staff(SUBJECT_IBRAHIM, "Ibrahim Sule", "i.sule@works.gov.ng", "sponsor_admin", null))) {
-      db.sql(
-              """
-              INSERT INTO users (oidc_subject, full_name, email, role, sponsor_id, last_seen_at)
-              VALUES (:s, :n, :e, CAST(:r AS user_role), :sp,
-                      CASE WHEN CAST(:days AS int) IS NULL THEN NULL
-                           ELSE now() - make_interval(days => CAST(:days AS int)) END)
-              """)
-          .param("s", s.subject()).param("n", s.name()).param("e", s.email())
-          .param("r", s.role()).param("sp", sponsorId)
-          .param("days", s.lastSeenDaysAgo())
-          .update();
+    var adaeze = byServiceNo.get(ADAEZE_SERVICE_NO);
+    if (adaeze != null) {
+      seedBeneficiaries(adaeze.id());
     }
-    // No sponsor_id: a benefit officer reads benefit cases across MDAs and CSP operations
-    // administers the scheme itself. Scoping either to one MDA would be wrong.
-    db.sql(
-            """
-            INSERT INTO users (oidc_subject, full_name, email, role) VALUES
-              (:assessor, 'A. Bello', 'assessor@csp.ng', 'assessor'),
-              (:ops, 'CSP Operations', 'ops@csp.ng', 'csp_admin')
-            """)
-        .param("assessor", SUBJECT_ASSESSOR)
-        .param("ops", SUBJECT_OPS)
-        .update();
+    for (var sp : SPONSORS) {
+      var sid = sponsorByMda.get(sp.name());
+      seedOtherBeneficiaries(sid);
+      var mdaMembers = seededByMda.getOrDefault(sp.name(), List.of());
+      seedMdaLedgerAndBatches(sp, sid, mdaMembers, periods, userIds);
+    }
 
-    var adaeze = memberIds.get(ADAEZE_SERVICE_NO);
-    seedBeneficiaries(adaeze);
-    seedOtherBeneficiaries(sponsorId);
-    seedLedger(sponsorId, periods);
-    seedBenefitCase(adaeze);
+    seedAllBenefitCases(byServiceNo, userIds);
 
-    log.info("seeded 1 sponsor, {} members", memberIds.size());
-    log.info("  member app — verify with a one-time code to the phone on record:");
-    log.info("    +234 803 100 0001   Adaeze Okafor (federal payroll)");
-    log.info("  joining — the planted cases (demo/fixtures/README.md):");
-    log.info("    Chinedu Emeka Obi, service 5512002 (invited — the joining-demo member, DEMO.md step 2)");
-    log.info("    Mohammed Abdullahi Bello, service 5512007 (invited — name mismatch goes to review)");
-    log.info("    Chiamaka Ngozi Eze, service 5512019 (declined — recorded, not chased)");
-    log.info("    Hauwa Abdullahi Musa, service 5512031 (invited, no phone on record — HR-assisted)");
-    log.info("  console — sign in with an environment-configured account (see SETUP.md):");
-    log.info("    Amina Bello    preparer");
-    log.info("    Musa Danjuma   approver");
-    log.info("    Ngozi Eze      viewer");
-    log.info("    Ibrahim Sule   admin");
-    log.info("    A. Bello       benefit officer");
-    log.info("    CSP Operations csp_admin");
+    log.info("seeded {} Federal MDAs (sponsors), {} members across CSP back-office",
+        SPONSORS.size(), allRoster.size());
+    log.info("  worker OTP logins (each shows only their own Ministry):");
+    log.info("    +234 803 100 0001   Adaeze Okafor     (Federal Ministry of Works)");
+    log.info("    +234 805 200 0001   Dr. Chinedum Nwosu (Federal Ministry of Health)");
+    log.info("    +234 807 300 0001   Prof. Adewale Falola (Federal Ministry of Education)");
+    log.info("    +234 809 400 0001   Dr. Adesuwa Ehiagwina (Federal Ministry of Finance)");
+    log.info("    +234 802 500 0001   Engr. Abdulkadir Maaji (Federal Ministry of Agriculture)");
   }
 
-  /**
-   * Where the fixture files live, for the seed's read of the roster.
-   *
-   * <p>The same candidates the mock adapter tries: {@code demo/fixtures} from
-   * the repository root, {@code ../demo/fixtures} from the {@code api/}
-   * directory, which is where the API runs. The fixtures directory on
-   * {@code CspProperties} belongs to the mock adapter's configuration, which
-   * is Phase 0's — this stays a plain directory search until that lands.
-   */
+  private void seedMdaLedgerAndBatches(
+      SponsorSeed sp,
+      UUID sponsorId,
+      List<SeededMember> mdaMembers,
+      List<LocalDate> periods,
+      Map<String, UUID> userIds) {
+
+    var preparerId = userIds.get("sponsor_preparer");
+    var approverId = userIds.get("sponsor_approver");
+    var adminId = userIds.get("sponsor_admin");
+    var activeEnrolled = mdaMembers.stream().filter(SeededMember::enrolled).toList();
+    if (activeEnrolled.isEmpty()) {
+      return;
+    }
+
+    var closed = periods.subList(0, periods.size() - 1);
+    var current = periods.getLast();
+
+    for (int i = 0; i < closed.size(); i++) {
+      var period = closed.get(i);
+      db.sql("SELECT csp.ensure_contribution_partition(:p)").param("p", period).query(String.class).single();
+
+      int eligibleCap = Math.max(8, (int) Math.round(activeEnrolled.size() * (0.62 + 0.38 * ((i + 1.0) / closed.size()))));
+      var eligible = activeEnrolled.stream().limit(Math.min(activeEnrolled.size(), eligibleCap)).toList();
+
+      long scheduledMinor = eligible.stream().mapToLong(SeededMember::premiumMinor).sum();
+      int shortfall = (i == closed.size() - 4) ? 2 : (i == closed.size() - 8 && eligible.size() > 12 ? 1 : 0);
+
+      var cycleId =
+          db.sql(
+                  """
+                  INSERT INTO collection_cycles
+                    (sponsor_id, period, state, rail_ref, scheduled_count, scheduled_minor,
+                     sent_at, returned_at, closed_at, closed_by)
+                  VALUES (:s, :p, 'closed', :ref, :count, :minor,
+                          :sent, :ret, :closedAt, :closedBy)
+                  ON CONFLICT (sponsor_id, period) DO UPDATE SET state = 'closed'
+                  RETURNING id
+                  """)
+              .param("s", sponsorId).param("p", period)
+              .param("ref", "%s/%02d".formatted(sp.code(), period.getMonthValue()))
+              .param("count", eligible.size())
+              .param("minor", scheduledMinor)
+              .param("sent", period.plusDays(3).atStartOfDay(ZoneOffset.UTC).toOffsetDateTime())
+              .param("ret", period.plusDays(24).atStartOfDay(ZoneOffset.UTC).toOffsetDateTime())
+              .param("closedAt", period.plusDays(27).atStartOfDay(ZoneOffset.UTC).toOffsetDateTime())
+              .param("closedBy", approverId)
+              .query(UUID.class)
+              .single();
+
+      var batchId = insertHistoricalReconciledBatch(
+          cycleId, period, sp.name(), eligible, shortfall, preparerId, approverId);
+
+      for (int mIdx = 0; mIdx < eligible.size(); mIdx++) {
+        var mem = eligible.get(mIdx);
+        boolean missed = mIdx >= eligible.size() - shortfall;
+        long creditAmt = missed ? Money.naira(1_000) : mem.premiumMinor();
+        db.sql(
+                """
+                INSERT INTO contributions
+                  (member_id, cycle_id, batch_id, period, amount_minor, source, status, rail_ref, received_at)
+                VALUES (:m, :c, :b, :p, :amt, 'payroll',
+                        CAST(:st AS contribution_status), :ref, :recAt)
+                ON CONFLICT DO NOTHING
+                """)
+            .param("m", mem.id()).param("c", cycleId).param("b", batchId)
+            .param("p", period)
+            .param("amt", creditAmt)
+            .param("st", "confirmed")
+            .param("ref", sp.code())
+            .param("recAt", period.plusDays(25).atStartOfDay(ZoneOffset.UTC).toOffsetDateTime())
+            .update();
+      }
+
+      if (shortfall > 0 && eligible.size() >= 3) {
+        seedExceptionRow(cycleId, eligible.getLast().id(), null, null,
+            "Short deduction on monthly payroll run", eligible.getLast().premiumMinor(),
+            Money.naira(1_000), "wrong_amount", "waive",
+            "Net-pay ceiling prevented full deduction; credited partial arrival",
+            preparerId, approverId);
+        if (shortfall > 1) {
+          seedExceptionRow(cycleId, eligible.get(eligible.size() - 2).id(), null, null,
+              "Row omitted by MDA payroll officer due to study leave",
+              eligible.get(eligible.size() - 2).premiumMinor(), 0L, "no_deduction",
+              "chase", "Confirmed Officer resumed duty next payroll window",
+              preparerId, approverId);
+        }
+      }
+    }
+
+    db.sql("SELECT csp.ensure_contribution_partition(:p)").param("p", current).query(String.class).single();
+    long currentScheduledMinor = activeEnrolled.stream().mapToLong(SeededMember::premiumMinor).sum();
+    String cycleState = "reconciling".equals(sp.batchDemoStage()) || "remitted".equals(sp.batchDemoStage())
+        ? "reconciling" : "sent";
+    boolean returned = "reconciling".equals(cycleState);
+
+    var openCycleId =
+        db.sql(
+                """
+                INSERT INTO collection_cycles
+                  (sponsor_id, period, state, rail_ref, scheduled_count, scheduled_minor,
+                   sent_at, returned_at)
+                VALUES (:s, :p, CAST(:st AS cycle_state), :ref, :count, :minor,
+                        now() - interval '18 days',
+                        CASE WHEN :ret THEN now() - interval '2 days' ELSE NULL END)
+                RETURNING id
+                """)
+            .param("s", sponsorId).param("p", current).param("st", cycleState)
+            .param("ref", "%s/%02d".formatted(sp.code(), current.getMonthValue()))
+            .param("count", activeEnrolled.size())
+            .param("minor", currentScheduledMinor)
+            .param("ret", returned)
+            .query(UUID.class)
+            .single();
+
+    seedCurrentCycleStage(sp, openCycleId, current, activeEnrolled, preparerId, approverId);
+
+    db.sql(
+            """
+            INSERT INTO audit_log (actor_user_id, actor_role, sponsor_id, action, subject_type, subject_id, detail, created_at)
+            VALUES
+              (:prep, 'sponsor_preparer', :s, 'schedule.uploaded', 'cycle', :cid, CAST(:d1 AS jsonb), now() - interval '18 days'),
+              (:app,  'sponsor_approver', :s, 'cycle.closed', 'cycle', :cid, CAST(:d2 AS jsonb), now() - interval '28 days'),
+              (:adm,  'sponsor_admin',    :s, 'member.enrolled', 'member', :mid, CAST(:d3 AS jsonb), now() - interval '6 days')
+            """)
+        .param("prep", preparerId).param("app", approverId).param("adm", adminId)
+        .param("s", sponsorId).param("cid", openCycleId.toString())
+        .param("mid", activeEnrolled.getFirst().cspId())
+        .param("d1", "{\"mda\":\"" + sp.name() + "\",\"lines\":" + activeEnrolled.size() + "}")
+        .param("d2", "{\"mda\":\"" + sp.name() + "\",\"status\":\"closed\"}")
+        .param("d3", "{\"cspId\":\"" + activeEnrolled.getFirst().cspId() + "\"}")
+        .update();
+  }
+
+  private UUID insertHistoricalReconciledBatch(
+      UUID cycleId, LocalDate period, String mda, List<SeededMember> members,
+      int shortfall, UUID makerId, UUID checkerId) {
+    var total = members.stream().mapToLong(SeededMember::premiumMinor).sum();
+    var hash = PayrollBatchService.hashTotal(members.stream().map(SeededMember::serviceNo).toList());
+    var batchId =
+        db.sql(
+                """
+                INSERT INTO payroll_batches
+                  (cycle_id, batch_type, payroll_month, mda, line_count, total_amount_minor,
+                   hash_total, status, created_by, authorised_by, submitted_at, created_at)
+                VALUES (:c, 'deduction', :m, :mda, :n, :total, :hash, 'reconciled',
+                        :maker, :checker, :sub, :cr)
+                RETURNING id
+                """)
+            .param("c", cycleId).param("m", period).param("mda", mda)
+            .param("n", members.size()).param("total", total).param("hash", hash)
+            .param("maker", makerId).param("checker", checkerId)
+            .param("sub", period.plusDays(4).atStartOfDay(ZoneOffset.UTC).toOffsetDateTime())
+            .param("cr", period.plusDays(2).atStartOfDay(ZoneOffset.UTC).toOffsetDateTime())
+            .query(UUID.class)
+            .single();
+
+    for (int i = 0; i < members.size(); i++) {
+      var mem = members.get(i);
+      boolean partial = i >= members.size() - shortfall;
+      long actual = partial ? Money.naira(1_000) : mem.premiumMinor();
+      db.sql(
+              """
+              INSERT INTO payroll_batch_lines
+                (batch_id, mandate_id, member_id, service_no, csp_id,
+                 expected_amount_minor, actual_amount_minor, status, reason)
+              SELECT :b, md.mandate_id, :m, :svc, :csp, :exp, :act,
+                     :st, :rsn
+                FROM mandates md WHERE md.member_id = :m LIMIT 1
+              """)
+          .param("b", batchId).param("m", mem.id()).param("svc", mem.serviceNo()).param("csp", mem.cspId())
+          .param("exp", mem.premiumMinor()).param("act", actual)
+          .param("st", partial ? "partial" : "matched")
+          .param("rsn", partial ? "Net-pay floor partial remittance" : null)
+          .update();
+    }
+    return batchId;
+  }
+
+  private void seedCurrentCycleStage(
+      SponsorSeed sp, UUID cycleId, LocalDate current, List<SeededMember> activeEnrolled,
+      UUID preparerId, UUID approverId) {
+    String stage = sp.batchDemoStage();
+    if (!"reconciling".equals(stage)) {
+      var hash = PayrollBatchService.hashTotal(activeEnrolled.stream().map(SeededMember::serviceNo).toList());
+      var total = activeEnrolled.stream().mapToLong(SeededMember::premiumMinor).sum();
+      var checker = "draft".equals(stage) ? null : approverId;
+      var submittedAt = ("submitted".equals(stage) || "remitted".equals(stage))
+          ? java.time.OffsetDateTime.now(ZoneOffset.UTC).minusDays(3) : null;
+
+      var batchId =
+          db.sql(
+                  """
+                  INSERT INTO payroll_batches
+                    (cycle_id, batch_type, payroll_month, mda, line_count, total_amount_minor,
+                     hash_total, status, created_by, authorised_by, submitted_at)
+                  VALUES (:c, 'deduction', :m, :mda, :n, :total, :hash, :st,
+                          :maker, :checker, :sub)
+                  RETURNING id
+                  """)
+              .param("c", cycleId).param("m", current).param("mda", sp.name())
+              .param("n", activeEnrolled.size()).param("total", total).param("hash", hash)
+              .param("st", stage).param("maker", preparerId).param("checker", checker)
+              .param("sub", submittedAt)
+              .query(UUID.class)
+              .single();
+
+      for (int i = 0; i < activeEnrolled.size(); i++) {
+        var mem = activeEnrolled.get(i);
+        boolean isRemitted = "remitted".equals(stage);
+        String lStatus = "pending";
+        Long actual = null;
+        String reason = null;
+        if (isRemitted) {
+          if (i == activeEnrolled.size() - 1) {
+            lStatus = "rejected";
+            actual = 0L;
+            reason = "Service number absent from MDA return extract";
+          } else if (i == activeEnrolled.size() - 2) {
+            lStatus = "partial";
+            actual = Math.min(Money.naira(1_500), mem.premiumMinor() - Money.naira(500));
+            reason = "Net-pay floor applied by IPPIS";
+          } else {
+            lStatus = "matched";
+            actual = mem.premiumMinor();
+          }
+        }
+        db.sql(
+                """
+                INSERT INTO payroll_batch_lines
+                  (batch_id, mandate_id, member_id, service_no, csp_id,
+                   expected_amount_minor, actual_amount_minor, status, reason)
+                SELECT :b, md.mandate_id, :m, :svc, :csp, :exp, :act, :st, :rsn
+                  FROM mandates md WHERE md.member_id = :m LIMIT 1
+                """)
+            .param("b", batchId).param("m", mem.id()).param("svc", mem.serviceNo()).param("csp", mem.cspId())
+            .param("exp", mem.premiumMinor()).param("act", actual)
+            .param("st", lStatus).param("rsn", reason)
+            .update();
+      }
+    }
+
+    boolean hasReturn = "reconciling".equals(stage) || "remitted".equals(stage);
+    int creditedCount = hasReturn ? Math.max(1, activeEnrolled.size() - 2) : 0;
+    for (int i = 0; i < activeEnrolled.size(); i++) {
+      var mem = activeEnrolled.get(i);
+      boolean confirmed = hasReturn && i < creditedCount;
+      db.sql(
+              """
+              INSERT INTO contributions
+                (member_id, cycle_id, period, amount_minor, source, status, rail_ref, received_at)
+              VALUES (:m, :c, :p, :amt, 'payroll',
+                      CAST(:st AS contribution_status), :ref,
+                      CASE WHEN :conf THEN now() - interval '2 days' ELSE NULL END)
+              """)
+          .param("m", mem.id()).param("c", cycleId).param("p", current)
+          .param("amt", mem.premiumMinor())
+          .param("st", confirmed ? "confirmed" : "expected")
+          .param("ref", sp.code())
+          .param("conf", confirmed)
+          .update();
+    }
+
+    if (hasReturn && activeEnrolled.size() >= 4) {
+      var first = activeEnrolled.getFirst();
+      var second = activeEnrolled.get(1);
+      var last = activeEnrolled.getLast();
+      var prev = activeEnrolled.get(activeEnrolled.size() - 2);
+      seedExceptionRow(cycleId, null, first.displayName().toUpperCase(),
+          sp.code().replaceAll("[^0-9]", "") + "99",
+          "Name spelling variant against nominal roll", first.premiumMinor(), first.premiumMinor(),
+          "unmatched", "reconciling".equals(stage) ? null : "match",
+          "reconciling".equals(stage) ? null : "Verified surname & GL against IPPIS extract",
+          "reconciling".equals(stage) ? null : preparerId, null);
+      seedExceptionRow(cycleId, prev.id(), null, null,
+          "Net-pay floor reduced deduction", prev.premiumMinor(), Money.naira(1_500),
+          "wrong_amount", "waive", "Salary net-pay cap confirmed on IPPIS schedule",
+          preparerId, null);
+      seedExceptionRow(cycleId, last.id(), null, null,
+          "No line returned in MDA remittance", last.premiumMinor(), 0L,
+          "no_deduction", null, null, null, null);
+      if ("CSP-114".equals(sp.code()) || "CSP-201".equals(sp.code())) {
+        seedExceptionRow(cycleId, second.id(), null, null,
+            "Officer marked seconded/transferred on payroll return",
+            second.premiumMinor(), 0L, "left_service", null, null, null, null);
+      }
+    }
+  }
+
+  private void seedExceptionRow(
+      UUID cycleId, UUID memberId, String nameAsWritten, String svcAsWritten,
+      String railResponse, long expected, long received, String kind,
+      String proposedAction, String proposedNote, UUID proposedBy, UUID resolvedBy) {
+    db.sql(
+            """
+            INSERT INTO reconciliation_exceptions
+              (cycle_id, member_id, kind, name_as_written, service_no_as_written,
+               rail_response, expected_minor, received_minor,
+               proposed_action, proposed_note, proposed_by, proposed_at,
+               resolved_action, resolved_note, resolved_by, resolved_at)
+            VALUES (:c, :m, CAST(:k AS exception_kind), :nw, :sw,
+                    :resp, :exp, :rec,
+                    CAST(:pa AS exception_action), :pn, :pb,
+                    CASE WHEN CAST(:pa AS text) IS NOT NULL THEN now() - interval '1 day' ELSE NULL END,
+                    CAST(:ra AS exception_action), :rn, :rb,
+                    CASE WHEN CAST(:ra AS text) IS NOT NULL THEN now() - interval '6 hours' ELSE NULL END)
+            """)
+        .param("c", cycleId).param("m", memberId).param("k", kind)
+        .param("nw", nameAsWritten).param("sw", svcAsWritten)
+        .param("resp", railResponse).param("exp", expected).param("rec", received)
+        .param("pa", proposedAction).param("pn", proposedNote).param("pb", proposedBy)
+        .param("ra", resolvedBy != null ? proposedAction : null)
+        .param("rn", resolvedBy != null ? "Verified & committed by approver" : null)
+        .param("rb", resolvedBy)
+        .update();
+  }
+
+  private void seedAllBenefitCases(Map<String, SeededMember> byServiceNo, Map<String, UUID> userIds) {
+    var year = LocalDate.now(ZoneOffset.UTC).getYear();
+    var assessorId = userIds.get("assessor");
+    var opsId = userIds.get("csp_admin");
+
+    record CaseSeed(String ref, String serviceNo, String status, String relation, long amountMinor, int daysAgo, boolean docsAllReceived) {}
+    var seeds =
+        List.of(
+            new CaseSeed("BEN-%d-0091".formatted(year), ADAEZE_SERVICE_NO, "verifying", "Spouse", Money.naira(5_000_000), 4, true),
+            new CaseSeed("BEN-%d-0092".formatted(year), "6101003", "approved", "Spouse", Money.naira(10_000_000), 12, true),
+            new CaseSeed("BEN-%d-0093".formatted(year), "6101012", "paid", "Daughter", Money.naira(20_000_000), 45, true),
+            new CaseSeed("BEN-%d-0094".formatted(year), "6201001", "paid", "Spouse", Money.naira(20_000_000), 72, true),
+            new CaseSeed("BEN-%d-0095".formatted(year), "6201017", "verifying", "Son", Money.naira(10_000_000), 6, true),
+            new CaseSeed("BEN-%d-0096".formatted(year), "6301008", "paid", "Spouse", Money.naira(20_000_000), 29, true),
+            new CaseSeed("BEN-%d-0097".formatted(year), "6301015", "reported", "Spouse", Money.naira(5_000_000), 2, false),
+            new CaseSeed("BEN-%d-0098".formatted(year), "6401009", "declined", "Brother", Money.naira(5_000_000), 34, true));
+
+    for (var s : seeds) {
+      var mem = byServiceNo.get(s.serviceNo());
+      if (mem == null) continue;
+      boolean decided = "approved".equals(s.status()) || "paid".equals(s.status()) || "declined".equals(s.status());
+      boolean paid = "paid".equals(s.status());
+      var caseId =
+          db.sql(
+                  """
+                  INSERT INTO benefit_cases
+                    (case_ref, member_id, status, reporter_relation, amount_minor,
+                     decision, decision_note, decided_by, decided_at,
+                     payout_bank_code, payout_account_number, payout_account_name,
+                     payout_session_id, paid_by, paid_at, created_at)
+                  VALUES (:ref, :m, CAST(:st AS benefit_case_status), :rel, :amt,
+                          :dec, :dnote, :dby,
+                          CASE WHEN CAST(:dec AS text) IS NOT NULL THEN now() - CAST(:ddays AS interval) ELSE NULL END,
+                          :bank, :acct, :aname, :psess, :pby,
+                          CASE WHEN :paid THEN now() - CAST(:pdays AS interval) ELSE NULL END,
+                          now() - CAST(:cdays AS interval))
+                  RETURNING id
+                  """)
+              .param("ref", s.ref()).param("m", mem.id()).param("st", s.status())
+              .param("rel", s.relation()).param("amt", s.amountMinor())
+              .param("dec", decided ? ("declined".equals(s.status()) ? "decline" : "approve") : null)
+              .param("dnote", decided ? ("declined".equals(s.status()) ? "Claimant not on nominated beneficiary list" : "NIMC & service records verified") : null)
+              .param("dby", decided ? assessorId : null)
+              .param("ddays", Math.max(1, s.daysAgo() - 2) + " days")
+              .param("bank", paid ? "011" : null)
+              .param("acct", paid ? "0012345678" : null)
+              .param("aname", paid ? "Nominated Family Account" : null)
+              .param("psess", paid ? "NIBSS-" + s.ref() : null)
+              .param("pby", paid ? opsId : null)
+              .param("paid", paid)
+              .param("pdays", Math.max(0, s.daysAgo() - 1) + " days")
+              .param("cdays", s.daysAgo() + " days")
+              .query(UUID.class)
+              .single();
+
+      db.sql(
+              """
+              INSERT INTO benefit_case_stages (benefit_case_id, stage_key, state, note, occurred_at)
+              VALUES (:c, 'reported', 'done', 'You told us', now() - CAST(:d AS interval))
+              """)
+          .param("c", caseId).param("d", s.daysAgo() + " days").update();
+
+      if (s.docsAllReceived()) {
+        db.sql(
+                """
+                INSERT INTO benefit_case_stages (benefit_case_id, stage_key, state, note, occurred_at)
+                VALUES (:c, 'documents_received', 'done', 'We received your papers', now() - CAST(:d AS interval))
+                """)
+            .param("c", caseId).param("d", Math.max(1, s.daysAgo() - 1) + " days").update();
+        db.sql(
+                """
+                INSERT INTO benefit_case_stages (benefit_case_id, stage_key, state, note, occurred_at)
+                VALUES (:c, 'verifying', :vst, 'We are checking them', now() - CAST(:d AS interval))
+                """)
+            .param("c", caseId).param("vst", "verifying".equals(s.status()) ? "current" : "done")
+            .param("d", Math.max(1, s.daysAgo() - 2) + " days").update();
+      }
+      if (paid) {
+        db.sql(
+                """
+                INSERT INTO benefit_case_stages (benefit_case_id, stage_key, state, note, occurred_at)
+                VALUES (:c, 'paid', 'done', 'Settled via NIBSS', now() - CAST(:d AS interval))
+                """)
+            .param("c", caseId).param("d", Math.max(0, s.daysAgo() - 1) + " days").update();
+      }
+
+      for (var key : List.of("death_certificate", "claimant_id")) {
+        if (s.docsAllReceived()) {
+          var title = "death_certificate".equals(key)
+              ? "Death certificate (demo copy)"
+              : "Claimant identity (demo copy)";
+          var storageKey = "benefit-cases/%s/%s/%s.pdf".formatted(caseId, key, UUID.randomUUID());
+          var pdf = demoPdf(title, mem.displayName(), mem.cspId(), "A demo copy for the console, not a real document.");
+          storeDemoEvidence(storageKey, pdf);
+          db.sql(
+                  """
+                  INSERT INTO benefit_case_documents
+                    (benefit_case_id, doc_key, state, filename, content_type, byte_size,
+                     storage_key, uploaded_at)
+                  VALUES (:c, :k, 'received', :f, 'application/pdf', :size, :key,
+                          now() - interval '2 days')
+                  """)
+              .param("c", caseId).param("k", key)
+              .param("f", key + ".pdf").param("size", pdf.length).param("key", storageKey)
+              .update();
+        } else {
+          db.sql(
+                  """
+                  INSERT INTO benefit_case_documents (benefit_case_id, doc_key, state, uploaded_at)
+                  VALUES (:c, :k, 'required', NULL)
+                  """)
+              .param("c", caseId).param("k", key)
+              .update();
+        }
+      }
+    }
+  }
+
+  private static String tierFor(String grade, int idx) {
+    if (grade != null && grade.startsWith("GL")) {
+      try {
+        int gl = Integer.parseInt(grade.substring(2));
+        if (gl >= 15) return "executive";
+        if (gl >= 12) return "enhanced";
+        if (gl >= 7) return (idx % 3 == 0) ? "enhanced" : "standard";
+        return "basic";
+      } catch (NumberFormatException ignored) {
+        return "standard";
+      }
+    }
+    return "standard";
+  }
+
+  private static String leaveReasonFor(String serviceNo) {
+    return switch (serviceNo) {
+      case "5512029" -> "retired";
+      case "6101017" -> "transferred";
+      case "6201027" -> "resigned";
+      default -> "dismissed";
+    };
+  }
+
   private static Path resolveFixturesDir() {
     for (var candidate : List.of(Path.of("demo/fixtures"), Path.of("../demo/fixtures"))) {
       if (Files.isDirectory(candidate)) {
@@ -294,17 +782,6 @@ public class DemoSeed implements CommandLineRunner {
             + "demo/fixtures, ../demo/fixtures. Run from the repository checkout.");
   }
 
-  /**
-   * Chinedu 60 / Ngozi 40 / Emeka 0 — including the named-but-unshared third person.
-   *
-   * <p>Only the spouse carries a NIN. The two children are minors and a minor does not have one, so
-   * they are on file with a birth certificate instead — which is why {@code ninOnFile} is a per-row
-   * fact and not a property of the member. The screens say "NIN on file" or "Birth cert. on file"
-   * off the back of it, and seeding nobody a NIN made an adult look like a child.
-   *
-   * <p>The number itself is stored the only way it may be: an HMAC to match on. Never in the
-   * clear, and never returned by the API.
-   */
   private void seedBeneficiaries(UUID memberId) {
     record Bene(String name, String relation, String msisdn, String nin, int share) {}
     var people =
@@ -326,7 +803,6 @@ public class DemoSeed implements CommandLineRunner {
           .param("s", p.share()).param("pos", i)
           .update();
     }
-    // Dated back so the demo's "last confirmed 14 months ago" nudge is true.
     db.sql(
             """
             INSERT INTO beneficiary_events (member_id, action, created_at)
@@ -344,229 +820,6 @@ public class DemoSeed implements CommandLineRunner {
             """)
         .param("m", memberId)
         .update();
-  }
-
-  /**
-   * The ledger for fifty members: every closed month confirmed for everyone
-   * on the file, except one month two people short — the variance somebody
-   * has to explain — and the current month reconciling, 44 credited of 46.
-   *
-   * <p>The counts are the sponsor's own: {@code scheduled} on the file,
-   * {@code credited} paid. No synthetic cohort any more: the rows are the
-   * members, so a screen counting the money counts the roster.
-   */
-  private void seedLedger(UUID sponsorId, List<LocalDate> periods) {
-    var closed = periods.subList(0, periods.size() - 1);
-    var current = periods.getLast();
-    var source = "payroll";
-
-    // Counted back from the current month, because `closed` runs oldest first
-    // and an index from the front lands somewhere nobody chose.
-    var shortMonth = closed.size() > 4 ? closed.get(closed.size() - 4) : null;
-
-    for (var period : closed) {
-      var missing = period.equals(shortMonth) ? 2 : 0;
-      db.sql("SELECT csp.ensure_contribution_partition(:p)").param("p", period).query(String.class).single();
-      var cycleId =
-          db.sql(
-                  """
-                  INSERT INTO collection_cycles
-                    (sponsor_id, period, state, rail_ref, scheduled_count, scheduled_minor,
-                     sent_at, returned_at, closed_at)
-                  VALUES (:s, :p, 'closed', :ref, :count, :minor, now(), now(), now())
-                  ON CONFLICT (sponsor_id, period) DO UPDATE SET state = 'closed'
-                  RETURNING id
-                  """)
-              .param("s", sponsorId).param("p", period)
-              .param("ref", "%s/%02d".formatted(SPONSOR.code(), period.getMonthValue()))
-              .param("count", SPONSOR.scheduled())
-              .param("minor", PREMIUM * SPONSOR.scheduled())
-              .query(UUID.class)
-              .single();
-      db.sql(
-              """
-              INSERT INTO contributions
-                (member_id, cycle_id, period, amount_minor, source, status, rail_ref, received_at)
-              SELECT seated.id, :c, :p, :amt, CAST(:src AS contribution_source), 'confirmed',
-                     :ref, c.closed_at
-                FROM collection_cycles c
-                CROSS JOIN LATERAL (
-                  SELECT m.id
-                    FROM members m
-                   WHERE m.sponsor_id = :s AND m.status = 'enrolled'
-                   ORDER BY m.csp_id
-                   LIMIT :n
-                ) seated
-               WHERE c.id = :c
-              """)
-          .param("c", cycleId).param("p", period)
-          .param("amt", PREMIUM).param("src", source).param("ref", SPONSOR.code())
-          .param("s", sponsorId).param("n", SPONSOR.scheduled() - missing)
-          .update();
-    }
-
-    // The open cycle, with exceptions on it — what the console shows.
-    db.sql("SELECT csp.ensure_contribution_partition(:p)").param("p", current).query(String.class).single();
-    var openCycle =
-        db.sql(
-                """
-                INSERT INTO collection_cycles
-                  (sponsor_id, period, state, rail_ref, scheduled_count, scheduled_minor,
-                   sent_at, returned_at)
-                VALUES (:s, :p, 'reconciling', :ref, :count, :minor,
-                        now() - interval '26 days', now() - interval '2 days')
-                ON CONFLICT (sponsor_id, period) DO UPDATE SET state = 'reconciling'
-                RETURNING id
-                """)
-            .param("s", sponsorId).param("p", current)
-            .param("ref", "%s/%02d".formatted(SPONSOR.code(), current.getMonthValue()))
-            .param("count", SPONSOR.scheduled())
-            .param("minor", PREMIUM * SPONSOR.scheduled())
-            .query(UUID.class)
-            .single();
-    db.sql(
-            """
-            INSERT INTO contributions
-              (member_id, cycle_id, period, amount_minor, source, status, rail_ref, received_at)
-            SELECT id, :c, :p, :amt, CAST(:src AS contribution_source),
-                   CASE WHEN seat <= :credited THEN 'confirmed'::contribution_status
-                        ELSE 'expected'::contribution_status END,
-                   :ref,
-                   CASE WHEN seat <= :credited THEN now() - interval '2 days' END
-              FROM (
-                SELECT m.id, row_number() OVER (ORDER BY m.csp_id) AS seat
-                  FROM members m
-                 WHERE m.sponsor_id = :s AND m.status = 'enrolled'
-                 ORDER BY m.csp_id
-                 LIMIT :scheduled
-              ) seated
-            """)
-        .param("c", openCycle).param("p", current)
-        .param("amt", PREMIUM).param("src", source).param("ref", SPONSOR.code())
-        .param("s", sponsorId)
-        .param("credited", SPONSOR.credited())
-        .param("scheduled", SPONSOR.scheduled())
-        .update();
-
-    seedExceptions(sponsorId, openCycle, memberIdsByService(sponsorId).get(ADAEZE_SERVICE_NO));
-  }
-
-  /** Member ids by service number, for the exception rows below. */
-  private java.util.Map<String, UUID> memberIdsByService(UUID sponsorId) {
-    var ids = new java.util.HashMap<String, UUID>();
-    db.sql("SELECT id, service_no FROM members WHERE sponsor_id = :s")
-        .param("s", sponsorId)
-        .query((rs, n) -> java.util.Map.entry(rs.getObject("id", UUID.class), rs.getString("service_no")))
-        .list()
-        .forEach(e -> ids.put(e.getValue(), e.getKey()));
-    return ids;
-  }
-
-  /**
-   * The three things a payroll file can get wrong: a name spelled differently, a deduction that
-   * never happened, an amount short. There is no bank-refusal kind any more — the only
-   * collection is payroll, so the only exceptions are the file's.
-   */
-  private void seedExceptions(UUID sponsorId, UUID cycleId, UUID memberId) {
-    record Exc(String kind, String name, String svc, String resp, long expected, long received, boolean linked) {}
-    var rows =
-        List.of(
-            new Exc("unmatched", "ADAEZE N OKAFOR", "5512099", null, PREMIUM, PREMIUM, false),
-            new Exc("no_deduction", null, null, null, PREMIUM, 0, true),
-            new Exc("wrong_amount", null, null, null, PREMIUM, Money.naira(1_500), true));
-
-    for (var e : rows) {
-      db.sql(
-              """
-              INSERT INTO reconciliation_exceptions
-                (cycle_id, member_id, kind, name_as_written, service_no_as_written,
-                 rail_response, expected_minor, received_minor)
-              VALUES (:c, :m, CAST(:k AS exception_kind), :n, :svc, :resp, :exp, :rec)
-              """)
-          .param("c", cycleId).param("m", e.linked() ? memberId : null).param("k", e.kind())
-          .param("n", e.name()).param("svc", e.svc()).param("resp", e.resp())
-          .param("exp", e.expected()).param("rec", e.received())
-          .update();
-    }
-  }
-
-  /**
-   * One death-benefit case, mid-verification, for the demo member.
-   *
-   * <p>Seeded as a single case for the full family benefit of the standard tier — the design has
-   * no funeral advance and no split payment, so the seed no longer carries one.
-   */
-  private void seedBenefitCase(UUID memberId) {
-    var year = LocalDate.now(ZoneOffset.UTC).getYear();
-    var caseId =
-        db.sql(
-                """
-                INSERT INTO benefit_cases
-                  (case_ref, member_id, status, reporter_relation, amount_minor)
-                VALUES (:ref, :m, 'verifying', 'Spouse', :amt)
-                RETURNING id
-                """)
-            .param("ref", "BEN-%d-0091".formatted(year))
-            .param("m", memberId)
-            .param("amt", Money.naira(5_000_000))
-            .query(UUID.class)
-            .single();
-
-    record StageSeed(String key, String note, String state, int daysAgo) {}
-    for (var s :
-        List.of(
-            new StageSeed("reported", "You told us", "done", 4),
-            new StageSeed("documents_received", "We received your papers", "done", 3),
-            new StageSeed("verifying", "We are checking them", "current", 2))) {
-      db.sql(
-              """
-              INSERT INTO benefit_case_stages (benefit_case_id, stage_key, state, note, occurred_at)
-              VALUES (:c, :k, :s, :n, now() - CAST(:d AS interval))
-              """)
-          .param("c", caseId).param("k", s.key()).param("s", s.state())
-          .param("n", s.note()).param("d", s.daysAgo() + " days")
-          .update();
-    }
-    /*
-     * Real files, not just rows that say a file exists. The seed used to
-     * insert the documents with no storage key, filename or content type, so
-     * "Read it" on the console fetched a document that was never stored and
-     * the server answered 500. The files are demo copies — one page that
-     * says what it is — written through the same Evidence store a real
-     * upload lands in, under the same key shape beginUpload chooses, so the
-     * read path the console uses is the one being exercised.
-     */
-    record DocSeed(String key, String title, String... lines) {}
-    for (var d :
-        List.of(
-            new DocSeed(
-                "death_certificate",
-                "Death certificate (demo copy)",
-                "Adaeze Nkiru Okafor",
-                "CSP-114-88214",
-                "A demo copy for the console, not a real certificate."),
-            new DocSeed(
-                "claimant_id",
-                "Claimant identity (demo copy)",
-                "Adaeze Nkiru Okafor",
-                "CSP-114-88214",
-                "A demo copy for the console, not a real identity document."))) {
-      var storageKey =
-          "benefit-cases/%s/%s/%s.pdf".formatted(caseId, d.key(), UUID.randomUUID());
-      var pdf = demoPdf(d.title(), d.lines());
-      storeDemoEvidence(storageKey, pdf);
-      db.sql(
-              """
-              INSERT INTO benefit_case_documents
-                (benefit_case_id, doc_key, state, filename, content_type, byte_size,
-                 storage_key, uploaded_at)
-              VALUES (:c, :k, 'received', :f, 'application/pdf', :size, :key,
-                      now() - interval '3 days')
-              """)
-          .param("c", caseId).param("k", d.key())
-          .param("f", d.key() + ".pdf").param("size", pdf.length).param("key", storageKey)
-          .update();
-    }
   }
 
   /**
@@ -662,11 +915,6 @@ public class DemoSeed implements CommandLineRunner {
     return parts.length < 2 ? fullName : parts[0] + " " + parts[parts.length - 1];
   }
 
-  /**
-   * A named next of kin for every enrolled member except Adaeze — hers are
-   * seeded by name in {@link #seedBeneficiaries} — and except the three on
-   * the chase list, who have named nobody. Shares total 100 per member.
-   */
   private void seedOtherBeneficiaries(UUID sponsorId) {
     db.sql(
             """
@@ -676,17 +924,14 @@ public class DemoSeed implements CommandLineRunner {
              WHERE m.sponsor_id = :s
                AND m.status = 'enrolled'
                AND m.service_no <> :adaeze
-               AND m.service_no NOT IN (:w1, :w2, :w3)
+               AND NOT (m.service_no = ANY(:withoutList))
             """)
         .param("s", sponsorId)
         .param("adaeze", ADAEZE_SERVICE_NO)
-        .param("w1", WITHOUT_BENEFICIARY_SERVICE_NOS.get(0))
-        .param("w2", WITHOUT_BENEFICIARY_SERVICE_NOS.get(1))
-        .param("w3", WITHOUT_BENEFICIARY_SERVICE_NOS.get(2))
+        .param("withoutList", WITHOUT_BENEFICIARY_SERVICE_NOS.toArray(String[]::new))
         .update();
   }
 
-  /** {@code count} months ending with the current one, as period first-days. */
   private static List<LocalDate> periods(int count) {
     var thisMonth = LocalDate.now(ZoneOffset.UTC).withDayOfMonth(1);
     return java.util.stream.IntStream.range(0, count)

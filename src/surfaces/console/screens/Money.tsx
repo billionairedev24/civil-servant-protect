@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import { Icon } from '../../../components/Icon'
+import { Pagination } from '../../../components/Pagination'
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
 import { C } from '../../../theme/tokens'
@@ -12,9 +14,11 @@ import { NotLive, dayFirst, naira, periodLabel, useLive } from '../../../api/liv
  * tells you nothing — it only becomes membership once matched to the return file.
  */
 export function ConsoleRemit() {
-  const { profile } = useConsole()
-  const { data: dash } = useLive(useSponsorDashboard())
-  const { data: paid, failed } = useLive(useRemittances(dash?.sponsor.id ?? ''))
+  const { profile, activeSponsorId } = useConsole()
+  const [page, setPage] = useState(0)
+  const pageSize = 8
+  const { data: dash } = useLive(useSponsorDashboard(activeSponsorId || undefined))
+  const { data: paid, failed } = useLive(useRemittances(dash?.sponsor.id ?? '', { limit: 24 }))
   if (!paid) {
     return (
       <>
@@ -137,7 +141,7 @@ export function ConsoleRemit() {
 
       <Kicker size={9.5} style={{ marginTop: 24 }}>EARLIER PAYMENTS</Kicker>
       <div style={{ marginTop: 9, display: 'flex', flexDirection: 'column', gap: 7 }}>
-        {earlier.map((r) => {
+        {earlier.slice(page * pageSize, (page + 1) * pageSize).map((r) => {
           const short = r.varianceMinor !== 0
           const skin = tone(short ? 'ochre' : 'green')
           return (
@@ -161,6 +165,9 @@ export function ConsoleRemit() {
           )
         })}
       </div>
+      {earlier.length > pageSize && (
+        <Pagination page={page} pageSize={pageSize} total={earlier.length} noun="payments" onPageChange={setPage} />
+      )}
     </>
   )
 }

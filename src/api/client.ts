@@ -10,12 +10,12 @@
 import type {
   AddedDependant, AssistedJoining, AuditEntry, BatchDetail, BatchView, BenefitCase, BenefitCaseQueueItem,
   BenefitCaseUpload, BenefitSchedule, BeneficiarySet, ConsentPreview, ConsentReadBack, Consented, ConsoleUser,
-  CycleRow, DemoOutbox, Dependant, Enrolled,
+  CycleRow, DataExchange, DemoOutbox, Dependant, Enrolled, ExceptionRangeSummary,
   JoiningChallenge, JoiningResolved, JoiningStatus, JoiningVerified, Leaver, Ledger, MandateRegister, MandateView, MemberDetail, MemberSummary, MyBenefitCase,
   IngestResult, Paid, PayrollBatches,
   ProtectionCard,
   ReconcileResult, Reconciliation, RemovedDependant, Remittance, RollFile, Roster, ScheduleBatch, ScheduleLoads, ScheduleRow, SchemeDashboard, Session,
-  SponsorBenefitCases, SponsorDashboard, Tokens,
+  SponsorBenefitCases, SponsorDashboard, SponsorSummary, Tokens,
 } from './types'
 import { UserFacingError } from './problems'
 
@@ -537,8 +537,15 @@ export class CspApi {
 
   // ── Sponsor console ────────────────────────────────────────────────────────
 
-  sponsorDashboard(): Promise<SponsorDashboard> {
-    return this.call('GET', '/v1/sponsors/me/dashboard')
+  sponsors(): Promise<{ sponsors: SponsorSummary[] }> {
+    return this.call('GET', '/v1/sponsors')
+  }
+
+  sponsorDashboard(sponsorId?: string): Promise<SponsorDashboard> {
+    return this.call(
+      'GET',
+      sponsorId ? `/v1/sponsors/${sponsorId}/dashboard` : '/v1/sponsors/me/dashboard',
+    )
   }
 
   /**
@@ -637,8 +644,17 @@ export class CspApi {
     return this.call('GET', `/v1/sponsors/${sponsorId}/leavers`)
   }
 
-  roster(sponsorId: string, search?: string, limit = 50): Promise<Roster> {
-    return this.call('GET', `/v1/sponsors/${sponsorId}/members${query({ search, limit })}`)
+  roster(
+    sponsorId: string,
+    search?: string,
+    limit = 50,
+    page = 0,
+    filter?: string,
+  ): Promise<Roster> {
+    return this.call(
+      'GET',
+      `/v1/sponsors/${sponsorId}/members${query({ search, limit, page, filter })}`,
+    )
   }
 
   /** One member's full record, for HR: consent, mandate, recent contributions. */
@@ -766,6 +782,22 @@ export class CspApi {
     return text
   }
 
+  /** Sample IPPIS return remittance CSV pre-stamped with this batch's UUID for exchange testing. */
+  async sampleRemittanceCsv(sponsorId: string, batchId: string): Promise<string> {
+    const { text } = await this.call<{ text: string; headers: Headers }>(
+      'GET',
+      `/v1/sponsors/${sponsorId}/payroll-batches/${batchId}/sample-remittance`,
+      undefined,
+      { raw: true },
+    )
+    return text
+  }
+
+  /** Receive a return remittance from the MDA / IPPIS exchange (mock or remote feed). */
+  receiveExchangeReturn(sponsorId: string, batchId: string): Promise<IngestResult> {
+    return this.call('POST', `/v1/sponsors/${sponsorId}/payroll-batches/${batchId}/exchange-return`, {})
+  }
+
   /** Whether a load left a signed roll file, and what it is. */
   rollFile(sponsorId: string, batchId: string): Promise<RollFile> {
     return this.call('GET', `/v1/sponsors/${sponsorId}/schedules/${batchId}/roll-file`)
@@ -836,11 +868,12 @@ export class CspApi {
   async report(
     sponsorId: string,
     kind: string,
-    period?: string,
+    params?: string | { period?: string; from?: string; to?: string },
   ): Promise<{ filename: string; csv: string }> {
+    const q = typeof params === 'string' ? { period: params } : (params ?? {})
     const { text, headers } = await this.call<{ text: string; headers: Headers }>(
       'GET',
-      `/v1/sponsors/${sponsorId}/reports/${kind}${query({ period })}`,
+      `/v1/sponsors/${sponsorId}/reports/${kind}${query(q)}`,
       undefined,
       { raw: true },
     )
@@ -851,8 +884,24 @@ export class CspApi {
   }
 
   /** The money, month by month. Derived from the ledger, not a stored summary. */
-  remittances(sponsorId: string): Promise<{ remittances: Remittance[] }> {
-    return this.call('GET', `/v1/sponsors/${sponsorId}/remittances`)
+  remittances(
+    sponsorId: string,
+    params: { from?: string; to?: string; limit?: number } = {},
+  ): Promise<{ remittances: Remittance[] }> {
+    return this.call('GET', `/v1/sponsors/${sponsorId}/remittances${query(params)}`)
+  }
+
+  /** Exceptions by kind across an optional date range. */
+  exceptionsSummary(
+    sponsorId: string,
+    params: { from?: string; to?: string } = {},
+  ): Promise<ExceptionRangeSummary> {
+    return this.call('GET', `/v1/sponsors/${sponsorId}/exceptions/summary${query(params)}`)
+  }
+
+  /** Outbound and inbound data exchange transfers between CSP and the MDA / IPPIS rail. */
+  exchanges(sponsorId: string): Promise<{ exchanges: DataExchange[] }> {
+    return this.call('GET', `/v1/sponsors/${sponsorId}/exchanges`)
   }
 
   /** Who can act for this sponsor, and what each role may do. Admin only. */

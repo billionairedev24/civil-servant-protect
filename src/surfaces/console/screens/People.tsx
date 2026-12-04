@@ -1,6 +1,8 @@
 import { friendly } from '../../../api/problems'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Icon } from '../../../components/Icon'
+import { Pagination } from '../../../components/Pagination'
+import { Sheet } from '../../../components/Sheet'
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
 import { C } from '../../../theme/tokens'
@@ -63,138 +65,108 @@ function standingOf(m: RosterMember): {
 }
 
 /**
- * One member's full record, for HR.
- *
- * Consent, mandate and the last six contributions come from the member-detail
- * read — the roster row only carries the latest collection state, which is
- * not enough to answer "are they enrolled, on what, and did the money arrive".
- * Either half may be absent: an invited member has no consent record and no
- * mandate yet, and the panel says so rather than inventing one.
+ * One member's full record, rendered inside the slide-over Sheet.
  */
-function MemberDetailPanel({
+function MemberDetailSheetBody({
   detail,
   loading,
-  onClose,
 }: {
   detail: MemberDetail | null
   loading: boolean
-  onClose: () => void
 }) {
+  if (loading || !detail) {
+    return (
+      <div style={{ padding: '24px 0', color: C.mut, fontSize: 13.5 }}>
+        Loading member record…
+      </div>
+    )
+  }
+
   return (
-    <Panel pad={18} style={{ marginTop: 12 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
-        <div>
-          <Kicker size={9.5}>MEMBER RECORD</Kicker>
-          <div style={{ fontSize: 17, fontWeight: 700, marginTop: 6 }}>
-            {loading ? 'Loading…' : detail?.name ?? '—'}
-          </div>
-          {!loading && detail && (
-            <Mono size={11.5} color={C.faint} style={{ display: 'block', marginTop: 2 }}>
-              CSP {detail.cspId}
-              {detail.serviceNo ? ` · SVC ${detail.serviceNo}` : ''}
-            </Mono>
-          )}
-        </div>
-        <button
-          type="button"
-          aria-label="Close member record"
-          onClick={onClose}
-          style={{
-            flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center',
-            width: 32, height: 32, border: `1px solid ${C.line}`, borderRadius: '50%',
-            background: C.white, color: C.faint, cursor: 'pointer',
-          }}
-        >
-          <Icon name="ph ph-x" size={15} />
-        </button>
+    <>
+      <div
+        style={{
+          display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(130px,1fr))',
+          gap: 12,
+        }}
+      >
+        <DetailFact label="Grade" value={detail.grade ?? '—'} />
+        <DetailFact label="MDA" value={detail.mda} />
+        <DetailFact label="Status" value={titleCase(detail.status)} />
+        <DetailFact label="Plan" value={titleCase(detail.tier)} />
+        <DetailFact label="Member since" value={detail.memberSince ? dayFirst(detail.memberSince) : 'Not enrolled yet'} />
       </div>
 
-      {detail && (
-        <>
-          <div
-            style={{
-              display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(130px,1fr))',
-              gap: 12, marginTop: 14,
-            }}
-          >
-            <DetailFact label="Grade" value={detail.grade ?? '—'} />
-            <DetailFact label="MDA" value={detail.mda} />
-            <DetailFact label="Status" value={titleCase(detail.status)} />
-            <DetailFact label="Plan" value={titleCase(detail.tier)} />
-            <DetailFact label="Member since" value={dayFirst(detail.memberSince)} />
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(240px,1fr))', gap: 12, marginTop: 16 }}>
-            <div style={{ padding: '13px 14px', border: `1px solid ${C.line}`, borderRadius: 11, background: '#FDFDFB' }}>
-              <Kicker size={9.5}>CONSENT</Kicker>
-              {detail.consent ? (
-                <div style={{ fontSize: 13, lineHeight: 1.6, color: C.mut, marginTop: 7 }}>
-                  {titleCase(detail.consent.tierId)} plan · agreed {dayFirst(detail.consent.consentedAt)}
-                  <br />
-                  Method: {detail.consent.method}
-                  <Mono size={11.5} color={C.faint} style={{ display: 'block', marginTop: 3 }}>
-                    {detail.consent.consentRecordId}
-                  </Mono>
-                </div>
-              ) : (
-                <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 7 }}>
-                  No consent record yet — this member has not agreed to join.
-                </div>
-              )}
-            </div>
-            <div style={{ padding: '13px 14px', border: `1px solid ${C.line}`, borderRadius: 11, background: '#FDFDFB' }}>
-              <Kicker size={9.5}>DEDUCTION MANDATE</Kicker>
-              {detail.mandate ? (
-                <div style={{ fontSize: 13, lineHeight: 1.6, color: C.mut, marginTop: 7 }}>
-                  {titleCase(detail.mandate.status)} · {naira(detail.mandate.contributionMinor)} a month
-                  <br />
-                  From {dayFirst(detail.mandate.effectiveFrom)}
-                  <Mono size={11.5} color={C.faint} style={{ display: 'block', marginTop: 3 }}>
-                    {detail.mandate.mandateId}
-                  </Mono>
-                </div>
-              ) : (
-                <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 7 }}>
-                  No mandate yet — nothing is deducted from this member's pay.
-                </div>
-              )}
-            </div>
-          </div>
-
-          <Kicker size={9.5} style={{ marginTop: 18 }}>RECENT CONTRIBUTIONS</Kicker>
-          {detail.contributions.length === 0 ? (
-            <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 7 }}>
-              No contributions yet.
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 12, marginTop: 18 }}>
+        <div style={{ padding: '13px 14px', border: `1px solid ${C.line}`, borderRadius: 11, background: '#FDFDFB' }}>
+          <Kicker size={9.5}>CONSENT</Kicker>
+          {detail.consent ? (
+            <div style={{ fontSize: 13, lineHeight: 1.6, color: C.mut, marginTop: 7 }}>
+              {detail.consent.tierId ? `${titleCase(detail.consent.tierId)} plan · ` : ''}
+              agreed {dayFirst(detail.consent.consentedAt)}
+              <br />
+              Method: {detail.consent.method.replace(/_/g, ' ')}
+              <Mono size={11} color={C.faint} style={{ display: 'block', marginTop: 3, wordBreak: 'break-all' }}>
+                {detail.consent.consentRecordId}
+              </Mono>
             </div>
           ) : (
-            <div style={{ marginTop: 6 }}>
-              {detail.contributions.map((r) => (
-                <div
-                  key={`${r.period}-${r.railRef ?? ''}`}
-                  style={{
-                    display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'baseline',
-                    padding: '9px 0', borderBottom: `1px solid ${C.line7}`,
-                  }}
-                >
-                  <span style={{ fontSize: 13.5, fontWeight: 500 }}>
-                    {periodLabel(r.period)}
-                    <span style={{ color: C.faint, fontWeight: 400 }}>
-                      {' '}· {r.source}{r.railRef ? ` · ${r.railRef}` : ''}
-                    </span>
-                  </span>
-                  <span style={{ display: 'flex', gap: 10, alignItems: 'baseline' }}>
-                    <Mono size={13}>{naira(r.amountMinor)}</Mono>
-                    <span style={{ fontSize: 12.5, color: r.status === 'confirmed' ? C.gd : C.ochreInk }}>
-                      {titleCase(r.status)}
-                    </span>
-                  </span>
-                </div>
-              ))}
+            <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 7 }}>
+              No consent record yet — this member has not agreed to join.
             </div>
           )}
-        </>
+        </div>
+        <div style={{ padding: '13px 14px', border: `1px solid ${C.line}`, borderRadius: 11, background: '#FDFDFB' }}>
+          <Kicker size={9.5}>DEDUCTION MANDATE</Kicker>
+          {detail.mandate ? (
+            <div style={{ fontSize: 13, lineHeight: 1.6, color: C.mut, marginTop: 7 }}>
+              {titleCase(detail.mandate.status)} · {naira(detail.mandate.contributionMinor)} a month
+              <br />
+              From {dayFirst(detail.mandate.effectiveFrom)}
+              <Mono size={11} color={C.faint} style={{ display: 'block', marginTop: 3, wordBreak: 'break-all' }}>
+                {detail.mandate.mandateId}
+              </Mono>
+            </div>
+          ) : (
+            <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 7 }}>
+              No mandate yet — nothing is deducted from this member's pay.
+            </div>
+          )}
+        </div>
+      </div>
+
+      <Kicker size={9.5} style={{ marginTop: 22 }}>RECENT CONTRIBUTIONS</Kicker>
+      {detail.contributions.length === 0 ? (
+        <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 7 }}>
+          No contributions yet.
+        </div>
+      ) : (
+        <div style={{ marginTop: 6 }}>
+          {detail.contributions.map((r) => (
+            <div
+              key={`${r.period}-${r.railRef ?? ''}`}
+              style={{
+                display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'baseline',
+                padding: '9px 0', borderBottom: `1px solid ${C.line7}`,
+              }}
+            >
+              <span style={{ fontSize: 13.5, fontWeight: 500 }}>
+                {periodLabel(r.period)}
+                <span style={{ color: C.faint, fontWeight: 400 }}>
+                  {' '}· {r.source}{r.railRef ? ` · ${r.railRef}` : ''}
+                </span>
+              </span>
+              <span style={{ display: 'flex', gap: 10, alignItems: 'baseline' }}>
+                <Mono size={13}>{naira(r.amountMinor)}</Mono>
+                <span style={{ fontSize: 12.5, color: r.status === 'confirmed' ? C.gd : C.ochreInk }}>
+                  {titleCase(r.status)}
+                </span>
+              </span>
+            </div>
+          ))}
+        </div>
       )}
-    </Panel>
+    </>
   )
 }
 
@@ -207,16 +179,32 @@ function DetailFact({ label, value }: { label: string; value: string }) {
   )
 }
 
+const ROSTER_FILTER_KEYS = ['all', 'paid', 'not_deducted', 'no_beneficiary'] as const
+
 export function ConsoleRoster() {
-  const { rfilter, set, go } = useConsole()
+  const { rfilter, activeSponsorId, set, go } = useConsole()
   const { can } = useAuth()
   const [search, setSearch] = useState('')
+  const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState(15)
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const { data: dash } = useLive(useSponsorDashboard())
-  const { data: roster, failed } = useLive(useRoster(dash?.sponsor.id ?? '',  search))
-  /* The opened member's full record — consent, mandate, recent contributions —
-     for the detail panel below the filters. Read only while one is open. */
-  const { data: detail } = useLive(useMemberDetail(dash?.sponsor.id ?? '', selectedId))
+
+  const filterKey = ROSTER_FILTER_KEYS[rfilter] ?? 'all'
+  const { data: dash } = useLive(useSponsorDashboard(activeSponsorId || undefined))
+  const sponsorId = dash?.sponsor.id ?? ''
+  const { data: roster, failed } = useLive(useRoster(sponsorId, search, pageSize, page, filterKey))
+  const detailQuery = useMemberDetail(sponsorId, selectedId)
+  const detail = detailQuery.data
+
+  useEffect(() => {
+    setPage(0)
+    setSelectedId(null)
+  }, [activeSponsorId])
+
+  useEffect(() => {
+    setPage(0)
+  }, [search, rfilter, pageSize])
+
   if (!roster) {
     return (
       <>
@@ -227,6 +215,10 @@ export function ConsoleRoster() {
   }
 
   const counts = roster.counts
+  const shown = roster.members
+  const totalMatching = roster.total ?? counts.all
+  const selectedIndex = selectedId ? shown.findIndex((m) => m.id === selectedId) : -1
+  const selectedSummary = selectedIndex >= 0 ? shown[selectedIndex] : null
   const filters: [string, string][] = [
     ['All', counts.all.toLocaleString('en-NG')],
     ['Paid', counts.paid.toLocaleString('en-NG')],
@@ -234,32 +226,17 @@ export function ConsoleRoster() {
     ['No beneficiary', counts.noBeneficiary.toLocaleString('en-NG')],
   ]
 
-  /* Filtering the page, not the sponsor. The chips count the whole roster —
-     see RosterCounts on the server — but the list is one page of it, so a chip
-     narrows what is on screen rather than re-querying with a filter the API
-     does not have. Searching does go to the server, because a name that is not
-     on this page has to be found somehow. */
-  const shown = roster.members.filter((m) => {
-    if (rfilter === 1) return m.collectionState === 'confirmed' && m.hasBeneficiary
-    if (rfilter === 2) return m.collectionState !== 'confirmed'
-    if (rfilter === 3) return !m.hasBeneficiary
-    return true
-  })
-
   return (
     <>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
         <div>
-          <PageTitle>Members</PageTitle>
+          <PageTitle>Members · {dash?.sponsor.name ?? 'Roster'}</PageTitle>
           <PageSub style={{ lineHeight: 1.5 }}>
-            {counts.all.toLocaleString('en-NG')} on this sponsor ·{' '}
+            {counts.all.toLocaleString('en-NG')} on {dash?.sponsor.shortName ?? 'this MDA'} ·{' '}
             {counts.noBeneficiary.toLocaleString('en-NG')} with no beneficiary named ·{' '}
-            {counts.notDeducted.toLocaleString('en-NG')} not in the last file
+            {counts.notDeducted.toLocaleString('en-NG')} not deducted in the last cycle
           </PageSub>
         </div>
-        {/* The members screen enrols and removes, which needs MEMBERS_MANAGE —
-            so a preparer, an approver or a viewer is not offered a button to a
-            screen their role cannot open. */}
         {can('MEMBERS_MANAGE') && (
           <button
             type="button"
@@ -289,7 +266,7 @@ export function ConsoleRoster() {
           style={{ flex: 1, minWidth: 0, border: 0, background: 'transparent', fontSize: 14, color: C.ink, outline: 'none' }}
         />
         <Mono size={11} color={C.faint}>
-          {counts.all.toLocaleString('en-NG')} records
+          {totalMatching.toLocaleString('en-NG')} matching
         </Mono>
       </div>
 
@@ -319,24 +296,27 @@ export function ConsoleRoster() {
 
       {failed && <NotLive what="This roster" />}
 
-      {selectedId && (
-        <MemberDetailPanel
-          detail={detail ?? null}
-          loading={!detail}
-          onClose={() => setSelectedId(null)}
-        />
-      )}
-
-      <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 7 }}>
+      <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 7 }}>
         {shown.map((m) => {
           const standing = standingOf(m)
           const skin = tone(standing.tone)
+          const active = selectedId === m.id
           return (
-            <div
+            <button
               key={m.id}
+              type="button"
+              onClick={() => setSelectedId(m.id)}
+              aria-expanded={active}
+              aria-label={`Open member record for ${m.name}`}
               style={{
                 display: 'flex', alignItems: 'center', gap: 13, padding: '13px 15px',
-                border: `1px solid ${C.line}`, borderRadius: 11, background: C.white, flexWrap: 'wrap',
+                border: active ? `1.5px solid ${C.g}` : `1px solid ${C.line}`,
+                borderRadius: 11,
+                background: active ? C.gTint : C.white,
+                flexWrap: 'wrap',
+                width: '100%',
+                textAlign: 'left',
+                cursor: 'pointer',
               }}
             >
               <div
@@ -349,14 +329,14 @@ export function ConsoleRoster() {
                 {initialsOf(m.name)}
               </div>
               <div style={{ flex: 1, minWidth: 160 }}>
-                <div style={{ fontSize: 14, fontWeight: 600 }}>{m.name}</div>
+                <div style={{ fontSize: 14, fontWeight: 600, color: C.ink }}>{m.name}</div>
                 <Mono size={11.5} color={C.faint} style={{ display: 'block', marginTop: 2 }}>
-                  CSP {m.cspId}
+                  {m.cspId ? `CSP ${m.cspId}` : titleCase(m.status)}
                   {m.serviceNo ? ` · SVC ${m.serviceNo}` : ''}
                 </Mono>
               </div>
               <div style={{ flex: 'none', minWidth: 88 }}>
-                <div style={{ fontSize: 12.5, fontWeight: 500 }}>{titleCase(m.tier)}</div>
+                <div style={{ fontSize: 12.5, fontWeight: 500, color: C.ink }}>{titleCase(m.tier)}</div>
                 <Mono size={11.5} color={C.faint} style={{ display: 'block', marginTop: 2 }}>
                   {m.grade ?? '—'}
                 </Mono>
@@ -365,36 +345,61 @@ export function ConsoleRoster() {
                 <Icon name={standing.icon} size={14} color={skin.ic} />
                 <span style={{ fontSize: 12.5, fontWeight: 500, color: skin.ic }}>{standing.label}</span>
               </div>
-              <button
-                type="button"
-                aria-label={`Actions for ${m.name}`}
-                aria-expanded={selectedId === m.id}
-                onClick={() => setSelectedId(selectedId === m.id ? null : m.id)}
+              <span
                 style={{
-                  flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  width: 32, height: 32, border: `1px solid ${C.line}`, borderRadius: '50%',
-                  background: selectedId === m.id ? C.gTint : C.white, color: C.faint, cursor: 'pointer',
+                  flex: 'none', display: 'inline-flex', alignItems: 'center', gap: 4,
+                  fontSize: 12, fontWeight: 600, color: active ? C.gd : C.mut,
                 }}
               >
-                <Icon name="ph ph-dots-three" size={16} />
-              </button>
-            </div>
+                View
+                <Icon name="ph ph-caret-right" size={14} color={active ? C.g : C.faint} />
+              </span>
+            </button>
           )
         })}
       </div>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginTop: 14, flexWrap: 'wrap' }}>
-        <div style={{ fontSize: 12.5, color: C.faint }}>
-          {/* What is on screen, against what exists. A page of fifty out of
-              8,440 that says "8,440" is telling an officer they have seen the
-              whole roster. There is no next page to go to: the roster read
-              takes a search and a limit, not a page — so the pager that used
-              to sit here is gone rather than offered dead. */}
-          {shown.length === 0
-            ? 'No members match'
-            : `Showing 1–${shown.length} of ${counts.all.toLocaleString('en-NG')}`}
-        </div>
-      </div>
+      <Pagination
+        page={page}
+        pageSize={pageSize}
+        total={totalMatching}
+        noun="members"
+        onPageChange={(next) => {
+          setPage(next)
+          setSelectedId(null)
+        }}
+        onPageSizeChange={(nextSize) => {
+          setPageSize(nextSize)
+          setPage(0)
+          setSelectedId(null)
+        }}
+      />
+
+      <Sheet
+        open={selectedId !== null}
+        onClose={() => setSelectedId(null)}
+        kicker="MEMBER RECORD"
+        title={detail?.name ?? selectedSummary?.name ?? 'Member record'}
+        subtitle={
+          detail
+            ? `${detail.cspId ? `CSP ${detail.cspId}` : titleCase(detail.status)}${detail.serviceNo ? ` · SVC ${detail.serviceNo}` : ''}`
+            : selectedSummary
+              ? `${selectedSummary.cspId ? `CSP ${selectedSummary.cspId}` : titleCase(selectedSummary.status)}${selectedSummary.serviceNo ? ` · SVC ${selectedSummary.serviceNo}` : ''}`
+              : undefined
+        }
+        positionLabel={
+          selectedIndex >= 0
+            ? `Record ${page * pageSize + selectedIndex + 1} of ${totalMatching.toLocaleString('en-NG')}`
+            : undefined
+        }
+        onPrev={selectedIndex > 0 ? () => setSelectedId(shown[selectedIndex - 1].id) : undefined}
+        onNext={selectedIndex >= 0 && selectedIndex < shown.length - 1 ? () => setSelectedId(shown[selectedIndex + 1].id) : undefined}
+      >
+        <MemberDetailSheetBody
+          detail={detail ?? null}
+          loading={detailQuery.isFetching && !detail}
+        />
+      </Sheet>
     </>
   )
 }
@@ -435,9 +440,9 @@ function reasonTone(reason: Leaver['reason']) {
  * number on that record; this screen is for the ones who cannot.
  */
 export function ConsoleMembers() {
-  const { tier, set, go } = useConsole()
+  const { tier, activeSponsorId, set, go } = useConsole()
   const { can } = useAuth()
-  const { data: dash } = useLive(useSponsorDashboard())
+  const { data: dash } = useLive(useSponsorDashboard(activeSponsorId || undefined))
   const { data: schedule } = useLive(useSchedule())
 
   const [form, setForm] = useState(BLANK)
@@ -849,7 +854,8 @@ function LeftNote({ leaver }: { leaver: Leaver }) {
  * single answer is what turns a stuck benefit case into a payment.
  */
 export function ConsoleBenefitCases() {
-  const { data: dash } = useLive(useSponsorDashboard())
+  const { activeSponsorId } = useConsole()
+  const { data: dash } = useLive(useSponsorDashboard(activeSponsorId || undefined))
   const { data: cases, failed } = useLive(useSponsorBenefitCases(dash?.sponsor.id ?? ''))
   if (!cases) {
     return (

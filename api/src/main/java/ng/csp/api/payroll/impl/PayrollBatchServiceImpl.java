@@ -408,10 +408,55 @@ public class PayrollBatchServiceImpl implements PayrollBatchService {
   }
 
   @Override
+  public String sampleRemittanceCsv(UUID batchId) {
+    loadBatch(batchId);
+    var lines = loadLines(batchId);
+    var simulated = simulatedReturnLines(lines);
+    var out = new StringBuilder("batch_id,service_no,deducted_amount,status,reason\n");
+    for (var entry : simulated) {
+      out.append(batchId).append(',')
+          .append(entry.serviceNo()).append(',')
+          .append(nairaOf(entry.deductedAmountMinor())).append(',')
+          .append(entry.status().name()).append(',')
+          .append(csvField(entry.reason() == null ? "" : entry.reason()))
+          .append('\n');
+    }
+    return out.toString();
+  }
+
+  @Override
   @Transactional
   public IngestResult ingestMockRemittance(SessionUser actor, UUID batchId) {
+    var batch = loadBatch(batchId);
+    actor.assertSponsorScope(sponsorOf(batch));
     var remittance = ippis.readRemittance(batchId.toString(), "batch:" + batchId);
-    return ingestRemittance(actor, batchId, remittance.lines());
+    var lines = remittance.lines();
+    if (lines.isEmpty()) {
+      lines = simulatedReturnLines(loadLines(batchId));
+    }
+    return ingestRemittance(actor, batchId, lines);
+  }
+
+  private static List<IppisDeduction.RemittanceLine> simulatedReturnLines(List<LineRow> lines) {
+    var result = new ArrayList<IppisDeduction.RemittanceLine>(lines.size());
+    for (int i = 0; i < lines.size(); i++) {
+      var line = lines.get(i);
+      if (lines.size() >= 6 && i == lines.size() - 1) {
+        result.add(new IppisDeduction.RemittanceLine(
+            line.serviceNo(), 0L, IppisDeduction.RemittanceStatus.REJECTED,
+            "Service number absent from MDA return extract"));
+      } else if (lines.size() >= 4 && i == lines.size() - 2) {
+        long half = Math.max(10_000L, line.expectedAmountMinor() - 100_000L);
+        result.add(new IppisDeduction.RemittanceLine(
+            line.serviceNo(), half, IppisDeduction.RemittanceStatus.PARTIAL,
+            "Net-pay floor applied by IPPIS"));
+      } else {
+        result.add(new IppisDeduction.RemittanceLine(
+            line.serviceNo(), line.expectedAmountMinor(),
+            IppisDeduction.RemittanceStatus.MATCHED, null));
+      }
+    }
+    return result;
   }
 
   // ── Step 6: reconciliation ─────────────────────────────────────────────────

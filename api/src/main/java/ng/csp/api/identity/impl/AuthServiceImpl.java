@@ -161,11 +161,6 @@ public class AuthServiceImpl implements AuthService {
       return new SessionUser(id, role, null, (UUID) existing.get()[1], null);
     }
 
-    if (sponsorId == null && role.isSponsorSide()) {
-      throw ApiException.forbidden(
-          "Your account has no sponsor assigned. Ask an administrator to set one.");
-    }
-
     var id =
         db.sql(
                 """

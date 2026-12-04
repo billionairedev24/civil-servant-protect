@@ -108,6 +108,24 @@ public class PayrollBatchController {
     return batches.instructionCsv(batchId);
   }
 
+  /** Download a ready-to-upload IPPIS return remittance CSV stamped with this batch's UUID. */
+  @GetMapping(value = "/{batchId}/sample-remittance", produces = "text/csv")
+  @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")
+  public String sampleRemittance(
+      SessionUser session, @PathVariable UUID sponsorId, @PathVariable UUID batchId) {
+    session.assertSponsorScope(sponsorId);
+    return batches.sampleRemittanceCsv(batchId);
+  }
+
+  /** Receive a return remittance from the MDA / IPPIS exchange (mock or remote feed). */
+  @PostMapping("/{batchId}/exchange-return")
+  @PreAuthorize("hasAuthority('PERM_BATCH_BUILD')")
+  public PayrollBatchService.IngestResult receiveExchangeReturn(
+      SessionUser session, @PathVariable UUID sponsorId, @PathVariable UUID batchId) {
+    session.assertSponsorScope(sponsorId);
+    return batches.ingestMockRemittance(session, batchId);
+  }
+
   /** Authorise a draft batch. The checker's half — guarded by the maker–checker aspect. */
   @PostMapping("/{batchId}/authorise")
   @PreAuthorize("hasAuthority('PERM_BATCH_AUTHORISE')")

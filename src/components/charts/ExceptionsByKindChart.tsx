@@ -1,36 +1,43 @@
-import { useLatestCycleExceptions } from '../../api/charts'
-import { monthName, titleCase } from '../../api/live'
+import { useRangeExceptions } from '../../api/charts'
+import { titleCase } from '../../api/live'
 import { C } from '../../theme/tokens'
 import { ChartCard } from './ChartCard'
-import { HBars } from './svg'
+import { StackedSplitBars, SwatchLegend } from './svg'
 
-/**
- * Exceptions on the latest cycle, by kind.
- */
 const KIND_META: Record<string, { label: string; color: string }> = {
   unmatched: { label: 'No matching member', color: C.clay },
-  no_deduction: { label: 'No deduction taken', color: C.ochre },
-  wrong_amount: { label: 'Wrong amount', color: C.ochreInk },
-  left_service: { label: 'Left service', color: C.mut },
+  no_deduction: { label: 'No deduction taken', color: C.ochreInk },
+  wrong_amount: { label: 'Wrong amount deducted', color: C.ochre },
+  left_service: { label: 'Left civil service', color: C.mut },
 }
 
-export function ExceptionsByKindChart({ sponsorId }: { sponsorId: string }) {
-  const { allowed, loading, failed, data } = useLatestCycleExceptions(sponsorId)
+/**
+ * Stacked Open vs. Resolved exceptions over the chosen date range `[from, to]`.
+ */
+export function ExceptionsByKindChart({
+  sponsorId,
+  from,
+  to,
+}: {
+  sponsorId: string
+  from?: string
+  to?: string
+}) {
+  const { allowed, loading, failed, data } = useRangeExceptions(sponsorId, { from, to })
   if (!allowed) return null
   if (loading) {
-    return <ChartCard title="EXCEPTIONS BY KIND" state="loading" />
+    return <ChartCard title="EXCEPTION RESOLUTION BY KIND" state="loading" />
   }
   if (failed) {
-    return <ChartCard title="EXCEPTIONS BY KIND" state="failed" />
+    return <ChartCard title="EXCEPTION RESOLUTION BY KIND" state="failed" />
   }
   if (!data) return null
   if (data.total === 0) {
     return (
       <ChartCard
-        title="EXCEPTIONS BY KIND"
-        sub={`${monthName(data.cyclePeriod)} cycle`}
+        title="EXCEPTION RESOLUTION BY KIND"
         state="empty"
-        emptyText={`No exceptions raised in the ${monthName(data.cyclePeriod)} cycle.`}
+        emptyText="Zero exceptions raised across the selected range."
       />
     )
   }
@@ -39,26 +46,33 @@ export function ExceptionsByKindChart({ sponsorId }: { sponsorId: string }) {
     const meta = KIND_META[k.kind]
     return {
       label: meta?.label ?? titleCase(k.kind),
-      value: k.count,
-      color: meta?.color ?? C.ochre,
+      resolved: k.resolved,
+      open: k.open,
+      color: meta?.color ?? C.clay,
     }
   })
-  const summary = `Exceptions in the ${monthName(data.cyclePeriod)} cycle, by kind: ${rows
-    .map((r) => `${r.value} ${r.label.toLowerCase()}`)
-    .join(', ')}. ${data.open} of ${data.total} still open.`
+
+  const clearancePct = Math.round((data.resolved / data.total) * 100)
+  const summary = `Exception resolution over range: ${data.resolved} resolved, ${data.open} still open of ${data.total}.`
 
   return (
     <ChartCard
-      title="EXCEPTIONS BY KIND"
-      sub={`${data.open} still open of ${data.total} raised · ${monthName(data.cyclePeriod)} cycle`}
+      title="EXCEPTION RESOLUTION BY KIND"
+      sub={`${data.resolved} resolved · ${data.open} still open of ${data.total} total`}
       kpi={{
-        value: String(data.open),
-        label: 'still open',
+        value: `${clearancePct}%`,
+        label: 'cleared',
         tone: data.open > 0 ? 'clay' : 'green',
       }}
       state="ready"
     >
-      <HBars rows={rows} summary={summary} />
+      <StackedSplitBars rows={rows} summary={summary} />
+      <SwatchLegend
+        items={[
+          { label: 'Resolved', color: C.gSoft },
+          { label: 'Still open', color: C.clay },
+        ]}
+      />
     </ChartCard>
   )
 }

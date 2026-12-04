@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Icon } from '../../../components/Icon'
 import { MonthlyContributionsChart } from '../../../components/charts'
 import { Kicker, Mono } from '../../../components/primitives'
@@ -11,27 +12,82 @@ import { useConsole } from '../state'
 import { SchemeDashboardView } from './SchemeDashboard'
 
 /**
- * The console's home screen — which home depends on the role.
+ * The console's home screen.
  *
- * A sponsor officer gets their MDA's deduction cycle. An unscoped
- * operations session has no sponsor, so there is no sponsor dashboard to
- * show: the scheme overview is its first screen, from the operations
- * endpoint. The assessor never lands here at all — the route sends them to
- * the benefit-case queue.
+ * CSP back-office staff can switch between the All-MDAs scheme overview
+ * and their currently selected MDA's deduction cycle. An MDA-pinned officer
+ * sees their own MDA directly.
  */
 export function ConsoleDashboard() {
   const { session } = useAuth()
-  if (session?.role === 'csp_admin' && session?.sponsorId == null) return <SchemeDashboardView />
-  return <SponsorDashboardView />
+  const { isBackOffice, sponsors } = useConsole()
+  const [viewMode, setViewMode] = useState<'mda' | 'scheme'>(() =>
+    session?.role === 'csp_admin' && session?.sponsorId == null ? 'scheme' : 'mda',
+  )
+
+  if (isBackOffice && viewMode === 'scheme') {
+    return (
+      <>
+        <ScopeSwitch mode={viewMode} setMode={setViewMode} count={sponsors.length} />
+        <SchemeDashboardView onPickMda={() => setViewMode('mda')} />
+      </>
+    )
+  }
+
+  return (
+    <>
+      {isBackOffice && (
+        <ScopeSwitch mode={viewMode} setMode={setViewMode} count={sponsors.length} />
+      )}
+      <SponsorDashboardView />
+    </>
+  )
+}
+
+function ScopeSwitch({
+  mode,
+  setMode,
+  count,
+}: {
+  mode: 'mda' | 'scheme'
+  setMode: (next: 'mda' | 'scheme') => void
+  count: number
+}) {
+  return (
+    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
+      {[
+        { id: 'mda' as const, label: 'Selected MDA workspace', icon: 'ph ph-buildings' },
+        { id: 'scheme' as const, label: `All MDAs overview (${count || 'scheme'})`, icon: 'ph ph-globe-hemisphere-west' },
+      ].map((tab) => {
+        const on = mode === tab.id
+        return (
+          <button
+            key={tab.id}
+            type="button"
+            className="chip"
+            onClick={() => setMode(tab.id)}
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: 6,
+              padding: '8px 13px', borderRadius: 999,
+              border: `1.5px solid ${on ? C.g : C.line3}`,
+              background: on ? C.gTint : C.white,
+              color: on ? C.gd : C.ink,
+              fontSize: 12.5, fontWeight: on ? 600 : 500, cursor: 'pointer',
+            }}
+          >
+            <Icon name={tab.icon} size={14} color={on ? C.g : C.faint} />
+            {tab.label}
+          </button>
+        )
+      })}
+    </div>
+  )
 }
 
 function SponsorDashboardView() {
-  const { profile, late, go } = useConsole()
+  const { profile, late, activeSponsorId, go } = useConsole()
   const { can } = useAuth()
-  /* Polled every minute — an officer leaves this open while a colleague works
-     the same queue, and a count five minutes stale is how two people resolve
-     the same exception twice. */
-  const { data: dash, failed } = useLive(useSponsorDashboard())
+  const { data: dash, failed } = useLive(useSponsorDashboard(activeSponsorId || undefined))
   /* The roster, for the starters task below: who is invited and not yet
      enrolled, and who declined. Read at a 200 limit, not the usual 50 — the
      task counts people, and a page of fifty would undercount a sponsor whose
@@ -207,12 +263,11 @@ function SponsorDashboardView() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
         <div>
           <PageTitle>
-            {monthName(dash.cycle?.period)} deduction cycle
+            {dash.sponsor.name} · {monthName(dash.cycle?.period)}
           </PageTitle>
           <PageSub style={{ lineHeight: 1.5 }}>
-            {`Schedule sent ${dayFirst(dash.cycle?.sentAt)} · return file ${
-              overdue ? 'still outstanding' : `received ${dayFirst(dash.cycle?.returnedAt)}`
-            }`}
+            {dash.sponsor.railCode} · Schedule sent {dayFirst(dash.cycle?.sentAt)} · return file{' '}
+            {overdue ? 'still outstanding' : `received ${dayFirst(dash.cycle?.returnedAt)}`}
           </PageSub>
         </div>
         <div

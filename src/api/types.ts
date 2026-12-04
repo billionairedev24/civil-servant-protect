@@ -220,6 +220,23 @@ export interface BenefitSchedule {
  * summed, plus the benefit-case queue counted by what it is waiting for.
  * Only an operations session may call it — see `GET /v1/operations/dashboard`.
  */
+export interface SponsorSummary {
+  id: string
+  name: string
+  shortName: string
+  tag: string
+  type: Rail
+  method: Method
+  railCode: string
+  membersCount: number
+  enrolledCount: number
+  openExceptions: number
+  scheduledMinor: number
+  latestPeriod: string | null
+  latestCycleState: string | null
+  latestBatchStatus: string | null
+}
+
 export interface SchemeDashboard {
   sponsors: SponsorDashboard[]
   totals: { sponsors: number; members: number; openExceptions: number; scheduledMinor: number }
@@ -323,6 +340,32 @@ export interface Roster {
   members: RosterMember[]
   /** Over the whole sponsor, not the page — a chip counting the page would lie. */
   counts: { all: number; paid: number; notDeducted: number; noBeneficiary: number }
+  page?: number
+  limit?: number
+  total?: number
+}
+
+export interface ExceptionRangeSummary {
+  total: number
+  open: number
+  resolved: number
+  byKind: Record<string, number>
+  openByKind: Record<string, number>
+  resolvedByKind: Record<string, number>
+}
+
+export interface DataExchange {
+  id: string
+  direction: 'outbound' | 'inbound'
+  channel: string
+  period: string
+  mda: string
+  lineCount: number
+  totalMinor: number
+  hashTotal: string
+  status: string
+  occurredAt: string
+  note: string
 }
 
 /**
@@ -370,6 +413,7 @@ export interface BenefitCaseQueueItem {
   memberName: string
   cspId: string
   outstandingDocs: number
+  mda?: string | null
 }
 
 /**

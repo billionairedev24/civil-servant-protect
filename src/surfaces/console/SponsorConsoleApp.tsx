@@ -85,15 +85,12 @@ function Shell() {
   const wide = useMediaQuery(BP.smallDesktop)
 
   /*
-   * /console is the HR console: one MDA's own work, so only a sponsor-scoped
-   * session belongs here. An unscoped officer — Ops, or the assessor — is
-   * sent to the same screen under /admin instead: that is where their work
-   * lives, and it is also where the sign-in callback lands them, because the
-   * callback URL is always /console/signed-in. A member who opened a console
-   * URL gets the refused state, not a redirect into a console that is not
-   * theirs either.
+   * /console is the CSP Back-Office / Sponsor workspace. Any officer holding
+   * SPONSOR_READ (either CSP back-office staff acting across MDAs or an
+   * MDA-scoped officer) belongs here. Unscoped officers without SPONSOR_READ
+   * (e.g. the Benefit Officer / assessor) are routed to /admin instead.
    */
-  const scopeOk = session?.sponsorId != null
+  const scopeOk = session != null && (session.sponsorId != null || can('SPONSOR_READ'))
   const isConsoleOfficer =
     session != null && session.role !== 'member' && session.role !== 'next_of_kin'
   const needs = CONSOLE_SCREEN_NEEDS[screen]
@@ -171,22 +168,12 @@ function Shell() {
 }
 
 function SideNav() {
-  const { screen, sponsor, go } = useConsole()
-  /* An item the session may not use is not shown at all, rather than shown and
-     refused. A sponsor's finance officer has no business knowing there is a
-     benefit officer's queue, and a benefit officer is not one of their staff. */
+  const { screen, sponsor, activeSponsorId, sponsors, isBackOffice, selectSponsor, go } = useConsole()
   const { can } = useAuth()
   const officer = useOfficer()
-  /* The queue counts in the cycle, from the same read the dashboard uses — a
-     sidebar that says 57 next to a screen that says 3 is worse than no badge,
-     because it is the number an officer glances at rather than reads. */
-  const { data: dash } = useLive(useSponsorDashboard())
+  const { data: dash } = useLive(useSponsorDashboard(activeSponsorId || undefined))
   const { data: claims } = useLive(useSponsorBenefitCases(dash?.sponsor.id ?? ''))
 
-  /* Both counts, from the same reads the screens use. A badge that disagreed
-     with the screen behind it is worse than no badge: it is the number an
-     officer glances at rather than reads. A zero shows nothing at all — an
-     empty queue is not news. */
   const badgeFor = (badge?: 'recon' | 'claims') => {
     const n = badge === 'recon' ? (dash?.exceptions.open ?? 0) : badge === 'claims' ? (claims?.open ?? 0) : 0
     return n > 0 ? String(n) : ''
@@ -196,12 +183,12 @@ function SideNav() {
     <nav
       aria-label="Main"
       style={{
-        flex: 'none', width: 224, display: 'flex', flexDirection: 'column',
+        flex: 'none', width: 236, display: 'flex', flexDirection: 'column',
         background: C.white, borderRight: `1px solid ${C.line}`,
         position: 'sticky', top: 0, height: '100dvh',
       }}
     >
-      <div style={{ padding: '17px 16px 15px', borderBottom: `1px solid ${C.line}` }}>
+      <div style={{ padding: '16px 15px 14px', borderBottom: `1px solid ${C.line}` }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <div
             style={{
@@ -218,11 +205,40 @@ function SideNav() {
                 whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
               }}
             >
-              {sponsor?.org ?? ''}
+              {isBackOffice ? 'Civil Servant Protect' : (sponsor?.org ?? 'Civil Servant Protect')}
             </div>
-            <Mono size={9} color={C.g} style={{ letterSpacing: '.1em' }}>{sponsor?.tag ?? ''} SPONSOR</Mono>
+            <Mono size={9} color={C.g} style={{ letterSpacing: '.1em' }}>
+              {isBackOffice ? 'CSP BACK OFFICE' : `${sponsor?.tag ?? ''} SPONSOR`}
+            </Mono>
           </div>
         </div>
+        {isBackOffice && sponsors.length > 0 && (
+          <div style={{ marginTop: 11 }}>
+            <label
+              htmlFor="console-mda-select"
+              style={{ display: 'block', fontSize: 9.5, fontWeight: 600, letterSpacing: '.1em', color: C.faint, marginBottom: 4 }}
+            >
+              WORKING MDA ({sponsors.length})
+            </label>
+            <select
+              id="console-mda-select"
+              aria-label="Select working MDA"
+              value={activeSponsorId}
+              onChange={(e) => selectSponsor(e.target.value)}
+              style={{
+                width: '100%', padding: '7px 9px', borderRadius: 8,
+                border: `1px solid ${C.gBorder}`, background: C.gTint,
+                fontSize: 12.5, fontWeight: 600, color: C.gd, fontFamily: 'inherit', cursor: 'pointer',
+              }}
+            >
+              {sponsors.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} ({s.railCode})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
 
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '12px 10px' }}>
@@ -277,30 +293,52 @@ function SideNav() {
 }
 
 function MobileHeader() {
-  const { sponsor } = useConsole()
+  const { sponsor, activeSponsorId, sponsors, isBackOffice, selectSponsor } = useConsole()
   const officer = useOfficer()
   return (
     <header
       style={{
-        flex: 'none', display: 'flex', alignItems: 'center', gap: 10,
-        padding: '12px 16px', background: C.white, borderBottom: `1px solid ${C.line}`,
+        flex: 'none', display: 'flex', flexDirection: 'column', gap: 8,
+        padding: '10px 16px', background: C.white, borderBottom: `1px solid ${C.line}`,
       }}
     >
-      <div
-        style={{
-          flex: 'none', width: 28, height: 28, borderRadius: 8, background: C.g,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-        }}
-      >
-        <Icon name="ph-fill ph-shield-check" size={16} color={C.surface} />
-      </div>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 13.5, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-          {sponsor?.org ?? ''}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div
+          style={{
+            flex: 'none', width: 28, height: 28, borderRadius: 8, background: C.g,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+          }}
+        >
+          <Icon name="ph-fill ph-shield-check" size={16} color={C.surface} />
         </div>
-        <Mono size={9} color={C.g} style={{ letterSpacing: '.1em' }}>{sponsor?.tag ?? ''} SPONSOR</Mono>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontSize: 13.5, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {isBackOffice ? 'Civil Servant Protect' : (sponsor?.org ?? '')}
+          </div>
+          <Mono size={9} color={C.g} style={{ letterSpacing: '.1em' }}>
+            {isBackOffice ? 'CSP BACK OFFICE' : `${sponsor?.tag ?? ''} SPONSOR`}
+          </Mono>
+        </div>
+        {officer && <OfficerMenu officer={officer} variant="mobile" />}
       </div>
-      {officer && <OfficerMenu officer={officer} variant="mobile" />}
+      {isBackOffice && sponsors.length > 0 && (
+        <select
+          aria-label="Select working MDA"
+          value={activeSponsorId}
+          onChange={(e) => selectSponsor(e.target.value)}
+          style={{
+            width: '100%', padding: '7px 10px', borderRadius: 8,
+            border: `1px solid ${C.gBorder}`, background: C.gTint,
+            fontSize: 12.5, fontWeight: 600, color: C.gd, fontFamily: 'inherit',
+          }}
+        >
+          {sponsors.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name} ({s.railCode})
+            </option>
+          ))}
+        </select>
+      )}
     </header>
   )
 }

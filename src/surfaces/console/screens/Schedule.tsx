@@ -1,6 +1,7 @@
 import { friendly } from '../../../api/problems'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../../../components/Icon'
+import { Pagination } from '../../../components/Pagination'
 import { BatchStatusChart } from '../../../components/charts'
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
@@ -8,10 +9,18 @@ import { C } from '../../../theme/tokens'
 import { FORMAT_NOTES } from '../data'
 import { useConsole } from '../state'
 import { useAuth } from '../../../api/auth'
-import { useAuthoriseBatch, useBuildBatch, useIngestRemittance, useMandateRegister, usePayrollBatch, usePayrollBatches, useReconcileBatch, useRollFile, useScheduleBatch, useScheduleLoads, useSchemeDashboard, useSponsorDashboard, useSubmitBatch, useUploadSchedule } from '../../../api/queries'
+import {
+  useAuthoriseBatch, useBuildBatch, useExchanges, useIngestRemittance,
+  useMandateRegister, usePayrollBatch, usePayrollBatches, useReceiveExchangeReturn,
+  useReconcileBatch, useRollFile, useScheduleBatch, useScheduleLoads,
+  useSchemeDashboard, useSponsorDashboard, useSubmitBatch, useUploadSchedule,
+} from '../../../api/queries'
 import { dayFirst, monthName, naira, NotLive, periodLabel, useLive } from '../../../api/live'
 import { downloadCsv, parseSchedule, type ParseResult } from '../../../api/csv'
-import type { BatchDetail, BatchLineView, BatchView, IngestResult, MandateRegister, MandateRegisterLine, ScheduleBatch, ScheduleLoad, SchemeDashboard } from '../../../api/types'
+import type {
+  BatchDetail, BatchLineView, BatchView, DataExchange, IngestResult,
+  MandateRegister, MandateRegisterLine, ScheduleBatch, ScheduleLoad, SchemeDashboard, SponsorSummary,
+} from '../../../api/types'
 import { useApi } from '../../../api/provider'
 
 /**
@@ -21,55 +30,24 @@ import { useApi } from '../../../api/provider'
  * anywhere in this rail, and that single fact shapes every timeline in the app.
  */
 export function ConsoleSchedule() {
-  const { profile, format, set } = useConsole()
+  const { profile, format, activeSponsorId, sponsors, isBackOffice, selectSponsor, set } = useConsole()
   const { can, session } = useAuth()
-  const { data: dash } = useLive(useSponsorDashboard())
-  /* The scheme-wide dashboard, for the operations oversight below. Disabled
-     for every other session — the hook itself only fires for csp_admin — so
-     calling it here costs a sponsor officer nothing, and it shares its query
-     key with the scheme half of useSponsorDashboard, so it fetches nothing
-     twice. */
+  const { data: dash } = useLive(useSponsorDashboard(activeSponsorId || undefined))
   const { data: scheme, failed: schemeFailed } = useLive(useSchemeDashboard())
   const isOps = session?.role === 'csp_admin'
 
-  /* The MDA the batch reads work on, as a choice among the MDAs the session
-     can see — never a typed name. A sponsor officer sees their own MDA, from
-     their dashboard; operations sees every sponsor in the scheme, from the
-     scheme dashboard. The backend matches the MDA string exactly in the
-     mandate register and the batch build, so a typed name with a typo showed
-     an empty register and built a wrong batch. The choice starts empty and
-     falls back to the first MDA the API returned, so the default is the
-     session's own MDA — or the first sponsor under oversight — without
-     naming one in the code. */
   const mdaOptions = isOps
     ? (scheme?.sponsors.map((s) => s.sponsor.name) ?? [])
-    : (dash ? [dash.sponsor.name] : [])
+    : isBackOffice && sponsors.length > 0
+      ? sponsors.map((s) => s.name)
+      : (dash ? [dash.sponsor.name] : [])
   const [mdaChoice, setMdaChoice] = useState('')
   const selectedMda = mdaOptions.includes(mdaChoice) ? mdaChoice : (mdaOptions[0] ?? '')
-  /* The sponsor the batch reads work on: the session's own for a sponsor
-     officer, the MDA picked above for operations — a real id from the API in
-     both cases. Operations may read any sponsor's endpoints (the scope check
-     passes csp_admin through), so the reads below fire with the picked
-     sponsor's id and return 200; the sponsor id is never '' passed as an id,
-     and never the scheme's first sponsor assumed silently. */
   const oversightSponsorId = isOps
-    ? (scheme?.sponsors.find((s) => s.sponsor.name === selectedMda)?.sponsor.id ?? '')
+    ? (activeSponsorId || scheme?.sponsors.find((s) => s.sponsor.name === selectedMda)?.sponsor.id || '')
     : (dash?.sponsor.id ?? '')
-  /* The batch history, for the STEP 1 figures and the history below. Read
-     before the early return, like the dashboard: the sponsor id is not a
-     server-issued id until the dashboard has loaded, and the hook stays
-     disabled until it is one. */
   const { data: batchList, failed: batchesFailed } = useLive(usePayrollBatches(oversightSponsorId))
-  /*
-   * Every hook above the early return. The ref, the four state cells and the
-   * two schedule hooks used to sit below it, so the loading render called
-   * fewer hooks than the loaded render and React threw "rendered more hooks
-   * than during the previous render" the moment the dashboard arrived — the
-   * whole tree unmounted and the schedule screen went blank. The upload
-   * mutation fires only on click, the batch query stays disabled until a
-   * batch exists, and the form state starts empty, so calling them before
-   * the dashboard loads changes nothing but the hook order.
-   */
+  const { data: exchangeList } = useLive(useExchanges(oversightSponsorId))
   const file = useRef<HTMLInputElement>(null)
   const [parsed, setParsed] = useState<ParseResult | null>(null)
   const [filename, setFilename] = useState('')
@@ -79,40 +57,38 @@ export function ConsoleSchedule() {
   const upload = useUploadSchedule(oversightSponsorId)
   const batch = useScheduleBatch(oversightSponsorId, batchId)
 
-  /* The payroll batch panel, below. Its hooks live here, above the early
-     return, for the same reason as the ones above: the panel renders only
-     once the dashboard has loaded, and a hook called after that return would
-     change the count between renders. The month defaults to the demo batch —
-     December 2026; the MDA is the choice above, from the API. */
-  const [month, setMonth] = useState('2026-12')
+  const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7))
   const [pickedBatchId, setPickedBatchId] = useState<string | null>(null)
   const [batchProblem, setBatchProblem] = useState<string | null>(null)
-  /* Picking another MDA drops the picked batch: a batch belongs to one MDA,
-     and the detail endpoint loads by batch id alone, so a picked batch from
-     the last MDA would otherwise open under the new one. */
-  const selectMda = (mda: string) => {
-    setMdaChoice(mda)
+
+  useEffect(() => {
     setPickedBatchId(null)
+    setBatchProblem(null)
+    setParsed(null)
+    setFilename('')
+    setBatchId(null)
+  }, [activeSponsorId])
+
+  const selectMda = (mdaName: string) => {
+    setMdaChoice(mdaName)
+    setPickedBatchId(null)
+    const found =
+      scheme?.sponsors.find((s) => s.sponsor.name === mdaName)?.sponsor.id ??
+      sponsors.find((s) => s.name === mdaName)?.id
+    if (found) selectSponsor(found)
   }
-  // The newest batch is the one being worked, until the officer picks another
-  // from the history below — a batch built a minute ago should not need
-  // finding in a list to be authorised.
+
+  const mda = isOps ? selectedMda : (dash?.sponsor.name ?? '')
   const selectedBatchId = pickedBatchId ?? batchList?.batches[0]?.batchId ?? null
   const { data: batchDetail } = useLive(usePayrollBatch(oversightSponsorId, selectedBatchId))
-  const { data: register } = useLive(useMandateRegister(oversightSponsorId, selectedMda))
+  const { data: register } = useLive(useMandateRegister(oversightSponsorId, mda))
   const build = useBuildBatch(oversightSponsorId)
   const authorise = useAuthoriseBatch(oversightSponsorId)
   const submit = useSubmitBatch(oversightSponsorId)
   const ingest = useIngestRemittance(oversightSponsorId)
+  const exchangeReturn = useReceiveExchangeReturn(oversightSponsorId)
   const reconcile = useReconcileBatch(oversightSponsorId)
 
-  /* Which Schedule this is is decided by the session, after every hook:
-     a sponsor officer gets the batch flow below, operations gets the
-     read-only oversight, and the assessor — who never reaches this screen,
-     the admin route guard refuses them first — gets told so rather than the
-     "Loading…" the screen would otherwise sit on forever, since no dashboard
-     exists for that role. The session itself loads first: until it has, no
-     role is known and nothing can be chosen. */
   if (session == null) {
     return (
       <>
@@ -373,11 +349,14 @@ export function ConsoleSchedule() {
       <ScheduleHistory key={dash.sponsor.id} sponsorId={dash.sponsor.id} />
       <PayrollBatchPanel
         sponsorId={dash.sponsor.id}
+        sponsors={sponsors}
+        isBackOffice={isBackOffice}
+        selectSponsor={selectSponsor}
         month={month}
         setMonth={setMonth}
         mdas={mdaOptions}
-        mda={selectedMda}
-        setMda={setMdaChoice}
+        mda={mda}
+        setMda={selectMda}
         register={register}
         selectedBatchId={selectedBatchId}
         onSelectBatch={setPickedBatchId}
@@ -386,21 +365,13 @@ export function ConsoleSchedule() {
         authorise={authorise}
         submit={submit}
         ingest={ingest}
+        exchangeReturn={exchangeReturn}
         reconcile={reconcile}
         batchProblem={batchProblem}
         setBatchProblem={setBatchProblem}
       />
 
-      {/* What went out and what came back, month by month. Newest first, from
-          the payroll batch history — a batch that was remitted or reconciled is
-          the record of what the payroll office did with it. A schedule file
-          sent above is a separate load and does not appear here — it has its
-          own history above, with its load progress and signed record.
-          Nothing renders until the history has answered: an empty list and a
-          loading list are not the same thing, and "no batches yet" must not
-          flash on a sponsor that has them. */}
-      {/* Batches by status — the chart owns its role gate, so a role without
-          SPONSOR_READ sees nothing here and no query fires. */}
+      <DataExchangeLog exchanges={exchangeList?.exchanges} mdaName={mda} />
       <div style={{ marginTop: 14 }}>
         <BatchStatusChart sponsorId={dash.sponsor.id} />
       </div>
@@ -868,9 +839,11 @@ function ScheduleOversight(props: {
  */
 function PayrollBatchPanel(props: {
   sponsorId: string
+  sponsors: SponsorSummary[]
+  isBackOffice: boolean
+  selectSponsor: (id: string) => void
   month: string
   setMonth: (month: string) => void
-  /** The MDAs the session can see, from the API — the MDA is picked from these, never typed. */
   mdas: string[]
   mda: string
   setMda: (mda: string) => void
@@ -882,13 +855,18 @@ function PayrollBatchPanel(props: {
   authorise: ReturnType<typeof useAuthoriseBatch>
   submit: ReturnType<typeof useSubmitBatch>
   ingest: ReturnType<typeof useIngestRemittance>
+  exchangeReturn: ReturnType<typeof useReceiveExchangeReturn>
   reconcile: ReturnType<typeof useReconcileBatch>
   batchProblem: string | null
   setBatchProblem: (problem: string | null) => void
 }) {
   const { can, session } = useAuth()
   const { api } = useApi()
-  const { sponsorId, month, setMonth, mdas, mda, setMda, register, selectedBatchId, onSelectBatch, detail, build, authorise, submit, ingest, reconcile, batchProblem, setBatchProblem } = props
+  const {
+    sponsorId, sponsors, isBackOffice, selectSponsor,
+    month, setMonth, mdas, mda, setMda, register, selectedBatchId, onSelectBatch, detail,
+    build, authorise, submit, ingest, exchangeReturn, reconcile, batchProblem, setBatchProblem,
+  } = props
   const remittanceFile = useRef<HTMLInputElement>(null)
   const [remittanceName, setRemittanceName] = useState('')
   const [ingestResult, setIngestResult] = useState<IngestResult | null>(null)
@@ -897,9 +875,6 @@ function PayrollBatchPanel(props: {
   const mayAuthorise = can('BATCH_AUTHORISE')
   const batch = detail?.batch ?? null
   const status = batch?.status ?? null
-  // Maker–checker is a person, not a role: Musa holds BATCH_BUILD as well as
-  // BATCH_AUTHORISE, so a role check alone would offer him the button on a
-  // batch he built — and the server would refuse him. The batch names its maker.
   const builtByMe = batch !== null && session?.userId != null && batch.createdBy === session.userId
 
   const buildBatch = () => {
@@ -907,7 +882,7 @@ function PayrollBatchPanel(props: {
     setBatchProblem(null)
     setIngestResult(null)
     build.mutate(
-      { payrollMonth: `${month}-01`, mda: mda.trim() },
+      { payrollMonth: `${month}-01`, mda },
       {
         onSuccess: (built) => onSelectBatch(built.batchId),
         onError: (e) => setBatchProblem(friendly(e, 'That batch could not be built.')),
@@ -928,6 +903,16 @@ function PayrollBatchPanel(props: {
     setBatchProblem(null)
     submit.mutate(batch.batchId, {
       onError: (e) => setBatchProblem(friendly(e, 'That batch could not be submitted.')),
+    })
+  }
+
+  const doReceiveExchange = () => {
+    if (!batch || !mayBuild || exchangeReturn.isPending) return
+    setBatchProblem(null)
+    setIngestResult(null)
+    exchangeReturn.mutate(batch.batchId, {
+      onSuccess: (res) => setIngestResult(res),
+      onError: (e) => setBatchProblem(friendly(e, 'Could not pull the IPPIS return extract.')),
     })
   }
 
@@ -952,6 +937,22 @@ function PayrollBatchPanel(props: {
       setTimeout(() => URL.revokeObjectURL(url), 0)
     } catch (e) {
       setBatchProblem(friendly(e, 'That instruction file could not be downloaded.'))
+    }
+  }
+
+  const downloadSampleReturn = async () => {
+    if (!batch || !api) return
+    setBatchProblem(null)
+    try {
+      const csv = await api.sampleRemittanceCsv(sponsorId, batch.batchId)
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `ippis-return-${batch.payrollMonth.slice(0, 7)}.csv`
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 0)
+    } catch (e) {
+      setBatchProblem(friendly(e, 'That return template could not be downloaded.'))
     }
   }
 
@@ -1061,6 +1062,37 @@ function PayrollBatchPanel(props: {
             onChange={(e) => setMonth(e.target.value)}
             style={{ height: 42, padding: '0 10px', borderRadius: 8, border: `1px solid ${C.line}`, fontSize: 14, background: C.white, color: C.ink }}
           />
+        </label>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 600, color: C.mut, flex: 1, minWidth: 220 }}>
+          MDA
+          {isBackOffice && sponsors.length > 0 ? (
+            <select
+              value={sponsorId}
+              onChange={(e) => selectSponsor(e.target.value)}
+              style={{ height: 42, padding: '0 10px', borderRadius: 8, border: `1px solid ${C.line}`, fontSize: 14, background: C.white, color: C.ink, fontFamily: 'inherit' }}
+            >
+              {sponsors.map((s) => (
+                <option key={s.id} value={s.id}>{s.name} ({s.railCode})</option>
+              ))}
+            </select>
+          ) : mdas.length > 1 && setMda ? (
+            <select
+              value={mda}
+              onChange={(e) => setMda(e.target.value)}
+              style={{ height: 42, padding: '0 10px', borderRadius: 8, border: `1px solid ${C.line}`, fontSize: 14, background: C.white, color: C.ink, fontFamily: 'inherit' }}
+            >
+              {mdas.map((name) => (
+                <option key={name} value={name}>{name}</option>
+              ))}
+            </select>
+          ) : (
+            <input
+              type="text"
+              readOnly
+              value={mda}
+              style={{ height: 42, padding: '0 10px', borderRadius: 8, border: `1px solid ${C.line}`, fontSize: 14, background: '#FDFDFB', color: C.mut }}
+            />
+          )}
         </label>
         <button
           type="button"
@@ -1238,21 +1270,14 @@ function PayrollBatchPanel(props: {
           </div>
           )}
 
-          {/* Step 5 — the remittance file. A builder's section, like Step 2:
-              ingesting a remittance is a BATCH_BUILD write, so a role
-              without it gets no upload control here — what arrived is
-              already visible on the batch's lines above. */}
           {mayBuild && (
             <>
-          <Kicker size={9.5} style={{ marginTop: 18 }}>STEP 5 · REMITTANCE FILE</Kicker>
+          <Kicker size={9.5} style={{ marginTop: 18 }}>STEP 5 · INBOUND REMITTANCE RETURN (MDA / IPPIS → CSP)</Kicker>
           <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.mut, marginTop: 6 }}>
-            Upload the remittance CSV that came back from IPPIS. Its <Mono size={11.5}>batch_id</Mono> column must be this batch's UUID —
-            the server refuses a file for any other batch rather than applying it to the wrong members. The demo fixture
-            <Mono size={11.5}> remittance.csv </Mono> carries <Mono size={11.5}>BATCH-2026-12-WKS-001</Mono>: replace that value on every row with the
-            batch UUID above before uploading.
+            Once the batch is submitted outbound to IPPIS, receive the return remittance either directly through the IPPIS exchange feed or by uploading the return CSV stamped with this batch's UUID.
           </div>
           <Mono size={11.5} color={C.mut} style={{ display: 'block', marginTop: 6, wordBreak: 'break-all' }}>
-            this batch: {batch.batchId}
+            batch UUID: {batch.batchId}
           </Mono>
           <input
             ref={remittanceFile}
@@ -1265,21 +1290,47 @@ function PayrollBatchPanel(props: {
             }}
             style={{ display: 'none' }}
           />
-          <button
-            type="button"
-            className="btn btn-secondary"
-            style={{ height: 46, fontSize: 14, gap: 8, marginTop: 10 }}
-            disabled={status !== 'submitted' || ingest.isPending}
-            title={
-              status !== 'submitted'
-                ? `A remittance is ingested once the batch is submitted — this one is ${status}.`
-                : undefined
-            }
-            onClick={() => remittanceFile.current?.click()}
-          >
-            <Icon name="ph ph-upload-simple" size={16} />
-            {ingest.isPending ? 'Ingesting…' : remittanceName || 'Upload remittance CSV'}
-          </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              style={{ height: 44, fontSize: 13.5, gap: 8 }}
+              disabled={status !== 'submitted' || exchangeReturn.isPending}
+              title={
+                status !== 'submitted'
+                  ? `Available once the batch is submitted outbound — this one is ${status}.`
+                  : undefined
+              }
+              onClick={doReceiveExchange}
+            >
+              <Icon name="ph ph-arrows-left-right" size={16} />
+              {exchangeReturn.isPending ? 'Receiving…' : 'Receive from IPPIS exchange'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ height: 44, fontSize: 13.5, gap: 8 }}
+              disabled={status !== 'submitted' || ingest.isPending}
+              title={
+                status !== 'submitted'
+                  ? `A remittance is ingested once the batch is submitted — this one is ${status}.`
+                  : undefined
+              }
+              onClick={() => remittanceFile.current?.click()}
+            >
+              <Icon name="ph ph-upload-simple" size={16} />
+              {ingest.isPending ? 'Ingesting…' : remittanceName || 'Upload return CSV'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ height: 44, fontSize: 13.5, gap: 8 }}
+              onClick={() => void downloadSampleReturn()}
+            >
+              <Icon name="ph ph-download-simple" size={16} />
+              Sample return CSV
+            </button>
+          </div>
           {ingestResult !== null && (
             <div
               role="status"
@@ -1360,11 +1411,83 @@ function LatestBatch({ batches }: { batches: BatchView[] }) {
  * where it is authorised, submitted, and reconciled. Schedule files sent above
  * are a separate load and never appear here — that is the panel's own note, and
  * this list is deduction batches only. */
+function DataExchangeLog({
+  exchanges,
+  mdaName,
+}: {
+  exchanges: DataExchange[] | undefined
+  mdaName: string
+}) {
+  const [page, setPage] = useState(0)
+  const pageSize = 6
+  if (!exchanges) return null
+  const totalPages = Math.max(1, Math.ceil(exchanges.length / pageSize))
+  const safePage = Math.min(page, totalPages - 1)
+  const slice = exchanges.slice(safePage * pageSize, (safePage + 1) * pageSize)
+
+  return (
+    <Panel pad={18} style={{ marginTop: 14 }}>
+      <Kicker size={9.5}>DATA EXCHANGE TRAIL · {mdaName.toUpperCase()}</Kicker>
+      <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.mut, marginTop: 6 }}>
+        Two-way movement between Civil Servant Protect and the MDA / IPPIS unit: outbound deduction instructions sent to payroll and inbound remittance returns credited to members.
+      </div>
+      {exchanges.length === 0 ? (
+        <div style={{ fontSize: 13, color: C.mut, marginTop: 12 }}>No file exchanges recorded yet for this ministry.</div>
+      ) : (
+        <>
+          <div style={{ display: 'flex', flexDirection: 'column', marginTop: 10 }}>
+            {slice.map((ex, i) => {
+              const inbound = ex.direction === 'inbound'
+              return (
+                <div
+                  key={`${ex.id}-${ex.direction}-${i}`}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap',
+                    padding: '11px 0', borderBottom: `1px solid ${C.line7}`,
+                  }}
+                >
+                  <span
+                    style={{
+                      flex: 'none', display: 'inline-flex', alignItems: 'center', gap: 5,
+                      padding: '4px 9px', borderRadius: 99, fontSize: 11, fontWeight: 700,
+                      background: inbound ? C.gTint : C.ochreBg,
+                      color: inbound ? C.gd : C.ochreInk,
+                      border: `1px solid ${inbound ? C.gBorder : C.ochreBorder}`,
+                    }}
+                  >
+                    <Icon name={inbound ? 'ph ph-arrow-down-left' : 'ph ph-arrow-up-right'} size={12} />
+                    {ex.channel}
+                  </span>
+                  <div style={{ flex: 1, minWidth: 180 }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 600 }}>{periodLabel(ex.period)} · {ex.note}</div>
+                    <Mono size={11} color={C.faint} style={{ display: 'block', marginTop: 2 }}>
+                      {dayFirst(ex.occurredAt)} · hash {ex.hashTotal.slice(0, 12)}…
+                    </Mono>
+                  </div>
+                  <div style={{ flex: 'none', textAlign: 'right', minWidth: 110 }}>
+                    <Mono size={12.5} weight={600}>{naira(ex.totalMinor)}</Mono>
+                    <div style={{ fontSize: 11.5, color: C.faint }}>{ex.lineCount} lines · {ex.status}</div>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+          {exchanges.length > pageSize && (
+            <Pagination page={safePage} pageSize={pageSize} total={exchanges.length} noun="exchanges" onPageChange={setPage} />
+          )}
+        </>
+      )}
+    </Panel>
+  )
+}
+
 function BatchHistory({ batches, onSelectBatch, selectedBatchId }: {
   batches: BatchView[] | undefined
   onSelectBatch: (batchId: string) => void
   selectedBatchId: string | null
 }) {
+  const [page, setPage] = useState(0)
+  const pageSize = 8
   if (batches === undefined) return null
   if (batches.length === 0) {
     return (
@@ -1376,6 +1499,10 @@ function BatchHistory({ batches, onSelectBatch, selectedBatchId }: {
       </Panel>
     )
   }
+  const totalPages = Math.max(1, Math.ceil(batches.length / pageSize))
+  const safePage = Math.min(page, totalPages - 1)
+  const pagedBatches = batches.slice(safePage * pageSize, (safePage + 1) * pageSize)
+
   return (
     <Panel pad={18} style={{ marginTop: 14 }}>
       <Kicker size={9.5}>PAYROLL BATCH HISTORY · DEDUCTION BATCHES</Kicker>
@@ -1383,7 +1510,7 @@ function BatchHistory({ batches, onSelectBatch, selectedBatchId }: {
         Pick a batch to open it in the panel above. Schedule files sent above are a separate load and do not appear here.
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', marginTop: 6 }}>
-        {batches.map((b) => (
+        {pagedBatches.map((b) => (
           <button
             key={b.batchId}
             type="button"
@@ -1423,6 +1550,9 @@ function BatchHistory({ batches, onSelectBatch, selectedBatchId }: {
           </button>
         ))}
       </div>
+      {batches.length > pageSize && (
+        <Pagination page={safePage} pageSize={pageSize} total={batches.length} noun="batches" onPageChange={setPage} />
+      )}
     </Panel>
   )
 }
