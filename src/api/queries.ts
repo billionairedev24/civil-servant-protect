@@ -10,7 +10,7 @@ import { useAuth } from './auth'
 import { useApi } from './provider'
 import type {
   AssistedJoining, Attention, BatchDetail, BenefitCase, BenefitCaseQueueItem, BeneficiarySet,
-  ConsentReadBack, CycleRow, DataExchange, DemoOutbox, ExceptionDetail, ExceptionRangeSummary, IngestResult, Leaver,
+  ConsentReadBack, CycleRow, DataExchange, DemoOutbox, DemoResetResult, ExceptionDetail, ExceptionRangeSummary, IngestResult, Leaver,
   Ledger, MandateRegister, MandateView, MemberDetail, MemberSummary, MyBenefitCase, OutboxMessage, PayrollBatches, ProtectionCard, ReconcileResult, Reconciliation, ReviewItem, RollFile,
   Roster,
   ScheduleBatch, ScheduleLoads, ScheduleRow, SchemeDashboard, SponsorBenefitCases, SponsorDashboard, SponsorSummary, StuckIntegrationCall,
@@ -214,6 +214,24 @@ export function useDemoOutbox(
     enabled: api !== null && enabled,
     refetchInterval: (query) => (query.state.error ? false : 2_000),
     retry: false,
+  })
+}
+
+/**
+ * Wipe the demo database and re-seed it from empty.
+ *
+ * The reset changes everything every screen reads — sponsors, members,
+ * cycles, batches, exceptions, benefit cases, the audit trail — so success
+ * invalidates every query rather than one screen's. The console still offers
+ * a reload after a reset: a screen holding a batch or case id that no longer
+ * exists should not sit there looking live.
+ */
+export function useResetDemoData() {
+  const { api } = useApi()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (confirmation: string) => api!.resetDemoData(confirmation),
+    onSuccess: (_result: DemoResetResult) => queryClient.invalidateQueries(),
   })
 }
 

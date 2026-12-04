@@ -14,7 +14,7 @@ import { C } from '../../../theme/tokens'
 import { REPORTS, tone } from '../data'
 import { useConsole } from '../state'
 import {
-  useAuditTrail, useConsoleUsers, useReport, useSponsorDashboard, useStuckIntegrationCalls,
+  useAuditTrail, useConsoleUsers, useReport, useResetDemoData, useSponsorDashboard, useStuckIntegrationCalls,
 } from '../../../api/queries'
 import { useAuth } from '../../../api/auth'
 import { LONG_MONTHS, NotLive, dayFirst, useLive } from '../../../api/live'
@@ -37,7 +37,11 @@ function lastSeen(at: string | null): string {
 
 export function ConsoleSettings() {
   const { activeSponsorId, profile, sponsor } = useConsole()
-  const { can } = useAuth()
+  const { can, session } = useAuth()
+  /* The demo reset below is scheme operations only: the permission alone
+     (ROLES_MANAGE) would also offer it to the sponsor admin, and wiping the
+     demo is the scheme operator's call, not the roster admin's. */
+  const isOps = session?.role === 'csp_admin'
   const { data: dash } = useLive(useSponsorDashboard(activeSponsorId || undefined))
   /*
    * The users list is the one read on this screen that needs ROLES_MANAGE.
@@ -240,7 +244,176 @@ export function ConsoleSettings() {
           <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.mut, marginTop: 6 }}>{profile.chase}</div>
         </Panel>
       </div>
+
+      {/* The demo reset lives here, not on the outbox page: the outbox opens
+          in a second tab with no session, and a reset needs a signed-in
+          officer behind it. Ops only — see isOps above. */}
+      {isOps && <DemoResetPanel />}
     </>
+  )
+}
+
+const RESET_PHRASE = 'RESET DEMO DATA'
+
+/**
+ * Wipe this demo database and re-seed it from empty.
+ *
+ * Restarts no longer wipe anything — the seed runs only on an empty database —
+ * so this is the only way back to a clean demo, and it is deliberately hard to
+ * do by accident: it is labelled DEMO throughout, it is offered only to scheme
+ * operations, and the officer has to type the phrase rather than click a
+ * button. What it wipes is everything the seed owns, including anything
+ * demo-created since the last seed: batches, schedules, returns, proposals,
+ * resolutions, benefit cases and the audit trail. The fresh seed restores the
+ * December batch flow ready to run again (build → authorise → submit → return
+ * → reconcile), and the reset itself is the first row of the new audit trail.
+ */
+function DemoResetPanel() {
+  const reset = useResetDemoData()
+  const [arming, setArming] = useState(false)
+  const [typed, setTyped] = useState('')
+  const [problem, setProblem] = useState<string | null>(null)
+  const done = reset.data ?? null
+  const matches = typed === RESET_PHRASE
+
+  const run = () => {
+    if (!matches || reset.isPending) return
+    setProblem(null)
+    reset.mutate(RESET_PHRASE, {
+      onSuccess: () => {
+        setArming(false)
+        setTyped('')
+      },
+      onError: (e) => setProblem(friendly(e, 'The demo data could not be reset.')),
+    })
+  }
+
+  return (
+    <div
+      style={{
+        marginTop: 26, padding: '16px 17px', border: `1px solid ${C.clayBorder2}`,
+        borderRadius: 12, background: C.white, maxWidth: 680,
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 9, flexWrap: 'wrap' }}>
+        <div style={{ fontSize: 14, fontWeight: 700 }}>Reset demo data</div>
+        <Mono
+          size={10}
+          color={C.ochreInk}
+          style={{ background: C.ochreBg, border: `1px solid ${C.ochreBorder}`, borderRadius: 99, padding: '3px 9px', letterSpacing: '.1em' }}
+        >
+          DEMO ONLY
+        </Mono>
+      </div>
+      <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.mut, marginTop: 6 }}>
+        Wipes everything in this demo database — batches built, schedules uploaded, returns
+        received, proposals, resolutions, benefit cases and the audit trail — and re-seeds the
+        fresh demo ({done ? `${done.sponsors} MDAs, ${done.members} members` : '5 MDAs, 170 members'}).
+        The December batch flow is ready to run again straight after: build → authorise → submit
+        → return → reconcile. This cannot be undone, and it is the only way back to a clean demo:
+        restarts and redeploys no longer wipe anything.
+      </div>
+
+      {done && (
+        <div
+          role="status"
+          style={{
+            display: 'flex', alignItems: 'flex-start', gap: 9, marginTop: 12, padding: '11px 12px',
+            border: `1px solid ${C.gBorder}`, borderRadius: 10, background: C.gTint,
+          }}
+        >
+          <Icon name="ph-fill ph-check-circle" size={16} color={C.g} />
+          <span style={{ flex: 1, fontSize: 12.5, lineHeight: 1.45, color: C.gd }}>
+            Demo reset — {done.sponsors} MDAs, {done.members} members re-seeded. Reload the
+            console so no screen keeps showing a batch or case that no longer exists.
+          </span>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            style={{ flex: 'none', height: 34, padding: '0 12px', fontSize: 12.5 }}
+            onClick={() => window.location.reload()}
+          >
+            Reload the console
+          </button>
+        </div>
+      )}
+
+      {problem && (
+        <div
+          role="alert"
+          style={{
+            display: 'flex', alignItems: 'flex-start', gap: 9, marginTop: 12, padding: '11px 12px',
+            border: `1px solid ${C.clayBorder2}`, borderRadius: 10, background: C.clayBg,
+          }}
+        >
+          <Icon name="ph-fill ph-warning-circle" size={16} color={C.clay} />
+          <span style={{ fontSize: 12.5, lineHeight: 1.45, color: C.clayInk }}>{problem}</span>
+        </div>
+      )}
+
+      {!done && !arming && (
+        <button
+          type="button"
+          className="btn btn-secondary"
+          style={{ marginTop: 13, height: 38, padding: '0 14px', fontSize: 13 }}
+          onClick={() => setArming(true)}
+        >
+          Reset demo data…
+        </button>
+      )}
+
+      {!done && arming && (
+        <div style={{ marginTop: 13 }}>
+          <label htmlFor="demo-reset-confirm" style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: C.clayInk }}>
+            Type {RESET_PHRASE} to confirm — everything listed above is wiped.
+          </label>
+          <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+            <input
+              id="demo-reset-confirm"
+              type="text"
+              value={typed}
+              autoComplete="off"
+              placeholder={RESET_PHRASE}
+              onChange={(e) => setTyped(e.target.value)}
+              disabled={reset.isPending}
+              style={{
+                flex: 1, minWidth: 220, height: 38, padding: '0 11px', borderRadius: 8,
+                border: `1px solid ${C.clayBorder2}`, background: C.white,
+                fontSize: 13, color: C.ink, fontFamily: 'inherit',
+              }}
+            />
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{
+                height: 38, padding: '0 14px', fontSize: 13, fontWeight: 700,
+                color: matches ? C.clayInk : C.mut,
+                background: matches ? C.clayBg : C.white,
+                borderColor: matches ? C.clay : undefined,
+              }}
+              disabled={!matches || reset.isPending}
+              title={!matches ? `Type ${RESET_PHRASE} exactly to enable this.` : undefined}
+              onClick={run}
+            >
+              {reset.isPending ? 'Resetting…' : 'Wipe and re-seed'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ height: 38, padding: '0 14px', fontSize: 13 }}
+              disabled={reset.isPending}
+              onClick={() => {
+                setArming(false)
+                setTyped('')
+                setProblem(null)
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   )
 }
 

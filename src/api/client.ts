@@ -10,7 +10,7 @@
 import type {
   AddedDependant, AssistedJoining, Attention, AuditEntry, BatchDetail, BatchView, BenefitCase, BenefitCaseQueueItem,
   BenefitCaseUpload, BenefitSchedule, BeneficiarySet, ConsentPreview, ConsentReadBack, Consented, ConsoleUser,
-  CycleRow, DataExchange, DemoOutbox, Dependant, Enrolled, ExceptionDetail, ExceptionRangeSummary,
+  CycleRow, DataExchange, DemoOutbox, DemoResetResult, Dependant, Enrolled, ExceptionDetail, ExceptionRangeSummary,
   JoiningChallenge, JoiningResolved, JoiningStatus, JoiningVerified, Leaver, Ledger, MandateRegister, MandateView, MemberDetail, MemberSummary, MyBenefitCase,
   IngestResult, Paid, PayrollBatches,
   ProtectionCard,
@@ -310,6 +310,15 @@ export class CspApi {
    */
   demoOutbox(msisdn?: string): Promise<DemoOutbox> {
     return this.call('GET', `/v1/demo/outbox${query({ msisdn })}`, undefined, { anonymous: true })
+  }
+
+  /**
+   * Wipe the demo database and re-seed it from empty. Demo-only and ops-only;
+   * the server refuses anything else, and the confirmation phrase has to match
+   * exactly — a stray tap cannot wipe a demo mid-presentation.
+   */
+  resetDemoData(confirmation: string): Promise<DemoResetResult> {
+    return this.call('POST', '/v1/demo/reset', { confirmation })
   }
 
   // ── Next of kin ────────────────────────────────────────────────────────────

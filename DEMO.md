@@ -47,12 +47,13 @@ Planted cases to use in the script (from `demo/fixtures/README.md`):
   member Sani Ibrahim Garba (`5512012`). The benefit is paid
   (`status: paid`); `CASE-2026-0002` is still `pending` (step 6).
 
-46 of the 50 members hold a mandate for December 2026 and appear on
-the deduction instruction. The four who do not — the declined member,
+45 of the 50 members hold a mandate for December 2026 and appear on
+the deduction instruction. The five who do not — the declined member,
 the member with no phone, the name-mismatch member in the review
-queue, and the joining-demo member, who holds no mandate yet — hold no
-mandate yet. The instruction total is ₦128,500; the
-remittance totals ₦125,000 received (₦1,000 short on the partial line,
+queue, the joining-demo member, who holds no mandate yet, and the
+member who left payroll in November, whose mandate has ended — hold no
+mandate yet. The instruction total is ₦147,000; the
+remittance totals ₦143,500 received (₦1,000 short on the partial line,
 ₦2,500 missing on the rejected line).
 
 Demo fixtures live in `demo/fixtures/` (see "Demo files" below).

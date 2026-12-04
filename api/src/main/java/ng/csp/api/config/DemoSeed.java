@@ -18,6 +18,7 @@ import ng.csp.api.domain.Money;
 import ng.csp.api.domain.Nin;
 import ng.csp.api.domain.Pricing;
 import ng.csp.api.evidence.Evidence;
+import ng.csp.api.identity.SessionUser;
 import ng.csp.api.integration.DemoFixtures;
 import ng.csp.api.payroll.api.PayrollBatchService;
 import org.slf4j.Logger;
@@ -35,9 +36,15 @@ import org.springframework.transaction.annotation.Transactional;
  * benefit officer, operations) manage participating Federal MDAs across payroll cycles, while
  * individual civil servants see only their own workplace (MDA) when verifying via OTP.
  *
- * <p>Idempotent: truncates demo tables and repopulates all 5 MDAs, 170 members, consent records,
- * mandates, 14-month contribution ledgers, multi-stage payroll batches, exceptions, leavers,
- * benefit cases, and audit entries.
+ * <p>Seed-if-empty, never truncate on startup: the seed runs only when the database holds no
+ * sponsors and no members. A database that already holds data — seeded or demo-created — is left
+ * exactly as it is, so batches built, schedules uploaded, returns received, proposals and
+ * resolutions survive restarts, redeploys and idle wakes. A fresh demo is an explicit act instead:
+ * {@link ng.csp.api.integration.DemoResetController} wipes the demo tables and re-seeds from
+ * empty, demo-only, ops-only, with a typed confirmation.
+ *
+ * <p>Seeds all 5 MDAs, 170 members, consent records, mandates, 14-month contribution ledgers,
+ * multi-stage payroll batches, exceptions, leavers, benefit cases, and audit entries.
  */
 @Component
 @Profile("seed")
@@ -106,7 +113,8 @@ public class DemoSeed implements CommandLineRunner {
       LocalDate memberSince,
       boolean enrolled,
       String displayName,
-      String fullName) {}
+      String fullName,
+      LocalDate leftOn) {}
   private final JdbcClient db;
   private final Nin nin;
   private final CspProperties props;
@@ -123,7 +131,84 @@ public class DemoSeed implements CommandLineRunner {
   @Transactional
   public void run(String... args) {
     db.sql("SET LOCAL csp.unscoped = 'on'").update();
+    if (isSeeded()) {
+      log.info(
+          "Demo seed skipped: the database already holds data — batches, schedules, returns, "
+              + "proposals and resolutions survive restarts now. Reset the demo data to re-seed.");
+      return;
+    }
+    var seeded = seed();
+    log.info(
+        "Demo seed: seeded {} sponsors and {} members into an empty database.",
+        seeded.sponsors(), seeded.members());
+  }
 
+  /**
+   * Whether this database already holds seeded — or demo-created — data.
+   *
+   * <p>Sponsors are the seed's root (everything else hangs off one) and members the largest
+   * seeded table, so both empty is what "genuinely empty" means here: a fresh database Flyway
+   * just migrated. Either one non-empty means there is data worth keeping, and the seed stays
+   * out: its inserts carry UNIQUE (sponsor_id, service_no), csp_id and oidc_subject constraints,
+   * so seeding into a partly populated database would fail halfway rather than merge.
+   *
+   * <p>A partly populated database (one count zero, the other not) is skipped the same way, with
+   * a warning — it is not a state the seed can repair, and the reset endpoint is the way back
+   * to a clean seed.
+   */
+  boolean isSeeded() {
+    var sponsors = db.sql("SELECT COUNT(*) FROM sponsors").query(Long.class).single();
+    var members = db.sql("SELECT COUNT(*) FROM members").query(Long.class).single();
+    if (sponsors == 0 && members == 0) {
+      return false;
+    }
+    if (sponsors == 0 || members == 0) {
+      log.warn(
+          "Demo seed skipped: database is partly populated (sponsors={}, members={}) — "
+              + "not a state the seed can repair. Reset the demo data to re-seed from empty.",
+          sponsors, members);
+    }
+    return true;
+  }
+
+  /**
+   * Wipe the demo tables and re-seed from empty, in one transaction — so a seed that fails
+   * halfway rolls the wipe back with it instead of leaving an empty database behind.
+   *
+   * <p>Demo-only by construction: this bean exists only under the {@code seed} (or {@code demo})
+   * profile, and the controller in front of it refuses unless mock integrations are in use and
+   * the caller is scheme operations. The reset itself is recorded in the audit trail — the row
+   * is written after the seed, because the wipe takes the old trail with it.
+   *
+   * @param actor the officer who asked for the reset, for the audit row.
+   * @return how much the fresh seed holds.
+   */
+  @Transactional
+  public SeedSummary resetDemoData(SessionUser actor) {
+    db.sql("SET LOCAL csp.unscoped = 'on'").update();
+    truncateDemoTables();
+    var seeded = seed();
+    db.sql(
+            """
+            INSERT INTO audit_log
+              (actor_user_id, actor_role, sponsor_id, action, subject_type, subject_id, detail)
+            VALUES (:u, CAST(:r AS user_role), NULL, 'demo.reset', 'demo', 'reset', CAST(:d AS jsonb))
+            """)
+        .param("u", actor.userId())
+        .param("r", actor.role().wire())
+        .param("d", "{\"sponsors\":" + seeded.sponsors() + ",\"members\":" + seeded.members() + "}")
+        .update();
+    log.warn(
+        "Demo data reset by {} ({}): wiped and re-seeded {} sponsors, {} members.",
+        actor.userId(), actor.role().wire(), seeded.sponsors(), seeded.members());
+    return seeded;
+  }
+
+  /** How many sponsors and members a seed holds — the reset's answer to the console. */
+  public record SeedSummary(int sponsors, int members) {}
+
+  /** Every table the seed owns, wiped only by an explicit reset — never on startup. */
+  private void truncateDemoTables() {
     for (var table :
         List.of(
             "payroll_batch_lines", "payroll_batches", "audit_log", "reconciliation_exceptions",
@@ -132,7 +217,15 @@ public class DemoSeed implements CommandLineRunner {
             "consent_records", "contributions", "collection_cycles", "users", "members", "sponsors")) {
       db.sql("TRUNCATE TABLE " + table + " CASCADE").update();
     }
+  }
 
+  /**
+   * The seed itself: sponsors, back-office staff, the roster with consent and mandates, the
+   * 14-month ledgers and current-cycle stages, benefit cases. Unchanged by the seed-if-empty
+   * change — only when it runs moved, from every startup to an empty database or an explicit
+   * reset.
+   */
+  private SeedSummary seed() {
     var sponsorByMda = new HashMap<String, UUID>();
     var seedByMda = new HashMap<String, SponsorSeed>();
     for (var sp : SPONSORS) {
@@ -294,7 +387,8 @@ public class DemoSeed implements CommandLineRunner {
       var seeded =
           new SeededMember(
               memberId, sponsorId, row.mda(), sponsorSeed.code(), row.serviceNo(),
-              cspId, row.grade(), tier, premiumMinor, memberSince, enrolled, display, row.fullName());
+              cspId, row.grade(), tier, premiumMinor, memberSince, enrolled, display, row.fullName(),
+              leftOn);
       seededByMda.computeIfAbsent(row.mda(), k -> new ArrayList<>()).add(seeded);
       byServiceNo.put(row.serviceNo(), seeded);
       idx++;
@@ -320,6 +414,7 @@ public class DemoSeed implements CommandLineRunner {
     log.info("    +234 807 300 0001   Prof. Adewale Falola (Federal Ministry of Education)");
     log.info("    +234 809 400 0001   Dr. Adesuwa Ehiagwina (Federal Ministry of Finance)");
     log.info("    +234 802 500 0001   Engr. Abdulkadir Maaji (Federal Ministry of Agriculture)");
+    return new SeedSummary(SPONSORS.size(), allRoster.size());
   }
 
   private void seedMdaLedgerAndBatches(
@@ -378,6 +473,17 @@ public class DemoSeed implements CommandLineRunner {
       for (int mIdx = 0; mIdx < eligible.size(); mIdx++) {
         var mem = eligible.get(mIdx);
         boolean missed = mIdx >= eligible.size() - shortfall;
+        /*
+         * A rejected line posts nothing: the money never arrived, so there
+         * is no contribution to confirm. The second-to-last member of a
+         * two-shortfall month is the no-deduction row (see below) — crediting
+         * them the partial ₦1,000 the other shortfall member received would
+         * say money arrived that did not. The partial member (last) is
+         * credited the ₦1,000 that did arrive.
+         */
+        if (shortfall > 1 && mIdx == eligible.size() - 2) {
+          continue;
+        }
         long creditAmt = missed ? Money.naira(1_000) : mem.premiumMinor();
         db.sql(
                 """
@@ -413,7 +519,19 @@ public class DemoSeed implements CommandLineRunner {
     }
 
     db.sql("SELECT csp.ensure_contribution_partition(:p)").param("p", current).query(String.class).single();
-    long currentScheduledMinor = activeEnrolled.stream().mapToLong(SeededMember::premiumMinor).sum();
+    /*
+     * The current cycle counts only members still on payroll when the month
+     * starts. A leaver — mandate ended, left payroll before this period — is
+     * on the register's history and on earlier cycles, but not on this
+     * month's schedule: the mandate register and a freshly built batch both
+     * leave them out, and the cycle must agree with both. Earlier cycles
+     * keep them: they were on payroll then.
+     */
+    var currentEnrolled =
+        activeEnrolled.stream()
+            .filter(m -> m.leftOn() == null || !m.leftOn().isBefore(current))
+            .toList();
+    long currentScheduledMinor = currentEnrolled.stream().mapToLong(SeededMember::premiumMinor).sum();
     String cycleState = "reconciling".equals(sp.batchDemoStage()) || "remitted".equals(sp.batchDemoStage())
         ? "reconciling" : "sent";
     boolean returned = "reconciling".equals(cycleState);
@@ -431,13 +549,13 @@ public class DemoSeed implements CommandLineRunner {
                 """)
             .param("s", sponsorId).param("p", current).param("st", cycleState)
             .param("ref", "%s/%02d".formatted(sp.code(), current.getMonthValue()))
-            .param("count", activeEnrolled.size())
+            .param("count", currentEnrolled.size())
             .param("minor", currentScheduledMinor)
             .param("ret", returned)
             .query(UUID.class)
             .single();
 
-    seedCurrentCycleStage(sp, openCycleId, current, activeEnrolled, preparerId, approverId);
+    seedCurrentCycleStage(sp, openCycleId, current, currentEnrolled, preparerId, approverId);
 
     db.sql(
             """
@@ -450,7 +568,7 @@ public class DemoSeed implements CommandLineRunner {
         .param("prep", preparerId).param("app", approverId).param("adm", adminId)
         .param("s", sponsorId).param("cid", openCycleId.toString())
         .param("mid", activeEnrolled.getFirst().cspId())
-        .param("d1", "{\"mda\":\"" + sp.name() + "\",\"lines\":" + activeEnrolled.size() + "}")
+        .param("d1", "{\"mda\":\"" + sp.name() + "\",\"lines\":" + currentEnrolled.size() + "}")
         .param("d2", "{\"mda\":\"" + sp.name() + "\",\"status\":\"closed\"}")
         .param("d3", "{\"cspId\":\"" + activeEnrolled.getFirst().cspId() + "\"}")
         .update();
@@ -481,8 +599,16 @@ public class DemoSeed implements CommandLineRunner {
 
     for (int i = 0; i < members.size(); i++) {
       var mem = members.get(i);
-      boolean partial = i >= members.size() - shortfall;
-      long actual = partial ? Money.naira(1_000) : mem.premiumMinor();
+      /*
+       * The two shortfalls are different rows: the last member was deducted
+       * short (partial ₦1,000, matching the wrong_amount exception); the one
+       * before was not deducted at all (rejected, matching the no_deduction
+       * exception). Marking both partial would credit money that never
+       * arrived.
+       */
+      boolean rejected = shortfall > 1 && i == members.size() - 2;
+      boolean partial = shortfall > 0 && i == members.size() - 1;
+      long actual = rejected ? 0L : partial ? Money.naira(1_000) : mem.premiumMinor();
       db.sql(
               """
               INSERT INTO payroll_batch_lines
@@ -494,22 +620,41 @@ public class DemoSeed implements CommandLineRunner {
               """)
           .param("b", batchId).param("m", mem.id()).param("svc", mem.serviceNo()).param("csp", mem.cspId())
           .param("exp", mem.premiumMinor()).param("act", actual)
-          .param("st", partial ? "partial" : "matched")
-          .param("rsn", partial ? "Net-pay floor partial remittance" : null)
+          .param("st", rejected ? "rejected" : partial ? "partial" : "matched")
+          .param("rsn", rejected
+              ? "Row omitted by MDA payroll officer due to study leave"
+              : partial ? "Net-pay floor partial remittance" : null)
           .update();
     }
     return batchId;
   }
 
   private void seedCurrentCycleStage(
-      SponsorSeed sp, UUID cycleId, LocalDate current, List<SeededMember> activeEnrolled,
+      SponsorSeed sp, UUID cycleId, LocalDate current, List<SeededMember> currentEnrolled,
       UUID preparerId, UUID approverId) {
     String stage = sp.batchDemoStage();
-    if (!"reconciling".equals(stage)) {
-      var hash = PayrollBatchService.hashTotal(activeEnrolled.stream().map(SeededMember::serviceNo).toList());
-      var total = activeEnrolled.stream().mapToLong(SeededMember::premiumMinor).sum();
+    boolean hasReturn = "reconciling".equals(stage) || "remitted".equals(stage);
+    boolean hasLeftService = "CSP-114".equals(sp.code()) || "CSP-201".equals(sp.code());
+    boolean hasExceptions = hasReturn && currentEnrolled.size() >= 4;
+
+    /*
+     * The schedule that went out: one outbound load row for the month, so the
+     * timeline's first step agrees with the cycle instead of saying nothing
+     * was sent for a month that already has a return. A return without a
+     * schedule is the disagreement this seed used to plant.
+     */
+    seedScheduleLoad(sp, cycleId, current, currentEnrolled, preparerId);
+
+    if (hasReturn) {
+      // The return has arrived and been reconciled: the batch is reconciled,
+      // with one line per scheduled member saying what the money did.
+      insertCurrentReconciledBatch(
+          sp, cycleId, current, currentEnrolled, preparerId, approverId, hasLeftService);
+    } else {
+      var hash = PayrollBatchService.hashTotal(currentEnrolled.stream().map(SeededMember::serviceNo).toList());
+      var total = currentEnrolled.stream().mapToLong(SeededMember::premiumMinor).sum();
       var checker = "draft".equals(stage) ? null : approverId;
-      var submittedAt = ("submitted".equals(stage) || "remitted".equals(stage))
+      var submittedAt = "submitted".equals(stage)
           ? java.time.OffsetDateTime.now(ZoneOffset.UTC).minusDays(3) : null;
 
       var batchId =
@@ -523,32 +668,14 @@ public class DemoSeed implements CommandLineRunner {
                   RETURNING id
                   """)
               .param("c", cycleId).param("m", current).param("mda", sp.name())
-              .param("n", activeEnrolled.size()).param("total", total).param("hash", hash)
+              .param("n", currentEnrolled.size()).param("total", total).param("hash", hash)
               .param("st", stage).param("maker", preparerId).param("checker", checker)
               .param("sub", submittedAt)
               .query(UUID.class)
               .single();
 
-      for (int i = 0; i < activeEnrolled.size(); i++) {
-        var mem = activeEnrolled.get(i);
-        boolean isRemitted = "remitted".equals(stage);
-        String lStatus = "pending";
-        Long actual = null;
-        String reason = null;
-        if (isRemitted) {
-          if (i == activeEnrolled.size() - 1) {
-            lStatus = "rejected";
-            actual = 0L;
-            reason = "Service number absent from MDA return extract";
-          } else if (i == activeEnrolled.size() - 2) {
-            lStatus = "partial";
-            actual = Math.min(Money.naira(1_500), mem.premiumMinor() - Money.naira(500));
-            reason = "Net-pay floor applied by IPPIS";
-          } else {
-            lStatus = "matched";
-            actual = mem.premiumMinor();
-          }
-        }
+      for (int i = 0; i < currentEnrolled.size(); i++) {
+        var mem = currentEnrolled.get(i);
         db.sql(
                 """
                 INSERT INTO payroll_batch_lines
@@ -558,17 +685,32 @@ public class DemoSeed implements CommandLineRunner {
                   FROM mandates md WHERE md.member_id = :m LIMIT 1
                 """)
             .param("b", batchId).param("m", mem.id()).param("svc", mem.serviceNo()).param("csp", mem.cspId())
-            .param("exp", mem.premiumMinor()).param("act", actual)
-            .param("st", lStatus).param("rsn", reason)
+            .param("exp", mem.premiumMinor()).param("act", null)
+            .param("st", "pending").param("rsn", null)
             .update();
       }
     }
 
-    boolean hasReturn = "reconciling".equals(stage) || "remitted".equals(stage);
-    int creditedCount = hasReturn ? Math.max(1, activeEnrolled.size() - 2) : 0;
-    for (int i = 0; i < activeEnrolled.size(); i++) {
-      var mem = activeEnrolled.get(i);
-      boolean confirmed = hasReturn && i < creditedCount;
+    /*
+     * Contributions exactly as the ingest posts them: matched in full, a
+     * partial at the amount that arrived, nothing where nothing arrived. The
+     * exception members are the ones with no full credit — the unmatched
+     * member's money arrived under another service number, the left-service
+     * and no-deduction members had nothing deducted, and the wrong-amount
+     * member had ₦1,500 of ₦6,000 deducted. Crediting any of them in full
+     * would say money arrived that did not, and is why Money used to count
+     * more credited members than Recon counted reconciled.
+     */
+    for (int i = 0; i < currentEnrolled.size(); i++) {
+      var mem = currentEnrolled.get(i);
+      boolean isPartial = hasExceptions && i == currentEnrolled.size() - 2;
+      boolean isException =
+          hasExceptions
+              && (i == 0
+                  || (hasLeftService && i == 1)
+                  || i == currentEnrolled.size() - 2
+                  || i == currentEnrolled.size() - 1);
+      boolean confirmed = hasReturn && (!isException || isPartial);
       db.sql(
               """
               INSERT INTO contributions
@@ -578,18 +720,18 @@ public class DemoSeed implements CommandLineRunner {
                       CASE WHEN :conf THEN now() - interval '2 days' ELSE NULL END)
               """)
           .param("m", mem.id()).param("c", cycleId).param("p", current)
-          .param("amt", mem.premiumMinor())
+          .param("amt", isPartial ? Money.naira(1_500) : mem.premiumMinor())
           .param("st", confirmed ? "confirmed" : "expected")
           .param("ref", sp.code())
           .param("conf", confirmed)
           .update();
     }
 
-    if (hasReturn && activeEnrolled.size() >= 4) {
-      var first = activeEnrolled.getFirst();
-      var second = activeEnrolled.get(1);
-      var last = activeEnrolled.getLast();
-      var prev = activeEnrolled.get(activeEnrolled.size() - 2);
+    if (hasExceptions) {
+      var first = currentEnrolled.getFirst();
+      var second = currentEnrolled.get(1);
+      var last = currentEnrolled.getLast();
+      var prev = currentEnrolled.get(currentEnrolled.size() - 2);
       seedExceptionRow(cycleId, null, first.displayName().toUpperCase(),
           sp.code().replaceAll("[^0-9]", "") + "99",
           "Name spelling variant against nominal roll", first.premiumMinor(), first.premiumMinor(),
@@ -603,11 +745,117 @@ public class DemoSeed implements CommandLineRunner {
       seedExceptionRow(cycleId, last.id(), null, null,
           "No line returned in MDA remittance", last.premiumMinor(), 0L,
           "no_deduction", null, null, null, null);
-      if ("CSP-114".equals(sp.code()) || "CSP-201".equals(sp.code())) {
+      if (hasLeftService) {
         seedExceptionRow(cycleId, second.id(), null, null,
             "Officer marked seconded/transferred on payroll return",
             second.premiumMinor(), 0L, "left_service", null, null, null, null);
       }
+    }
+  }
+
+  /*
+   * One outbound schedule load for the current cycle, as if an officer had
+   * sent the schedule file when the cycle was sent: complete, every row
+   * loaded, uploaded by the preparer.
+   *
+   * <p>No signed record is produced for it: the roll file is written by the
+   * load job from the staged rows, and the seed stages none — opening the
+   * load's signed record will say it is still being written. Seeding the
+   * rows and producing the file is a follow-up, not a reason to leave the
+   * month without a schedule.
+   */
+  private void seedScheduleLoad(
+      SponsorSeed sp, UUID cycleId, LocalDate current, List<SeededMember> members, UUID preparerId) {
+    db.sql(
+            """
+            INSERT INTO schedule_batches
+              (cycle_id, direction, filename, row_count, parsed_count, rejected, uploaded_by,
+               state, staged_count, matched_count, loaded_count, started_at, finished_at, created_at)
+            VALUES (:c, 'outbound', :f, :n, :n, '[]'::jsonb, :u,
+                    'complete', :n, :n, :n,
+                    now() - interval '18 days', now() - interval '18 days', now() - interval '18 days')
+            """)
+        .param("c", cycleId)
+        .param("f", "%s-schedule-%s.csv".formatted(sp.code(), current.toString().substring(0, 7)))
+        .param("n", members.size())
+        .param("u", preparerId)
+        .update();
+  }
+
+  /*
+   * The deduction batch for a month whose return has arrived, as the ingest
+   * and the reconcile step would have left it: reconciled, with one line per
+   * scheduled member — matched in full where the money arrived, partial
+   * where it arrived short, rejected where nothing arrived for that service
+   * number. The exception members are the rejected and partial lines, so the
+   * batch, the contributions, and the exceptions queue all say the same
+   * thing about the same members. Without a reconciled batch the month can
+   * never close: the close gate refuses a month whose batch is not
+   * reconciled.
+   */
+  private void insertCurrentReconciledBatch(
+      SponsorSeed sp, UUID cycleId, LocalDate current, List<SeededMember> members,
+      UUID preparerId, UUID approverId, boolean hasLeftService) {
+    var total = members.stream().mapToLong(SeededMember::premiumMinor).sum();
+    var hash = PayrollBatchService.hashTotal(members.stream().map(SeededMember::serviceNo).toList());
+    var batchId =
+        db.sql(
+                """
+                INSERT INTO payroll_batches
+                  (cycle_id, batch_type, payroll_month, mda, line_count, total_amount_minor,
+                   hash_total, status, created_by, authorised_by, submitted_at, created_at)
+                VALUES (:c, 'deduction', :m, :mda, :n, :total, :hash, 'reconciled',
+                        :maker, :checker, :sub, :cr)
+                RETURNING id
+                """)
+            .param("c", cycleId).param("m", current).param("mda", sp.name())
+            .param("n", members.size()).param("total", total).param("hash", hash)
+            .param("maker", preparerId).param("checker", approverId)
+            .param("sub", java.time.OffsetDateTime.now(ZoneOffset.UTC).minusDays(3))
+            .param("cr", java.time.OffsetDateTime.now(ZoneOffset.UTC).minusDays(18))
+            .query(UUID.class)
+            .single();
+
+    for (int i = 0; i < members.size(); i++) {
+      var mem = members.get(i);
+      String lStatus;
+      Long actual;
+      String reason;
+      if (i == 0) {
+        // The unmatched row: money arrived under a service number that is not
+        // this member's, so this member's own line received nothing.
+        lStatus = "rejected";
+        actual = 0L;
+        reason = "No remittance line received for this service number";
+      } else if (hasLeftService && i == 1) {
+        lStatus = "rejected";
+        actual = 0L;
+        reason = "Officer left service — no deduction";
+      } else if (i == members.size() - 2) {
+        lStatus = "partial";
+        actual = Math.min(Money.naira(1_500), mem.premiumMinor() - Money.naira(500));
+        reason = "Net-pay floor applied by IPPIS";
+      } else if (i == members.size() - 1) {
+        lStatus = "rejected";
+        actual = 0L;
+        reason = "Service number absent from MDA return extract";
+      } else {
+        lStatus = "matched";
+        actual = mem.premiumMinor();
+        reason = null;
+      }
+      db.sql(
+              """
+              INSERT INTO payroll_batch_lines
+                (batch_id, mandate_id, member_id, service_no, csp_id,
+                 expected_amount_minor, actual_amount_minor, status, reason)
+              SELECT :b, md.mandate_id, :m, :svc, :csp, :exp, :act, :st, :rsn
+                FROM mandates md WHERE md.member_id = :m LIMIT 1
+              """)
+          .param("b", batchId).param("m", mem.id()).param("svc", mem.serviceNo()).param("csp", mem.cspId())
+          .param("exp", mem.premiumMinor()).param("act", actual)
+          .param("st", lStatus).param("rsn", reason)
+          .update();
     }
   }
 

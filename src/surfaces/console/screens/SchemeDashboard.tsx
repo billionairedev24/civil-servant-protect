@@ -3,7 +3,7 @@ import { MdaComparisonChart } from '../../../components/charts'
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
 import { useSchemeDashboard } from '../../../api/queries'
-import { NotLive, dayFirst, monthName, naira, periodLabel, useLive } from '../../../api/live'
+import { NotLive, dayFirst, monthName, naira, periodLabel, titleCase, useLive } from '../../../api/live'
 import { C } from '../../../theme/tokens'
 import { tone } from '../data'
 import { useConsole } from '../state'
@@ -30,6 +30,24 @@ export function SchemeDashboardView({ onPickMda }: { onPickMda?: () => void } = 
       </>
     )
   }
+
+  /*
+   * The scheme's latest cycle is the furthest along, not the first sponsor
+   * in the list: the sponsors arrive ordered by name, so sponsors[0] was
+   * Agriculture — sent, no return — labelled as the scheme's latest cycle
+   * while Works was already reconciling. Latest period first; among cycles
+   * of the same month, the furthest advanced; then the name, so the pick
+   * is stable.
+   */
+  const latestEntry = scheme.sponsors.reduce<(typeof scheme.sponsors)[number] | null>((best, d) => {
+    if (!d.cycle) return best
+    if (!best?.cycle) return d
+    const byPeriod = d.cycle.period.localeCompare(best.cycle.period)
+    if (byPeriod !== 0) return byPeriod > 0 ? d : best
+    const byProgress = cycleProgress(d.cycle.state) - cycleProgress(best.cycle.state)
+    if (byProgress !== 0) return byProgress > 0 ? d : best
+    return d.sponsor.name.localeCompare(best.sponsor.name) < 0 ? d : best
+  }, null)
 
   const stats = [
     {
@@ -158,7 +176,7 @@ export function SchemeDashboardView({ onPickMda }: { onPickMda?: () => void } = 
                 <div style={{ fontSize: 12, color: C.faint, marginTop: 2 }}>
                   {d.sponsor.tag} · {d.roster.members.toLocaleString('en-NG')} members
                   {d.cycle
-                    ? ` · ${monthName(d.cycle.period)} cycle, ${d.cycle.state}`
+                    ? ` · ${monthName(d.cycle.period)} cycle · ${cycleStateWords(d.cycle.state)}`
                     : ' · no cycle yet'}
                 </div>
               </div>
@@ -208,10 +226,50 @@ export function SchemeDashboardView({ onPickMda }: { onPickMda?: () => void } = 
       </div>
 
       <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 12 }}>
-        {scheme.sponsors.length > 0 && scheme.sponsors[0].cycle
-          ? `Latest cycle: ${periodLabel(scheme.sponsors[0].cycle.period)} · sent ${dayFirst(scheme.sponsors[0].cycle.sentAt)}${scheme.sponsors[0].cycle.returnedAt ? ` · return file received ${dayFirst(scheme.sponsors[0].cycle.returnedAt)}` : ' · return file still outstanding'}.`
+        {latestEntry?.cycle
+          ? `Latest cycle: ${periodLabel(latestEntry.cycle.period)} · ${latestEntry.sponsor.name} · ${cycleStateWords(latestEntry.cycle.state)}${latestEntry.cycle.returnedAt ? ` · return file received ${dayFirst(latestEntry.cycle.returnedAt)}` : ' · return file still outstanding'}.`
           : 'No cycle has been sent yet.'}
       </div>
     </>
   )
+}
+
+/** How far along a cycle is, for picking the scheme's latest: a reconciling cycle outranks a merely sent one of the same month. */
+function cycleProgress(state: string | undefined): number {
+  switch (state) {
+    case 'closed':
+      return 5
+    case 'reconciling':
+      return 4
+    case 'awaiting_return':
+      return 3
+    case 'sent':
+      return 2
+    case 'draft':
+      return 1
+    default:
+      return 0
+  }
+}
+
+/**
+ * The cycle's state, in plain words — the raw enum ("sent", "reconciling")
+ * is not something an officer reads. (The same mapping lives in Recon.tsx
+ * for the cycle picker and in Schedule.tsx for the month timeline.)
+ */
+function cycleStateWords(state: string | undefined): string {
+  switch (state) {
+    case 'draft':
+      return 'Batch built — schedule not sent yet'
+    case 'sent':
+      return 'Schedule sent — waiting for the payroll batch'
+    case 'awaiting_return':
+      return 'Waiting for the return file'
+    case 'reconciling':
+      return 'Return file received — ready to reconcile'
+    case 'closed':
+      return 'Closed'
+    default:
+      return state ? titleCase(state) : 'No cycle yet'
+  }
 }

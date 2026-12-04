@@ -956,3 +956,14 @@ export interface OutboxMessage {
 export interface DemoOutbox {
   messages: OutboxMessage[]
 }
+
+/**
+ * What a demo reset restored. The console reports it, so the officer who
+ * pressed the button can see the fresh demo is the demo — 5 MDAs, 170
+ * members — and not an empty database.
+ */
+export interface DemoResetResult {
+  reset: boolean
+  sponsors: number
+  members: number
+}

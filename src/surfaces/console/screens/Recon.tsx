@@ -57,14 +57,17 @@ function ExceptionMemberIdentity({ sponsorId, memberId }: { sponsorId: string; m
 type ExceptionAction = 'match' | 'waive' | 'chase' | 'remove'
 
 /**
- * What a kind of exception is usually resolved as.
+ * Which option is the obvious answer for a kind of exception.
  *
- * A default, not a decision: the officer picks from the four options on screen
- * and that choice wins. This is only what happens if they write a note and
- * press without choosing — and it is the obvious answer in each case, which is
- * why the option is listed first.
+ * A recommendation, not a selection: it is shown as a "Recommended" tag on
+ * the option, and the officer still has to choose explicitly. It used to
+ * also be the silent default — write a note and press without choosing and
+ * the first option won — and the first option was painted green whether it
+ * was chosen or not, so it read as pre-selected. Both are gone: nothing is
+ * chosen until the officer chooses it, and the recommendation is a tag, not
+ * a green background.
  */
-function defaultActionFor(kind: string): ExceptionAction {
+function recommendedActionFor(kind: string): ExceptionAction {
   switch (kind) {
     case 'unmatched':
       return 'match'
@@ -197,8 +200,18 @@ export function ConsoleRecon() {
 
   /* Everything below is derived from one response. The bar, the legend, the
      chips and the rows were four hand-kept lists that had already drifted
-     apart; now a kind that appears in the data appears in all four or in none. */
-  const kinds = Object.entries(recon.summary.byKind).filter(([, n]) => n > 0)
+     apart; now a kind that appears in the data appears in all four or in none.
+     The kinds and the counts come from the open rows on screen — the queue
+     lists what still needs a decision, so a resolved row is not in any of
+     them. The by-kind chart below is the exception: it reads
+     `summary.byKind`, which counts every exception raised in the cycle,
+     resolved or not, and shows what went wrong. */
+  const kinds = Object.entries(
+    recon.exceptions.reduce<Record<string, number>>((acc, e) => {
+      acc[e.kind] = (acc[e.kind] ?? 0) + 1
+      return acc
+    }, {}),
+  ).filter(([, n]) => n > 0)
   const settledLabel = 'Matched'
 
   const matchBar = [
@@ -214,7 +227,7 @@ export function ConsoleRecon() {
   // Index 0 is "All"; the rest line up with `kinds`, so the chip an officer
   // presses and the rows they get are the same list read twice.
   const filters: [string, string][] = [
-    ['All', String(recon.summary.total)],
+    ['All', String(recon.exceptions.length)],
     ...kinds.map(([key, n]): [string, string] => [kindOf(key).label, String(n)]),
   ]
 
@@ -229,7 +242,7 @@ export function ConsoleRecon() {
   const selectedIdx = selectedExceptionId ? rows.findIndex((e) => e.id === selectedExceptionId) : -1
   const selectedException = selectedIdx >= 0 ? rows[selectedIdx] : null
 
-  const total = recon.matched + recon.summary.total
+  const total = recon.matched + recon.exceptions.length
 
   /* The picked cycle's month, for the title and the close note. The dashboard
      only knows the latest cycle's dates and counts, so anything dated — when
@@ -339,7 +352,7 @@ export function ConsoleRecon() {
             <Kicker size={9.5}>MATCH RESULT</Kicker>
             <div style={{ fontSize: 12.5, color: C.mut }}>
               {recon.matched.toLocaleString('en-NG')} of {total.toLocaleString('en-NG')} members
-              reconciled — {recon.summary.open} need a decision
+              reconciled — {recon.exceptions.length} need a decision
             </div>
           </div>
           <div style={{ display: 'flex', height: 12, borderRadius: 6, overflow: 'hidden', marginTop: 12, background: C.line7 }}>
@@ -647,9 +660,10 @@ function ExceptionDetailBody({
   const mayAct = mayPropose || mayResolve
 
   const [note, setNote] = useState('')
-  const [chosen, setChosen] = useState<ExceptionAction | null>(
-    (exception.proposedAction as ExceptionAction | null) ?? null,
-  )
+  /* Nothing is chosen until the officer chooses it: the drawer used to
+     pre-select the proposed action, and the first option was painted green
+     whether it was chosen or not, so it read as pre-selected. */
+  const [chosen, setChosen] = useState<ExceptionAction | null>(null)
   const propose = useProposeResolution()
   const resolve = useResolveException()
 
@@ -663,18 +677,61 @@ function ExceptionDetailBody({
     session?.userId != null &&
     exception.proposedBy === session.userId
 
+  /**
+   * Who does what in this drawer, by function rather than by the raw
+   * permission bits. A preparer proposes; an approver resolves — and only
+   * if a proposal exists. The approver's token also carries the propose
+   * permission, but proposing is the preparer's half: an approver who
+   * proposed a fix could not resolve it afterwards, and the drawer used to
+   * offer him the four proposal options as working buttons even though his
+   * choice was thrown away — resolve commits the proposal on the record,
+   * not the option he just clicked — and then the server refused the
+   * resolve with no proposal to commit. So a resolver never sees the
+   * proposal options here: with a proposal he sees the resolve UI, without
+   * one he sees that he is waiting on a preparer. Nothing is offered that
+   * the server would refuse.
+   */
+  const isResolver = mayResolve
+  const isProposer = mayPropose && !mayResolve
+  const hasProposal = exception.proposedAction != null && exception.resolvedAction == null
+  const isResolved = exception.resolvedAction != null
+
   const submit = () => {
-    if (pending || proposedByMe || !note.trim()) return
-    const action = chosen ?? defaultActionFor(exception.kind)
-    /* A "match" resolves to the member the row is about: the member it is
-       linked to, or the closest match the read model carries for an unmatched
-       row. Without it the server refuses — matching needs the member to match
-       to — and "Link this deduction to this member" would be a choice that
-       cannot be sent. Any other action leaves the link alone. */
-    const matchTo = action === 'match' ? exception.memberId ?? undefined : undefined
-    if (mayResolve) resolve.mutate({ exceptionId: exception.id, note, matchTo }, { onSuccess: onDone })
-    else if (mayPropose) propose.mutate({ exceptionId: exception.id, action, note })
+    if (pending || !note.trim()) return
+    if (isProposer) {
+      // No silent default: the officer must pick an option first — the
+      // button stays disabled with its reason on screen until they do.
+      if (!chosen) return
+      propose.mutate({ exceptionId: exception.id, action: chosen, note })
+      return
+    }
+    if (isResolver) {
+      if (!hasProposal || proposedByMe) return
+      /* Resolving commits the proposal on the record. A "match" resolves to
+         the member the row is about: the member it is linked to, or the
+         closest match the read model carries for an unmatched row. Without
+         it the server refuses — matching needs the member to match to. Any
+         other action leaves the link alone. */
+      const matchTo =
+        exception.proposedAction === 'match' ? exception.memberId ?? undefined : undefined
+      resolve.mutate({ exceptionId: exception.id, note, matchTo }, { onSuccess: onDone })
+    }
   }
+
+  /* Why the action button is disabled, in words on the screen — not a
+     tooltip. A disabled button with no reason is a silent refusal. */
+  const noteShort = note.trim().length < 4
+  const submitDisabled =
+    pending || noteShort || (isProposer && chosen == null) || (isResolver && proposedByMe)
+  const submitDisabledReason = pending
+    ? 'Saving…'
+    : isProposer && chosen == null
+      ? 'Choose what to do first.'
+      : proposedByMe
+        ? 'You proposed this resolution — another approver must resolve it.'
+        : noteShort
+          ? 'Say why first — it is kept on the audit trail.'
+          : undefined
 
   const filePanel = [
     { k: 'Name as written', v: exception.nameAsWritten ?? '—', alert: true },
@@ -758,31 +815,48 @@ function ExceptionDetailBody({
         </div>
       </div>
 
-      {mayAct && (
+      {isProposer && !isResolved && (
         <>
           <Kicker size={9.5} style={{ marginTop: 20 }}>WHAT DO YOU WANT TO DO</Kicker>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
             {actions.map((a) => {
               const skin = tone(a.t)
+              const selected = chosen === a.action
+              const recommended = a.action === recommendedActionFor(exception.kind)
               return (
                 <button
                   key={a.title}
                   type="button"
                   className="pick"
-                  aria-pressed={chosen === a.action}
+                  aria-pressed={selected}
                   onClick={() => setChosen(a.action)}
                   style={{
                     alignItems: 'flex-start', gap: 12, padding: '12px 13px',
-                    border: `1.5px solid ${
-                      chosen === a.action ? C.g : a.t === 'green' ? C.gBorder3 : skin.bc
-                    }`,
+                    /* Chosen is green; unchosen is neutral — including the
+                       recommended option, which carries a tag instead of a
+                       green wash, so it can never be read as already
+                       chosen. */
+                    border: `1.5px solid ${selected ? C.g : skin.bc}`,
                     borderRadius: 11,
-                    background: chosen === a.action || a.t === 'green' ? C.gTint : C.white,
+                    background: selected ? C.gTint : C.white,
                   }}
                 >
                   <Icon name={a.icon} size={18} color={skin.ic} style={{ marginTop: 1 }} />
                   <span style={{ flex: 1 }}>
-                    <span style={{ display: 'block', fontSize: 13.5, fontWeight: 600, color: skin.fg }}>{a.title}</span>
+                    <span style={{ display: 'block', fontSize: 13.5, fontWeight: 600, color: skin.fg }}>
+                      {a.title}
+                      {recommended && !selected && (
+                        <span
+                          style={{
+                            display: 'inline-block', verticalAlign: '1px', marginLeft: 8,
+                            padding: '1px 7px', borderRadius: 999, border: `1px solid ${C.line3}`,
+                            fontSize: 10.5, fontWeight: 600, color: C.mut, letterSpacing: '.02em',
+                          }}
+                        >
+                          Recommended
+                        </span>
+                      )}
+                    </span>
                     <span style={{ display: 'block', fontSize: 12, lineHeight: 1.45, color: C.mut, marginTop: 2 }}>{a.sub}</span>
                   </span>
                 </button>
@@ -790,6 +864,70 @@ function ExceptionDetailBody({
             })}
           </div>
         </>
+      )}
+
+      {/* A resolver sees the proposal he is being asked to commit — not the
+          four options, which are not his to choose. */}
+      {isResolver && hasProposal && (
+        <Panel pad={15} style={{ marginTop: 16 }}>
+          <div style={{ fontSize: 13, fontWeight: 600 }}>Proposed fix — yours to resolve</div>
+          <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>
+            {actions.find((a) => a.action === exception.proposedAction)?.title ?? exception.proposedAction}
+            {exception.proposedNote ? ` — “${exception.proposedNote}”` : ''}
+          </div>
+          <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint, marginTop: 6 }}>
+            Resolving commits this proposal
+            {exception.proposedAction === 'match' ? ' and credits the member' : ''}. It cannot be
+            changed here — a different fix needs a new proposal from a preparer.
+          </div>
+        </Panel>
+      )}
+
+      {/* No proposal, nothing to resolve: the drawer says so and offers
+          nothing the server would refuse, instead of four working-looking
+          buttons that end in a refusal. */}
+      {isResolver && !hasProposal && !isResolved && (
+        <Panel pad={15} style={{ marginTop: 16 }}>
+          <div style={{ fontSize: 13, fontWeight: 600 }}>Waiting for a preparer to propose a fix</div>
+          <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>
+            Nobody has proposed what to do with this row yet. A preparer works it first — then it
+            lands in your queue to resolve. There is nothing for an approver to decide here until then.
+          </div>
+          <div style={{ display: 'flex', gap: 9, marginTop: 11, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-sm btn-secondary"
+              style={{ height: 42, padding: '0 16px', color: C.mut }}
+              onClick={onClose}
+            >
+              Close
+            </button>
+          </div>
+        </Panel>
+      )}
+
+      {/* A resolved row, opened from its link: the decision is already made,
+          so no action is offered — proposing or resolving again would only
+          end in the server refusing it. */}
+      {isResolved && mayAct && (
+        <Panel pad={15} style={{ marginTop: 16 }}>
+          <div style={{ fontSize: 13, fontWeight: 600 }}>Already resolved</div>
+          <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>
+            {actions.find((a) => a.action === exception.resolvedAction)?.title ?? exception.resolvedAction}
+            {exception.resolvedNote ? ` — “${exception.resolvedNote}”` : ''}
+            {exception.resolvedAt ? ` · ${dayFirst(exception.resolvedAt)}` : ''}
+          </div>
+          <div style={{ display: 'flex', gap: 9, marginTop: 11, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-sm btn-secondary"
+              style={{ height: 42, padding: '0 16px', color: C.mut }}
+              onClick={onClose}
+            >
+              Close
+            </button>
+          </div>
+        </Panel>
       )}
 
       {!mayAct && (
@@ -823,7 +961,7 @@ function ExceptionDetailBody({
         </Panel>
       )}
 
-      {mayAct && (
+      {((isProposer && !isResolved) || (isResolver && hasProposal)) && (
         <Panel pad={15} style={{ marginTop: 14 }}>
           <div style={{ fontSize: 13, fontWeight: 600 }}>
             Why did this happen? <span style={{ fontWeight: 400, color: C.faint }}>(kept on the audit trail)</span>
@@ -853,19 +991,18 @@ function ExceptionDetailBody({
               type="button"
               className="btn btn-sm btn-primary"
               style={{ height: 42, padding: '0 18px' }}
-              disabled={proposedByMe || pending || note.trim().length < 4}
-              title={
-                proposedByMe
-                  ? 'You proposed this resolution — another approver must resolve it.'
-                  : note.trim().length < 4
-                    ? 'Say why first — it is kept on the audit trail.'
-                    : undefined
-              }
+              disabled={submitDisabled}
+              title={submitDisabledReason}
               onClick={submit}
             >
-              {pending ? 'Saving…' : mayResolve ? 'Resolve and go to next' : 'Send for approval'}
+              {pending ? 'Saving…' : isResolver ? 'Resolve and go to next' : 'Send for approval'}
             </button>
           </div>
+          {submitDisabled && submitDisabledReason && submitDisabledReason !== 'Saving…' && (
+            <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.mut, marginTop: 9 }}>
+              {submitDisabledReason}
+            </div>
+          )}
 
           {done && (
             <div
@@ -877,7 +1014,7 @@ function ExceptionDetailBody({
             >
               <Icon name="ph-fill ph-check-circle" size={16} color={C.g} />
               <span style={{ fontSize: 13, lineHeight: 1.45, color: C.gInk }}>
-                {mayResolve
+                {isResolver
                   ? 'Resolved. The member is being told.'
                   : 'Sent. An approver sees it in their queue — it cannot be signed off by you.'}
               </span>
@@ -897,15 +1034,10 @@ function ExceptionDetailBody({
               </span>
             </div>
           )}
-          {!mayResolve && mayPropose && (
+          {isProposer && (
             <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint, marginTop: 9 }}>
-              Resolving an exception is an approver's decision, and it cannot be the
-              same person who proposed it. Yours goes to the approver's queue.
-            </div>
-          )}
-          {proposedByMe && (
-            <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint, marginTop: 9 }}>
-              You proposed this resolution — another approver must resolve it.
+              Resolving an exception is an approver&apos;s decision, and it cannot be the
+              same person who proposed it. Yours goes to the approver&apos;s queue.
             </div>
           )}
         </Panel>

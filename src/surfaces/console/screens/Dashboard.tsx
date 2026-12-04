@@ -3,8 +3,8 @@ import { Icon } from '../../../components/Icon'
 import { MonthlyContributionsChart } from '../../../components/charts'
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
-import { usePayrollBatches, useAttention, useRoster, useSponsorDashboard } from '../../../api/queries'
-import { NotLive, dayFirst, monthName, naira, periodLabel, useLive } from '../../../api/live'
+import { usePayrollBatches, useAttention, useRemittances, useRoster, useSponsorDashboard } from '../../../api/queries'
+import { NotLive, dayFirst, monthName, naira, periodLabel, titleCase, useLive } from '../../../api/live'
 import { useAuth } from '../../../api/auth'
 import { C } from '../../../theme/tokens'
 import { tone } from '../data'
@@ -205,6 +205,17 @@ function SponsorDashboardView() {
   const { data: batchList } = useLive(
     usePayrollBatches(dash?.sponsor.id ?? '', {}, canWorkBatch),
   )
+  /*
+   * The money, from the same read Money uses: what actually arrived for
+   * this cycle, and how many members it credited. The dashboard used to
+   * derive "returned" from exception counts — (scheduled − exceptions) /
+   * scheduled — which disagreed with Money's received / scheduled by the
+   * unmatched row, whose money arrived in full but counted as "not
+   * returned". One source for both screens, or the two screens disagree.
+   */
+  const { data: remit } = useLive(useRemittances(dash?.sponsor.id ?? '', { limit: 1 }))
+  const monthRemit = remit?.remittances.find((r) => r.period === dash?.cycle?.period)
+    ?? remit?.remittances[0]
   if (!dash) {
     return (
       <>
@@ -214,12 +225,23 @@ function SponsorDashboardView() {
     )
   }
 
-  /* The cycle's state comes from the record rather than from the `late`
-     harness flag, which only exists so the overdue story can be shown
-     without waiting a month for it. */
-  const overdue = late || dash.cycle?.state === 'overdue'
-  const cycleState = overdue ? 'File overdue' : 'Reconciling'
-  const cycleSkin = overdue ? tone('clay') : tone('ochre')
+  /*
+   * Whether the return file has arrived, from the record: a cycle carries
+   * `returnedAt` once the file is in. The `late` harness flag only exists
+   * so the overdue story can be shown without waiting a month for it, and
+   * it may only declare a file overdue when no return is recorded — with a
+   * return on record, the month is reconciling however the URL reads. The
+   * cycle_state enum has no overdue value, so a state check here would be
+   * dead.
+   */
+  const hasReturn = dash.cycle?.returnedAt != null
+  const overdue = late && !hasReturn
+  const cycleState = overdue ? 'File overdue' : dashboardCycleState(dash.cycle?.state)
+  const cycleSkin = overdue
+    ? tone('clay')
+    : dash.cycle?.state === 'closed'
+      ? tone('green')
+      : tone('ochre')
   const exceptions = String(dash.exceptions.open)
 
   /*
@@ -303,11 +325,17 @@ function SponsorDashboardView() {
                       : null
 
   const scheduled = dash.cycle?.scheduledCount ?? 0
-  // Of what was scheduled, how much came back accounted for. Derived rather
-  // than stated: an officer who is told "99.6%" and separately "57 exceptions"
-  // should be able to check that those are the same benefit case.
+  /*
+   * Of what was scheduled, how much money came back — from the remittance,
+   * the same read Money shows, not from exception counts. Counting rows
+   * said 91.3% where the money said 91.9%: the unmatched row's money
+   * arrived in full, so counting it as "not returned" was wrong. Before
+   * the file arrives there is no percentage to show.
+   */
   const returnedPct =
-    scheduled === 0 ? '—' : `${(((scheduled - dash.exceptions.total) / scheduled) * 100).toFixed(1)}%`
+    !hasReturn || monthRemit == null || monthRemit.scheduledMinor === 0
+      ? '—'
+      : `${((monthRemit.receivedMinor / monthRemit.scheduledMinor) * 100).toFixed(1)}%`
 
   const stats = [
     {
@@ -316,8 +344,8 @@ function SponsorDashboardView() {
     },
     { v: millions(dash.cycle?.scheduledMinor), k: `Scheduled for ${monthName(dash.cycle?.period)}`, tag: 'SCHEDULED', icon: 'ph ph-arrow-up-right', alert: false },
     {
-      v: overdue ? '—' : returnedPct,
-      k: overdue ? 'No file returned yet' : `Returned in the ${monthName(dash.cycle?.period)} file`,
+      v: hasReturn ? returnedPct : '—',
+      k: hasReturn ? `Returned in the ${monthName(dash.cycle?.period)} file` : 'No file returned yet',
       tag: 'RETURNED', icon: 'ph ph-file-text', alert: overdue,
     },
     {
@@ -378,22 +406,28 @@ function SponsorDashboardView() {
     {
       title: `With ${profile.destShort}`,
       sub: 'No API — the file sits on a desk for the month',
-      when: overdue ? `since ${sent}` : `${sent}–${returned}`,
+      when: hasReturn ? `${sent}–${returned}` : `since ${sent}`,
       done: true,
     },
     {
-      title: overdue ? 'Return file overdue' : 'Return file received',
+      title: overdue ? 'Return file overdue' : hasReturn ? 'Return file received' : 'Return file not received yet',
       sub: overdue
         ? 'Chased twice · nothing back'
-        : `${(scheduled - dash.exceptions.total).toLocaleString('en-NG')} deductions · ${dash.exceptions.byKind.unmatched ?? 0} with no matching member`,
-      when: overdue ? 'overdue' : returned,
-      done: !overdue,
+        : hasReturn
+          ? monthRemit
+            ? `${monthRemit.creditedCount.toLocaleString('en-NG')} deductions · ${dash.exceptions.byKind.unmatched ?? 0} with no matching member`
+            : 'Counting what arrived…'
+          : 'Waiting for IPPIS to send the return file',
+      when: overdue ? 'overdue' : hasReturn ? returned : 'pending',
+      done: hasReturn && !overdue,
     },
     {
       title: 'Reconciled and members told',
       sub: overdue
         ? 'Cannot start until the file arrives'
-        : `Blocked until the ${dash.exceptions.open} exceptions are cleared`,
+        : hasReturn
+          ? `Blocked until the ${dash.exceptions.open} exceptions are cleared`
+          : 'Cannot start until the return file arrives',
       when: 'pending', done: false,
     },
   ]
@@ -407,7 +441,7 @@ function SponsorDashboardView() {
           </PageTitle>
           <PageSub style={{ lineHeight: 1.5 }}>
             {dash.sponsor.railCode} · Schedule sent {dayFirst(dash.cycle?.sentAt)} · return file{' '}
-            {overdue ? 'still outstanding' : `received ${dayFirst(dash.cycle?.returnedAt)}`}
+            {hasReturn ? `received ${dayFirst(dash.cycle?.returnedAt)}` : 'still outstanding'}
           </PageSub>
         </div>
         <div
@@ -416,7 +450,7 @@ function SponsorDashboardView() {
             border: `1px solid ${cycleSkin.bc}`, borderRadius: 10, background: cycleSkin.bg,
           }}
         >
-          <Icon name={late ? 'ph-fill ph-warning-circle' : 'ph-fill ph-circle-notch'} size={17} color={cycleSkin.ic} />
+          <Icon name={overdue ? 'ph-fill ph-warning-circle' : dash.cycle?.state === 'closed' ? 'ph-fill ph-check-circle' : 'ph-fill ph-circle-notch'} size={17} color={cycleSkin.ic} />
           <div>
             <div style={{ fontSize: 12.5, fontWeight: 700, color: cycleSkin.fg }}>{cycleState}</div>
             <Mono size={10} color={C.faint}>{periodLabel(dash.cycle?.period)} CYCLE</Mono>
@@ -563,6 +597,29 @@ function SponsorDashboardView() {
       </div>
     </>
   )
+}
+
+/**
+ * The badge, in plain words: the cycle's own state, never a hardcoded
+ * label. A cycle that has only been sent is "Schedule sent", not
+ * "Reconciling": nothing has been reconciled yet, and no return has
+ * arrived to reconcile.
+ */
+function dashboardCycleState(state: string | undefined): string {
+  switch (state) {
+    case 'draft':
+      return 'Draft'
+    case 'sent':
+      return 'Schedule sent'
+    case 'awaiting_return':
+      return 'Waiting for the return file'
+    case 'reconciling':
+      return 'Reconciling'
+    case 'closed':
+      return 'Closed'
+    default:
+      return state ? titleCase(state) : 'No cycle yet'
+  }
 }
 
 /** "₦21.0m" — the scale a cycle is read at, not the kobo it is stored in. */

@@ -494,7 +494,11 @@ public class SponsorServiceImpl implements SponsorService {
      *
      * What an officer is asking here is about the *file*: of everything we sent,
      * how much came back needing a decision. That is the schedule less the
-     * exceptions raised against it.
+     * exceptions still open against it — resolved rows do not count against
+     * the month any more, or the bar would still read "42 of 46 reconciled"
+     * after every row had an answer, and a closed cycle would read "40 of 42"
+     * forever. Resolved rows stay reachable on their permalink and in the
+     * audit trail; they are only out of this queue.
      */
     var matched =
         db.sql(
@@ -502,7 +506,7 @@ public class SponsorServiceImpl implements SponsorService {
                 SELECT GREATEST(
                          c.scheduled_count
                            - (SELECT count(*)::int FROM reconciliation_exceptions e
-                               WHERE e.cycle_id = c.id),
+                               WHERE e.cycle_id = c.id AND e.resolved_at IS NULL),
                          0)::int
                   FROM collection_cycles c
                  WHERE c.id = :c
@@ -521,14 +525,18 @@ public class SponsorServiceImpl implements SponsorService {
                        m.full_name, m.csp_id, m.service_no
                   FROM reconciliation_exceptions e
                   LEFT JOIN members m ON m.id = e.member_id
-                 WHERE e.cycle_id = :c
-                 ORDER BY e.resolved_at NULLS FIRST, e.created_at
+                 WHERE e.cycle_id = :c AND e.resolved_at IS NULL
+                 ORDER BY e.created_at
                 """)
             .param("c", cycleId)
             .query((rs, n) -> mapExceptionRow(rs))
             .list();
 
     // The client branches on this, never on the sponsor's name.
+    // `summary` still counts every exception raised in the cycle, resolved
+    // or not: the exceptions-by-kind chart reads it, and the chart shows
+    // what went wrong, not only what is still open. The queue above is the
+    // open rows; the summary is the whole month.
     return new Reconciliation(
         sponsor.method(), matched, fillClosestMatches(sponsorId, exceptions), summaryFor(cycleId));
   }

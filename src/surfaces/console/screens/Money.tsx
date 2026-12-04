@@ -58,7 +58,15 @@ export function ConsoleRemit() {
     )
   }
 
-  const [latest, ...earlier] = paid.remittances
+  /*
+   * Only months a return actually arrived for: the endpoint lists one row
+   * per cycle, including cycles whose file has not come back yet, and a
+   * row with nothing received is not a payment — "Received ₦0 · 0.0%
+   * allocated · ₦148,500 still unallocated" reads as money that arrived
+   * and was never allocated, when nothing arrived at all.
+   */
+  const returned = paid.remittances.filter((r) => r.valueDate != null)
+  const [latest, ...earlier] = returned
   const allocated =
     latest && latest.scheduledMinor > 0
       ? (latest.receivedMinor / latest.scheduledMinor) * 100
@@ -163,6 +171,16 @@ export function ConsoleRemit() {
       </div>
 
       {failed && <NotLive what="These payments" />}
+
+      {!latest && !failed && (
+        <Panel pad={18} style={{ marginTop: 20 }}>
+          <Kicker size={9.5}>NO REMITTANCE YET</Kicker>
+          <div style={{ fontSize: 13.5, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>
+            No remittance has arrived yet. Nothing has come back from IPPIS for this sponsor — the
+            months below appear here once a return file arrives and is matched to members.
+          </div>
+        </Panel>
+      )}
 
       {latest && (
       <div style={{ marginTop: 22, padding: 18, border: `1.5px solid ${C.gBorder}`, borderRadius: 12, background: C.white }}>
@@ -317,6 +335,8 @@ export function ConsoleRemit() {
       </Panel>
       )}
 
+      {earlier.length > 0 && (
+      <>
       <Kicker size={9.5} style={{ marginTop: 24 }}>EARLIER PAYMENTS</Kicker>
       <div style={{ marginTop: 9, display: 'flex', flexDirection: 'column', gap: 7 }}>
         {earlier.slice(page * pageSize, (page + 1) * pageSize).map((r) => {
@@ -345,6 +365,8 @@ export function ConsoleRemit() {
       </div>
       {earlier.length > pageSize && (
         <Pagination page={page} pageSize={pageSize} total={earlier.length} noun="payments" onPageChange={setPage} />
+      )}
+      </>
       )}
     </>
   )
