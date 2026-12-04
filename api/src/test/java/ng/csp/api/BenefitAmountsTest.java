@@ -96,9 +96,9 @@ class BenefitAmountsTest {
         admin,
         Map.of(
             "accident",
-            Map.of("1500", 300_000L, "2500", 500_000L, "4000", 750_000L, "6000", 1_000_000L)),
-        null,
-        "Actuarial review");
+            Map.of("1500", 300_000L, "2500", 500_000L, "4000", 750_000L, "6000", 1_000_000L),
+            "note",
+            "Actuarial review"));
 
     try {
       @SuppressWarnings("unchecked")
@@ -122,9 +122,7 @@ class BenefitAmountsTest {
           admin,
           Map.of(
               "accident",
-              Map.of("1500", 250_000L, "2500", 500_000L, "4000", 750_000L, "6000", 1_000_000L)),
-          null,
-          null);
+              Map.of("1500", 250_000L, "2500", 500_000L, "4000", 750_000L, "6000", 1_000_000L)));
     }
   }
 
@@ -137,9 +135,9 @@ class BenefitAmountsTest {
         admin,
         Map.of(
             "sickness",
-            Map.of("1500", 250_000L, "2500", 500_000L, "4000", 750_000L, "6000", 1_000_000L)),
-        250_000L,
-        null);
+            Map.of("1500", 250_000L, "2500", 500_000L, "4000", 750_000L, "6000", 1_000_000L),
+            "funeral_advance",
+            250_000L));
 
     assertThat(amounts.history()).hasSize(before);
   }
@@ -149,17 +147,12 @@ class BenefitAmountsTest {
   void aHalfPricedKindIsRefused() {
     assertThatThrownBy(
             () ->
-                amounts.update(
-                    admin, Map.of("accident", Map.of("1500", 300_000L)), null, null))
+                amounts.update(admin, Map.of("accident", Map.of("1500", 300_000L))))
         .hasMessageContaining("every tier");
 
     assertThatThrownBy(
             () ->
-                amounts.update(
-                    admin,
-                    Map.of("bereavement", Map.of("1500", 1L)),
-                    null,
-                    null))
+                amounts.update(admin, Map.of("bereavement", Map.of("1500", 1L))))
         .hasMessageContaining("Unknown benefit kind");
   }
 }
