@@ -1,15 +1,21 @@
 package ng.csp.api.config;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import ng.csp.api.domain.Money;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import ng.csp.api.domain.Nin;
+import ng.csp.api.evidence.Evidence;
 import ng.csp.api.integration.DemoFixtures;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Profile;
@@ -100,11 +106,13 @@ public class DemoSeed implements CommandLineRunner {
   private final JdbcClient db;
   private final Nin nin;
   private final CspProperties props;
+  private final Evidence evidence;
 
-  public DemoSeed(JdbcClient db, Nin nin, CspProperties props) {
+  public DemoSeed(JdbcClient db, Nin nin, CspProperties props, Evidence evidence) {
     this.db = db;
     this.nin = nin;
     this.props = props;
+    this.evidence = evidence;
   }
 
   @Override
@@ -519,15 +527,133 @@ public class DemoSeed implements CommandLineRunner {
           .param("n", s.note()).param("d", s.daysAgo() + " days")
           .update();
     }
-    for (var key : List.of("death_certificate", "claimant_id")) {
+    /*
+     * Real files, not just rows that say a file exists. The seed used to
+     * insert the documents with no storage key, filename or content type, so
+     * "Read it" on the console fetched a document that was never stored and
+     * the server answered 500. The files are demo copies — one page that
+     * says what it is — written through the same Evidence store a real
+     * upload lands in, under the same key shape beginUpload chooses, so the
+     * read path the console uses is the one being exercised.
+     */
+    record DocSeed(String key, String title, String... lines) {}
+    for (var d :
+        List.of(
+            new DocSeed(
+                "death_certificate",
+                "Death certificate (demo copy)",
+                "Adaeze Nkiru Okafor",
+                "CSP-114-88214",
+                "A demo copy for the console, not a real certificate."),
+            new DocSeed(
+                "claimant_id",
+                "Claimant identity (demo copy)",
+                "Adaeze Nkiru Okafor",
+                "CSP-114-88214",
+                "A demo copy for the console, not a real identity document."))) {
+      var storageKey =
+          "benefit-cases/%s/%s/%s.pdf".formatted(caseId, d.key(), UUID.randomUUID());
+      var pdf = demoPdf(d.title(), d.lines());
+      storeDemoEvidence(storageKey, pdf);
       db.sql(
               """
-              INSERT INTO benefit_case_documents (benefit_case_id, doc_key, state, uploaded_at)
-              VALUES (:c, :k, 'received', now() - interval '3 days')
+              INSERT INTO benefit_case_documents
+                (benefit_case_id, doc_key, state, filename, content_type, byte_size,
+                 storage_key, uploaded_at)
+              VALUES (:c, :k, 'received', :f, 'application/pdf', :size, :key,
+                      now() - interval '3 days')
               """)
-          .param("c", caseId).param("k", key)
+          .param("c", caseId).param("k", d.key())
+          .param("f", d.key() + ".pdf").param("size", pdf.length).param("key", storageKey)
           .update();
     }
+  }
+
+  /**
+   * One demo document into the evidence store, under the key a real upload
+   * gets. The bytes go through a temp file because {@link Evidence#put}
+   * takes a path — the same call the roll file uses for a file the server
+   * itself produced.
+   */
+  private void storeDemoEvidence(String storageKey, byte[] pdf) {
+    Path tmp = null;
+    try {
+      tmp = Files.createTempFile("csp-demo-", ".pdf");
+      Files.write(tmp, pdf);
+      evidence.put(storageKey, "application/pdf", tmp);
+    } catch (IOException e) {
+      throw new UncheckedIOException("Could not seed demo evidence " + storageKey, e);
+    } finally {
+      if (tmp != null) {
+        try {
+          Files.deleteIfExists(tmp);
+        } catch (IOException ignored) {
+          // A leftover temp file is harmless; the seeded file is already stored.
+        }
+      }
+    }
+  }
+
+  /**
+   * A one-page PDF that says what it is and whose it is, built byte by byte
+   * so the seed needs no PDF library for two demo pages. ASCII throughout: a
+   * literal string in a PDF is bytes, and anything outside ASCII is a
+   * question about encodings nobody wants to answer in a seed.
+   */
+  private static byte[] demoPdf(String title, String... lines) {
+    var content = new StringBuilder();
+    content.append("BT /F1 18 Tf 72 720 Td (").append(escapePdf(title)).append(") Tj ET\n");
+    var y = 688;
+    for (var line : lines) {
+      content
+          .append("BT /F1 12 Tf 72 ").append(y).append(" Td (")
+          .append(escapePdf(line)).append(") Tj ET\n");
+      y -= 20;
+    }
+    var stream = content.toString().getBytes(StandardCharsets.US_ASCII);
+    var objects =
+        List.of(
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+                + "/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+            "<< /Length " + stream.length + " >>");
+    try {
+      var out = new ByteArrayOutputStream();
+      out.write("%PDF-1.4\n".getBytes(StandardCharsets.US_ASCII));
+      var offsets = new ArrayList<Integer>();
+      for (var i = 0; i < objects.size(); i++) {
+        offsets.add(out.size());
+        out.write(
+            "%d 0 obj\n%s\n".formatted(i + 1, objects.get(i)).getBytes(StandardCharsets.US_ASCII));
+        if (i == objects.size() - 1) {
+          out.write("stream\n".getBytes(StandardCharsets.US_ASCII));
+          out.write(stream);
+          out.write("endstream\n".getBytes(StandardCharsets.US_ASCII));
+        }
+        out.write("endobj\n".getBytes(StandardCharsets.US_ASCII));
+      }
+      var xrefAt = out.size();
+      out.write("xref\n0 %d\n".formatted(objects.size() + 1).getBytes(StandardCharsets.US_ASCII));
+      out.write("0000000000 65535 f \n".getBytes(StandardCharsets.US_ASCII));
+      for (var offset : offsets) {
+        out.write("%010d 00000 n \n".formatted(offset).getBytes(StandardCharsets.US_ASCII));
+      }
+      out.write(
+          "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n"
+              .formatted(objects.size() + 1, xrefAt)
+              .getBytes(StandardCharsets.US_ASCII));
+      return out.toByteArray();
+    } catch (IOException e) {
+      // A ByteArrayOutputStream does not throw; this is here because write declares it.
+      throw new UncheckedIOException(e);
+    }
+  }
+
+  /** A literal string in a PDF is bytes: backslash and brackets are escaped, the rest is ASCII. */
+  private static String escapePdf(String text) {
+    return text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)");
   }
 
   /** First and last names only: "Adaeze Nkiru Okafor" reads "Adaeze Okafor". */

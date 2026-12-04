@@ -602,6 +602,7 @@ export interface ReconciliationException {
   proposedAction: string | null
   proposedNote: string | null
   proposedAt: string | null
+  proposedBy: string | null
   resolvedAction: string | null
   resolvedNote: string | null
   resolvedAt: string | null

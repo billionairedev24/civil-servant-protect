@@ -52,8 +52,8 @@ on the controller), **aspect** (`@MakerChecker` on the service method),
 | Remittance ingest | ✓ | ✓ | ✗ | ✗ | ✗ | ✗ | Annotation `BATCH_BUILD`, JSON and CSV (`PayrollBatchController.java:138,161`); frontend: inside the batch panel, rendered only when `can('BATCH_BUILD')` |
 | Reconcile (incl. reversal batches) | ✓ | ✓ | ✗ | ✗ | ✗ | ✗ | Annotation `BATCH_BUILD` (`PayrollBatchController.java:173,187,205`); frontend: inside the batch panel, rendered only when `can('BATCH_BUILD')` |
 | Exception propose | ✓ | ✓ | ✗ | ✓ | ✗ | ✗ | Annotation `EXCEPTION_PROPOSE` (`SponsorController.java:173`); frontend `can('EXCEPTION_PROPOSE')` (`Recon.tsx:440,487,667`) |
-| Exception resolve | ✗ | ✓† | ✗ | ✗ | ✗ | ✗ | **No controller annotation** — aspect `@MakerChecker(EXCEPTION_RESOLVE)` (`sponsor/impl/SponsorServiceImpl.java`) + DB CHECK `resolved_by <> proposed_by` (`V4__reconciliation.sql:83`); frontend `can('EXCEPTION_RESOLVE')` (`Recon.tsx:439,487,667`) |
-| Cycle close | ✗ | ✓ | ✗ | ✗ | ✗ | ✗ | **No controller annotation** — aspect `@MakerChecker(CYCLE_CLOSE, requiresProposal=false)` (`sponsor/impl/SponsorServiceImpl.java`); refused while exceptions are open; frontend `can('CYCLE_CLOSE')` (`Recon.tsx:203,377`) |
+| Exception resolve | ✗ | ✓† | ✗ | ✗ | ✗ | ✗ | **No controller annotation** — aspect `@MakerChecker(EXCEPTION_RESOLVE)` (`sponsor/impl/SponsorServiceImpl.java`) + DB CHECK `resolved_by <> proposed_by` (`V4__reconciliation.sql:83`); frontend: the decision controls are rendered only when the session may propose or resolve (`Recon.tsx:461,632,701`) — a role with neither sees a read-only panel instead (`Recon.tsx:670`); Resolve is disabled with its reason when the resolver proposed the exception, matched exactly on `proposed_by` from the exception wire type (`Recon.tsx:507`) |
+| Cycle close | ✗ | ✓ | ✗ | ✗ | ✗ | ✗ | **No controller annotation** — aspect `@MakerChecker(CYCLE_CLOSE, requiresProposal=false)` (`sponsor/impl/SponsorServiceImpl.java`); refused while exceptions are open; frontend: the button is rendered only when `can('CYCLE_CLOSE')` (`Recon.tsx:205,387`) — hidden for other roles, not disabled |
 | Members manage (assisted enrol, NIN verify, review queue, leaver) | ✗ | ✗ | ✗ | ✓ | ✗ | ✓ | Annotation `MEMBERS_MANAGE` (`EnrolmentController.java:65,94,106,124`; `LeaverController.java:50`); frontend `can('MEMBERS_MANAGE')` (`People.tsx:471,613,696`) |
 | Roles manage (read console-user list) | ✗ | ✗ | ✗ | ✓ | ✗ | ✓ | Annotation `ROLES_MANAGE` (`SponsorController.java:293`); frontend: none — `ConsoleSettings` calls it unconditionally (`Admin.tsx:34`) and shows NotLive on refusal |
 | Benefit-case read | ✓² | ✓² | ✓² | ✓² | ✓³ | ✓³ | ² Sponsor-scoped, limited projection, no amount/cause/documents — annotation `SPONSOR_READ` (`SponsorController.java:256`, `GET /sponsors/{id}/benefit-cases`); ³ scheme-wide queue — annotation `BENEFIT_CASE_READ_ANY` (`BenefitCaseController.java:137`) |
@@ -84,7 +84,10 @@ only if the approver is not the proposer. The aspect enforces all three
 is the guarantee underneath. Note the controller method has **no**
 `@PreAuthorize` (`SponsorController.java:146`): the aspect is the enforcement
 layer for resolve and for cycle close. If the aspect were ever disabled, both
-endpoints would be open to any authenticated session.
+endpoints would be open to any authenticated session. The frontend mirrors it
+with the exact proposer check: the exception wire type carries `proposed_by`
+(`SponsorService.java`, `SponsorServiceImpl.java`), and Resolve is disabled
+with its reason when it matches the session user (`Recon.tsx:507`).
 
 **Cycle close is checker-only, not maker–checker.** There is no separate
 proposal to commit — the month's work is the proposal — so `requiresProposal`
@@ -167,7 +170,17 @@ hole — they are dead ends, or screens that show too much, or too little.
   Recon, Money, People and Admin do not yet.
 - **M9 — The joining-review queue has an API but no screen.** `GET`/`POST
   …/joining/reviews` (`PERM_MEMBERS_MANAGE`) has zero references in `src/`;
-  Ibrahim and Ops have no surface for the review queue.
+  Ibrahim and Ops have no surface for the review queue. Queued for the
+  blocker-10 part-2 Worker B round (with the missing confirm-in-service
+  action, M10) — the worker is paused pending Sam's go-ahead to process its
+  clone.
+- **M10 — The benefit-requests screen promises an MDA confirmation no
+  endpoint implements.** A case with `awaitingSponsor` tells the officer
+  their confirmation is the one thing only they can give ("Confirm {name}
+  was in service on the date of the incident"), but there is no button to
+  give it and no endpoint for it (`People.tsx`, benefit requests). Queued
+  for the blocker-10 part-2 Worker B round, pending Sam's go-ahead to
+  process its clone.
 
 ## What the frontend gets right
 
@@ -189,10 +202,23 @@ hole — they are dead ends, or screens that show too much, or too little.
   session: the schedule-history list (`GET /v1/sponsors/{sponsorId}/schedules`)
   shows every upload with its load state and signed roll file; nothing about
   an upload lives only in the uploader's browser session.
+- On Recon (blocker 10 part 2) the gating is by **hiding**, as on Schedule:
+  "Close the cycle" is rendered only for a role holding `CYCLE_CLOSE`
+  (`Recon.tsx:205,387`); the exception decision controls (action cards, note,
+  submit) are rendered only for a role that may propose or resolve — a reader
+  sees the proposed resolution and who can act instead (`Recon.tsx:461,632,670,701`).
+  The one deliberate exception is the maker≠checker rule: Resolve is shown to
+  the resolver and disabled with its reason when the resolver proposed the
+  exception, matched exactly on `proposed_by` from the exception wire type
+  (`Recon.tsx:507,736`).
 - The exception form routes to propose or resolve based on the session's
-  permissions (`Recon.tsx:487-488`): a preparer gets "Send for approval", an
-  approver gets "Resolve and go to next", and the button is disabled when the
-  session holds neither.
+  permissions (`Recon.tsx:518-521`): a preparer gets "Send for approval", an
+  approver gets "Resolve and go to next".
+- Assessing "Read it" opens a real document (blocker 10 part 2): the seeded
+  demo documents carry real files in the evidence store
+  (`DemoSeed.java`), a document with no stored file answers 404 instead of
+  500 (`BenefitCaseServiceImpl.java`), and a failed read shows an on-screen
+  error instead of failing silently (`Assessing.tsx:235,315`).
 - The Assessing screen separates decide and pay into different sections gated
   by different permissions, and tells a reader without `BENEFIT_CASE_PAY`
   that "Operations sends it — and never the person who approved it"

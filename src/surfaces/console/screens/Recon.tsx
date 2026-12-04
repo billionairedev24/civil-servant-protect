@@ -195,7 +195,8 @@ export function ConsoleRecon() {
 
   /* Closing the cycle is the moment money becomes membership for everybody on it, so
      it has three gates and they are not the same gate:
-       — the role may not be allowed to close at all (a preparer is not),
+       — the role may not be allowed to close at all (a preparer is not), so the
+         button is not rendered for them at all — the copy below says who closes;
        — the cycle may still have undecided rows, which the server refuses with
          a 409 and which this can say before the click,
        — and the request itself can fail.
@@ -379,16 +380,22 @@ export function ConsoleRecon() {
           <Icon name="ph ph-download-simple" size={16} />
           Export exceptions
         </button>
-        <button
-          type="button"
-          className="btn btn-primary"
-          style={{ height: 46, padding: '0 20px', fontSize: 14.5, gap: 7 }}
-          disabled={!mayClose || blocked || close.isPending}
-          onClick={closeCycle}
-        >
-          <Icon name="ph ph-check-circle" size={16} />
-          {close.isPending ? 'Closing…' : 'Close the cycle'}
-        </button>
+        {/* Rendered only for a role that may close. Any other role sees the
+            copy below instead of a button they cannot press: a viewer who
+            cannot find the button assumes the console is broken; one who is
+            told an approver signs off the month has learned how it works. */}
+        {mayClose && (
+          <button
+            type="button"
+            className="btn btn-primary"
+            style={{ height: 46, padding: '0 20px', fontSize: 14.5, gap: 7 }}
+            disabled={blocked || close.isPending}
+            onClick={closeCycle}
+          >
+            <Icon name="ph ph-check-circle" size={16} />
+            {close.isPending ? 'Closing…' : 'Close the cycle'}
+          </button>
+        )}
       </div>
 
       {close.isSuccess && (
@@ -443,10 +450,15 @@ export function ConsoleException() {
      Two separate capabilities, not one: a preparer may *propose* and an
      approver may *apply*. Gating both on "may resolve" left the preparer with a
      button they could read and not press, which is the opposite of the point —
-     proposing is their half of the control. */
-  const { can } = useAuth()
+     proposing is their half of the control.
+
+     A role with neither capability sees no decision controls at all (below):
+     the cards, the note and the submit button are not rendered for them, and
+     they read the proposed resolution instead. */
+  const { can, session } = useAuth()
   const mayResolve = can('EXCEPTION_RESOLVE')
   const mayPropose = can('EXCEPTION_PROPOSE')
+  const mayAct = mayPropose || mayResolve
 
   const { data: dash } = useLive(useSponsorDashboard())
   const { data: recon } = useLive(useReconciliation(dash?.sponsor.id ?? '', dash?.cycle?.id ?? ''))
@@ -486,12 +498,24 @@ export function ConsoleException() {
   const failure = propose.error ?? resolve.error
   const done = propose.isSuccess || resolve.isSuccess
 
+  /* Maker–checker is a person, not a role — the Authorise pattern, one screen
+     over. Musa holds EXCEPTION_RESOLVE as well as EXCEPTION_PROPOSE, so a role
+     check alone would offer him Resolve on an exception he proposed, and the
+     server would refuse him. The exception carries its proposer (proposed_by,
+     the officer's user id), so the match is exact — the same user-id
+     comparison Authorise uses (batch.createdBy vs session.userId). */
+  const proposedByMe =
+    mayResolve &&
+    exception?.proposedBy != null &&
+    session?.userId != null &&
+    exception.proposedBy === session.userId
+
   /* One button, two halves of the same control. A preparer's press records what
      they think should happen; an approver's applies it. The server refuses an
      approver who is also the proposer — see checker_is_not_maker — so this is a
      convenience, not the safeguard. */
   const submit = () => {
-    if (!exception || pending || !note.trim()) return
+    if (!exception || pending || proposedByMe || !note.trim()) return
     const action = chosen ?? defaultActionFor(exception.kind)
     if (mayResolve) resolve.mutate({ exceptionId: exception.id, note })
     else if (mayPropose) propose.mutate({ exceptionId: exception.id, action, note })
@@ -605,125 +629,173 @@ export function ConsoleException() {
         </div>
       </div>
 
-      <Kicker size={9.5} style={{ marginTop: 24 }}>WHAT DO YOU WANT TO DO</Kicker>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 9 }}>
-        {actions.map((a) => {
-          const skin = tone(a.t)
-          return (
+      {mayAct && (
+        <>
+          <Kicker size={9.5} style={{ marginTop: 24 }}>WHAT DO YOU WANT TO DO</Kicker>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 9 }}>
+            {actions.map((a) => {
+              const skin = tone(a.t)
+              return (
+                <button
+                  key={a.title}
+                  type="button"
+                  className="pick"
+                  aria-pressed={chosen === a.action}
+                  onClick={() => setChosen(a.action)}
+                  style={{
+                    alignItems: 'flex-start', gap: 12, padding: '14px 15px',
+                    // The chosen one is outlined rather than merely tinted: this is
+                    // a record of a decision someone is accountable for, and which
+                    // one they picked must be legible at a glance before they
+                    // write the note that goes on the audit trail.
+                    border: `1.5px solid ${
+                      chosen === a.action ? C.g : a.t === 'green' ? C.gBorder3 : skin.bc
+                    }`,
+                    borderRadius: 11,
+                    background: chosen === a.action || a.t === 'green' ? C.gTint : C.white,
+                  }}
+                >
+                  <Icon name={a.icon} size={19} color={skin.ic} style={{ marginTop: 1 }} />
+                  <span style={{ flex: 1 }}>
+                    <span style={{ display: 'block', fontSize: 14, fontWeight: 600, color: skin.fg }}>{a.title}</span>
+                    <span style={{ display: 'block', fontSize: 12.5, lineHeight: 1.45, color: C.mut, marginTop: 2 }}>{a.sub}</span>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </>
+      )}
+
+      {!mayAct && (
+        <Panel pad={16} style={{ marginTop: 24, padding: '15px 16px' }}>
+          <div style={{ fontSize: 13, fontWeight: 600 }}>What happens next</div>
+          {exception?.proposedAction ? (
+            <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>
+              Proposed{exception.proposedAt ? ` ${dayFirst(exception.proposedAt)}` : ''}:{' '}
+              {actions.find((a) => a.action === exception.proposedAction)?.title ?? exception.proposedAction}
+              {exception.proposedNote ? ` — “${exception.proposedNote}”` : ''}
+            </div>
+          ) : (
+            <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>
+              No resolution has been proposed for this row yet.
+            </div>
+          )}
+          <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint, marginTop: 9 }}>
+            A preparer proposes a fix; an approver resolves it. Your role reads
+            this queue — it does not decide rows.
+          </div>
+          <div style={{ display: 'flex', gap: 9, marginTop: 11, flexWrap: 'wrap' }}>
             <button
-              key={a.title}
               type="button"
-              className="pick"
-              aria-pressed={chosen === a.action}
-              onClick={() => setChosen(a.action)}
+              className="btn btn-sm btn-secondary"
+              style={{ height: 44, padding: '0 18px', color: C.mut }}
+              onClick={() => go('recon')}
+            >
+              Skip for now
+            </button>
+          </div>
+        </Panel>
+      )}
+
+      {mayAct && (
+        <Panel pad={16} style={{ marginTop: 16, padding: '15px 16px' }}>
+          {/* Whatever is decided, the reason is kept — this is the audit trail the
+              whole product is sold on. */}
+          <div style={{ fontSize: 13, fontWeight: 600 }}>
+            Why did this happen? <span style={{ fontWeight: 400, color: C.faint }}>(kept on the audit trail)</span>
+          </div>
+          <textarea
+            rows={2}
+            aria-label="Why did this happen?"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="e.g. name corrected on payroll in July, our record not updated"
+            style={{
+              width: '100%', boxSizing: 'border-box', marginTop: 9, padding: '11px 12px',
+              border: `1px solid ${C.line3}`, borderRadius: 9, background: '#FDFDFB',
+              fontSize: 13, lineHeight: 1.5, color: C.ink, resize: 'vertical', fontFamily: 'inherit',
+            }}
+          />
+          <div style={{ display: 'flex', gap: 9, marginTop: 11, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-sm btn-secondary"
+              style={{ height: 44, padding: '0 18px', color: C.mut }}
+              onClick={() => go('recon')}
+            >
+              Skip for now
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              style={{ height: 44, padding: '0 20px' }}
+              /* A note is required, not encouraged. The server enforces it too,
+                 but being told after the fact that the reason was too short means
+                 retyping it — and this is the field the audit trail is made of. */
+              disabled={proposedByMe || pending || note.trim().length < 4}
+              title={
+                proposedByMe
+                  ? 'You proposed this resolution — another approver must resolve it.'
+                  : note.trim().length < 4
+                    ? 'Say why first — it is kept on the audit trail.'
+                    : undefined
+              }
+              onClick={submit}
+            >
+              {pending ? 'Saving…' : mayResolve ? 'Resolve and go to next' : 'Send for approval'}
+            </button>
+          </div>
+
+          {done && (
+            <div
+              role="status"
               style={{
-                alignItems: 'flex-start', gap: 12, padding: '14px 15px',
-                // The chosen one is outlined rather than merely tinted: this is
-                // a record of a decision someone is accountable for, and which
-                // one they picked must be legible at a glance before they
-                // write the note that goes on the audit trail.
-                border: `1.5px solid ${
-                  chosen === a.action ? C.g : a.t === 'green' ? C.gBorder3 : skin.bc
-                }`,
-                borderRadius: 11,
-                background: chosen === a.action || a.t === 'green' ? C.gTint : C.white,
+                display: 'flex', alignItems: 'flex-start', gap: 9, marginTop: 11, padding: '11px 12px',
+                border: `1px solid ${C.gBorder}`, borderRadius: 10, background: C.gTint,
               }}
             >
-              <Icon name={a.icon} size={19} color={skin.ic} style={{ marginTop: 1 }} />
-              <span style={{ flex: 1 }}>
-                <span style={{ display: 'block', fontSize: 14, fontWeight: 600, color: skin.fg }}>{a.title}</span>
-                <span style={{ display: 'block', fontSize: 12.5, lineHeight: 1.45, color: C.mut, marginTop: 2 }}>{a.sub}</span>
+              <Icon name="ph-fill ph-check-circle" size={16} color={C.g} />
+              <span style={{ fontSize: 13, lineHeight: 1.45, color: C.gInk }}>
+                {mayResolve
+                  ? 'Resolved. The member is being told.'
+                  : 'Sent. An approver sees it in their queue — it cannot be signed off by you.'}
               </span>
-            </button>
-          )
-        })}
-      </div>
-
-      {/* Whatever is decided, the reason is kept — this is the audit trail the
-          whole product is sold on. */}
-      <Panel pad={16} style={{ marginTop: 16, padding: '15px 16px' }}>
-        <div style={{ fontSize: 13, fontWeight: 600 }}>
-          Why did this happen? <span style={{ fontWeight: 400, color: C.faint }}>(kept on the audit trail)</span>
-        </div>
-        <textarea
-          rows={2}
-          aria-label="Why did this happen?"
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          placeholder="e.g. name corrected on payroll in July, our record not updated"
-          style={{
-            width: '100%', boxSizing: 'border-box', marginTop: 9, padding: '11px 12px',
-            border: `1px solid ${C.line3}`, borderRadius: 9, background: '#FDFDFB',
-            fontSize: 13, lineHeight: 1.5, color: C.ink, resize: 'vertical', fontFamily: 'inherit',
-          }}
-        />
-        <div style={{ display: 'flex', gap: 9, marginTop: 11, flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className="btn btn-sm btn-secondary"
-            style={{ height: 44, padding: '0 18px', color: C.mut }}
-            onClick={() => go('recon')}
-          >
-            Skip for now
-          </button>
-          <button
-            type="button"
-            className="btn btn-sm btn-primary"
-            style={{ height: 44, padding: '0 20px' }}
-            /* A note is required, not encouraged. The server enforces it too,
-               but being told after the fact that the reason was too short means
-               retyping it — and this is the field the audit trail is made of. */
-            disabled={(!mayResolve && !mayPropose) || pending || note.trim().length < 4}
-            title={note.trim().length < 4 ? 'Say why first — it is kept on the audit trail.' : undefined}
-            onClick={submit}
-          >
-            {pending ? 'Saving…' : mayResolve ? 'Resolve and go to next' : 'Send for approval'}
-          </button>
-        </div>
-
-        {done && (
-          <div
-            role="status"
-            style={{
-              display: 'flex', alignItems: 'flex-start', gap: 9, marginTop: 11, padding: '11px 12px',
-              border: `1px solid ${C.gBorder}`, borderRadius: 10, background: C.gTint,
-            }}
-          >
-            <Icon name="ph-fill ph-check-circle" size={16} color={C.g} />
-            <span style={{ fontSize: 13, lineHeight: 1.45, color: C.gInk }}>
-              {mayResolve
-                ? 'Resolved. The member is being told.'
-                : 'Sent. An approver sees it in their queue — it cannot be signed off by you.'}
-            </span>
-          </div>
-        )}
-        {failure && (
-          <div
-            role="alert"
-            style={{
-              display: 'flex', alignItems: 'flex-start', gap: 9, marginTop: 11, padding: '11px 12px',
-              border: `1px solid ${C.clayBorder2}`, borderRadius: 10, background: C.clayBg,
-            }}
-          >
-            <Icon name="ph-fill ph-warning-circle" size={16} color={C.clay} />
-            {/* Verbatim. "An exception cannot be resolved by the person who
-                proposed it" is the control explaining itself; a generic
-                apology teaches an officer that the console is flaky. */}
-            <span style={{ fontSize: 13, lineHeight: 1.45, color: C.clayInk }}>
-              {friendly(failure, 'That could not be saved.')}
-            </span>
-          </div>
-        )}
-        {/* Greyed out with the reason, not hidden. A preparer who cannot find
-            the button assumes the console is broken; one who is told an approver
-            has to sign it off has learned how the control works. */}
-        {!mayResolve && mayPropose && (
-          <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint, marginTop: 9 }}>
-            Resolving an exception is an approver's decision, and it cannot be the
-            same person who proposed it. Yours goes to the approver's queue.
-          </div>
-        )}
-      </Panel>
+            </div>
+          )}
+          {failure && (
+            <div
+              role="alert"
+              style={{
+                display: 'flex', alignItems: 'flex-start', gap: 9, marginTop: 11, padding: '11px 12px',
+                border: `1px solid ${C.clayBorder2}`, borderRadius: 10, background: C.clayBg,
+              }}
+            >
+              <Icon name="ph-fill ph-warning-circle" size={16} color={C.clay} />
+              {/* Verbatim. "An exception cannot be resolved by the person who
+                  proposed it" is the control explaining itself; a generic
+                  apology teaches an officer that the console is flaky. */}
+              <span style={{ fontSize: 13, lineHeight: 1.45, color: C.clayInk }}>
+                {friendly(failure, 'That could not be saved.')}
+              </span>
+            </div>
+          )}
+          {/* Greyed out with the reason, not hidden. A preparer who cannot find
+              the button assumes the console is broken; one who is told an approver
+              has to sign it off has learned how the control works. */}
+          {!mayResolve && mayPropose && (
+            <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint, marginTop: 9 }}>
+              Resolving an exception is an approver's decision, and it cannot be the
+              same person who proposed it. Yours goes to the approver's queue.
+            </div>
+          )}
+          {proposedByMe && (
+            <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint, marginTop: 9 }}>
+              You proposed this resolution — another approver must resolve it.
+            </div>
+          )}
+        </Panel>
+      )}
     </>
   )
 }

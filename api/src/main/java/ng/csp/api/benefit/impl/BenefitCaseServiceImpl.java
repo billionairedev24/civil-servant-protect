@@ -325,6 +325,16 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
             .optional()
             .orElseThrow(() -> ApiException.notFound("That document has not been uploaded."));
 
+    /*
+     * A row with no stored file — the seed used to write these, and a
+     * database seeded before the fix still holds them. A missing file is a
+     * missing document, not a server error: evidence.read(null) is a
+     * NullPointerException, which is a 500 that tells the officer nothing.
+     */
+    if (row[0] == null) {
+      throw ApiException.notFound("That document has not been uploaded.");
+    }
+
     return new StoredDocument(row[1], row[2], evidence.read(row[0]));
   }
 

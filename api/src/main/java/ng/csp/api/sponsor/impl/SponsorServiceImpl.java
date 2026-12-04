@@ -340,7 +340,7 @@ public class SponsorServiceImpl implements SponsorService {
                 """
                 SELECT e.id, e.member_id, e.kind::text AS kind, e.name_as_written,
                        e.service_no_as_written, e.rail_response, e.expected_minor, e.received_minor,
-                       e.proposed_action::text AS proposed_action, e.proposed_note, e.proposed_at,
+                       e.proposed_action::text AS proposed_action, e.proposed_note, e.proposed_at, e.proposed_by,
                        e.resolved_action::text AS resolved_action, e.resolved_note, e.resolved_at,
                        m.display_name, m.csp_id, m.service_no
                   FROM reconciliation_exceptions e
@@ -366,6 +366,7 @@ public class SponsorServiceImpl implements SponsorService {
                         rs.getString("proposed_action"),
                         rs.getString("proposed_note"),
                         Rows.instant(rs, "proposed_at"),
+                        rs.getObject("proposed_by", UUID.class),
                         rs.getString("resolved_action"),
                         rs.getString("resolved_note"),
                         Rows.instant(rs, "resolved_at")))

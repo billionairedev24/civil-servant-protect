@@ -1,4 +1,4 @@
-import { friendly } from '../../../api/problems'
+import { friendly, UserFacingError } from '../../../api/problems'
 import { useState } from 'react'
 import { Icon } from '../../../components/Icon'
 import { BenefitCasesByStatusChart } from '../../../components/charts'
@@ -203,6 +203,7 @@ function BenefitCaseDetail({
   const [amount, setAmount] = useState('')
   const [bankCode, setBankCode] = useState('')
   const [account, setAccount] = useState('')
+  const [docError, setDocError] = useState<unknown>(null)
   if (!benefitCase) {
     return (
       <div style={{ padding: '0 15px 15px', borderTop: `1px solid ${C.line7}` }}>
@@ -224,6 +225,18 @@ function BenefitCaseDetail({
   }
 
   const noteTooShort = note.trim().length < 4
+
+  /*
+   * A failed read used to vanish: the click handler voided the promise and
+   * nothing on screen changed, so an officer clicked "Read it" and concluded
+   * the button was dead. Now the refusal is shown where the button is, in
+   * the same shape as a refused decision — and a fresh attempt clears it.
+   */
+  const readDocument = (docKey: string) => {
+    if (!api) return
+    setDocError(null)
+    openDocument(api, caseRef, docKey).catch((err: unknown) => setDocError(err))
+  }
 
   return (
     <div style={{ padding: '0 15px 15px', borderTop: `1px solid ${C.line7}` }}>
@@ -284,7 +297,7 @@ function BenefitCaseDetail({
                       type="button"
                       className="btn btn-secondary"
                       style={{ flex: 'none', height: 30, padding: '0 12px', fontSize: 12 }}
-                      onClick={() => void openDocument(api, caseRef, doc.key)}
+                      onClick={() => readDocument(doc.key)}
                     >
                       Read it
                     </button>
@@ -299,6 +312,7 @@ function BenefitCaseDetail({
             {benefitCase.documents.length === 0 && (
               <div style={{ fontSize: 12.5, color: C.faint }}>No documents on this case.</div>
             )}
+            {docError != null && <Refused error={docError} />}
           </div>
         </div>
       </div>
@@ -485,7 +499,14 @@ function Refused({ error }: { error: unknown }) {
 async function openDocument(api: CspApi, ref: string, docKey: string) {
   const { blob } = await api.benefitCaseDocument(ref, docKey)
   const url = URL.createObjectURL(blob)
-  window.open(url, '_blank', 'noopener')
+  // A blocked pop-up is the same silent nothing as a failed fetch: the tab
+  // never opens and no error reaches the screen. Say so instead.
+  if (window.open(url, '_blank', 'noopener') === null) {
+    URL.revokeObjectURL(url)
+    throw new UserFacingError(
+      'That document could not be opened — the browser blocked the new tab. Allow pop-ups for this site and try again.',
+    )
+  }
   // Released once the tab has had it; revoking immediately would break the open.
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }

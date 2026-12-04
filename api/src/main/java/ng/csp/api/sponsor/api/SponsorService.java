@@ -119,7 +119,7 @@ public interface SponsorService {
       UUID id, UUID memberId, String memberName, String cspId, String ourServiceNo,
       String kind, String nameAsWritten, String serviceNoAsWritten, String railResponse,
       long expectedMinor, long receivedMinor,
-      String proposedAction, String proposedNote, Instant proposedAt,
+      String proposedAction, String proposedNote, Instant proposedAt, UUID proposedBy,
       String resolvedAction, String resolvedNote, Instant resolvedAt) {}
 
   record Reconciliation(
