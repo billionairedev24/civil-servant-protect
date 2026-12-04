@@ -4,6 +4,7 @@ import { LANGS, type Lang } from '../../../i18n'
 import { C } from '../../../theme/tokens'
 import { PHONE_ONLY, WEB_ONLY } from '../data'
 import { FeatureRow, PageSub, PageTitle, Panel } from '../../../components/surface'
+import { fill, type Strings } from '../../../i18n'
 import { useWeb } from '../state'
 import { useAuth } from '../../../api/auth'
 import { useMyConsent, useMyMandate, useSummary } from '../../../api/queries'
@@ -37,8 +38,8 @@ export function WebProfile() {
   if (!summary) {
     return (
       <div className="rise page">
-        <PageTitle>Profile and settings</PageTitle>
-        {failed ? <NotLive what="Your record" /> : <PageSub>Loading…</PageSub>}
+        <PageTitle>{t.mw_profile_title}</PageTitle>
+        {failed ? <NotLive what={t.sh_notlive_what_record} /> : <PageSub>{t.loading}</PageSub>}
       </div>
     )
   }
@@ -54,25 +55,24 @@ export function WebProfile() {
     [t.rec_k[2], sponsor?.org ?? ''],
     ...(mandate
       ? [
-          ['Plan', titleCase(mandate.tierId)],
-          ['Monthly deduction', naira(mandate.contributionMinor)],
-          ['Deduction from', dayFirst(mandate.effectiveFrom)],
+          [t.mw_plan_row, titleCase(mandate.tierId)],
+          [t.mw_monthly_deduction_row, naira(mandate.contributionMinor)],
+          [t.mw_deduction_from_row, dayFirst(mandate.effectiveFrom)],
         ] as [string, string][]
       : []),
   ]
 
   return (
     <div className="rise page">
-      <PageTitle>Profile and settings</PageTitle>
+      <PageTitle>{t.mw_profile_title}</PageTitle>
       <PageSub>
-        Your record comes from {`${sponsor?.org ?? 'your sponsor'}'s payroll file`}. Some
-        fields only they can change.
+        {fill(t.mw_profile_sub, { sponsor: sponsor?.org ?? t.mw_your_sponsor })}
       </PageSub>
 
       <div className="cards" style={{ marginTop: 18 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <Panel>
-            <Kicker size={9.5}>PAYROLL RECORD</Kicker>
+            <Kicker size={9.5}>{t.mw_payroll_record}</Kicker>
             <div style={{ marginTop: 9 }}>
               {record.map(([k, v]) => (
                 <div
@@ -85,7 +85,7 @@ export function WebProfile() {
               ))}
             </div>
             <div style={{ marginTop: 11, fontSize: 12.5, lineHeight: 1.5, color: C.faint }}>
-              {'Name, grade and gross pay are read from the payroll file each month. To change them, your HR officer edits the record — we cannot.'}
+              {t.mw_payroll_note}
             </div>
           </Panel>
 
@@ -126,8 +126,7 @@ export function WebProfile() {
               })}
             </div>
             <div style={{ marginTop: 10, fontSize: 12.5, lineHeight: 1.5, color: C.faint }}>
-              Set per account, not per device — the phone app follows this choice at next sign-in. Machine-drafted
-              translations still need a native-speaker pass.
+              {t.mw_language_note}
             </div>
           </Panel>
         </div>
@@ -136,19 +135,19 @@ export function WebProfile() {
       {/* Neither surface replaces the other, and both say so in place. */}
       <div className="cards" style={{ marginTop: 14 }}>
         <Panel>
-          <Kicker size={9.5} color={C.g}>ONLY ON WEB</Kicker>
+          <Kicker size={9.5} color={C.g}>{t.mw_only_on_web}</Kicker>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 9, marginTop: 10 }}>
             {WEB_ONLY.map((w) => (
-              <FeatureRow key={w.title} icon={w.icon} title={w.title} body={w.body} />
+              <FeatureRow key={w.titleKey} icon={w.icon} title={t[w.titleKey]} body={t[w.bodyKey]} />
             ))}
           </div>
         </Panel>
 
         <Panel dashed>
-          <Kicker size={9.5}>ONLY ON THE PHONE</Kicker>
+          <Kicker size={9.5}>{t.mw_only_on_phone}</Kicker>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 9, marginTop: 10 }}>
             {PHONE_ONLY.map((p) => (
-              <FeatureRow key={p.title} icon={p.icon} title={p.title} body={p.body} muted />
+              <FeatureRow key={p.titleKey} icon={p.icon} title={t[p.titleKey]} body={t[p.bodyKey]} muted />
             ))}
           </div>
         </Panel>
@@ -171,7 +170,7 @@ export function WebProfile() {
         }}
       >
         <Icon name="ph ph-sign-out" size={17} />
-        Sign out of this browser
+        {t.mw_sign_out_browser}
       </button>
     </div>
   )
@@ -187,6 +186,21 @@ export function WebProfile() {
  * before enrolment: the tier comes from the mandate created at enrolment, so
  * before then the panel shows the date and the method and no figures.
  */
+/**
+ * The consent method the server records — `nin_auth`, `one_time_code` or
+ * `assisted` — in words. An unknown value is shown as the server sent it
+ * rather than hidden.
+ */
+function methodLabel(method: string, t: Strings): string {
+  return method === 'nin_auth'
+    ? t.mw_method_nin
+    : method === 'one_time_code'
+      ? t.mw_method_code
+      : method === 'assisted'
+        ? t.mw_method_assisted
+        : method
+}
+
 function MyConsentPanel({
   joiningId,
   consent,
@@ -200,26 +214,26 @@ function MyConsentPanel({
   notFound: boolean
   failed: boolean
 }) {
+  const { t } = useWeb()
   return (
     <Panel>
-      <Kicker size={9.5}>MY CONSENT</Kicker>
+      <Kicker size={9.5}>{t.mw_my_consent}</Kicker>
       {joiningId === null ? (
         <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 9 }}>
-          No joining is held on this browser, so there is no consent record to read back. Your
-          consent was recorded when you joined.
+          {t.mw_consent_no_joining}
         </div>
       ) : loading ? (
-        <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 9 }}>Loading…</div>
+        <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 9 }}>{t.loading}</div>
       ) : consent ? (
         <div style={{ marginTop: 9 }}>
           {[
-            ['Agreed', dayFirst(consent.consentedAt)],
-            ['Method', consent.method],
+            [t.mw_consent_agreed, dayFirst(consent.consentedAt)],
+            [t.mw_consent_method, methodLabel(consent.method, t)],
             ...(consent.tierId
               ? [
-                  ['Plan', titleCase(consent.tierId)],
-                  ['Monthly contribution', consent.contributionMinor != null ? naira(consent.contributionMinor) : '—'],
-                  ['Family benefit', consent.benefitMinor != null ? naira(consent.benefitMinor) : '—'],
+                  [t.mw_plan_row, titleCase(consent.tierId)],
+                  [t.mw_consent_monthly, consent.contributionMinor != null ? naira(consent.contributionMinor) : '—'],
+                  [t.fam_title, consent.benefitMinor != null ? naira(consent.benefitMinor) : '—'],
                 ] as [string, string][]
               : []),
           ].map(([k, v]) => (
@@ -233,18 +247,17 @@ function MyConsentPanel({
           ))}
           {!consent.tierId && (
             <div style={{ marginTop: 11, fontSize: 12.5, lineHeight: 1.5, color: C.faint }}>
-              Plan and figures are set when you enrol — this consent was given before then.
+              {t.mw_consent_no_figures}
             </div>
           )}
         </div>
       ) : notFound ? (
         <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 9 }}>
-          No consent record was made in this joining — for example, you signed in again to open
-          your record, which starts a new joining.
+          {t.mw_consent_not_found}
         </div>
       ) : failed ? (
         <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 9 }}>
-          Your consent record could not be loaded. Check your connection and try again.
+          {t.mw_consent_failed}
         </div>
       ) : null}
     </Panel>

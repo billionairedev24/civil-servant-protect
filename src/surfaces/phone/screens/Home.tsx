@@ -16,7 +16,7 @@ export function HomeScreen() {
   if (!summary || !nominated || !mine) {
     return (
       <Screen scroll>
-        <div style={{ fontSize: 13, color: C.faint, paddingTop: 10 }}>Loading…</div>
+        <div style={{ fontSize: 13, color: C.faint, paddingTop: 10 }}>{t.loading}</div>
       </Screen>
     )
   }

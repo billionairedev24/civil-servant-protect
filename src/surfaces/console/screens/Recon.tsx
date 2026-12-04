@@ -20,6 +20,7 @@ import {
 import { NotLive, naira, dayFirst, monthName, periodLabel, titleCase, useLive } from '../../../api/live'
 import { downloadCsv } from '../../../api/csv'
 import type { ReconciliationException } from '../../../api/types'
+import { useT } from '../../../i18n'
 
 /**
  * The matched member's identity, from the member-detail read.
@@ -161,6 +162,7 @@ function detailFor(e: ReconciliationException): string {
  * match. The cycle stays blocked until every row here has an answer.
  */
 export function ConsoleRecon() {
+  const t = useT()
   const { filter, activeSponsorId, set } = useConsole()
   const { can } = useAuth()
 
@@ -193,7 +195,7 @@ export function ConsoleRecon() {
     return (
       <>
         <PageTitle>Return file</PageTitle>
-        {failed ? <NotLive what="This reconciliation" /> : <PageSub>Loading…</PageSub>}
+        {failed ? <NotLive what={t.sh_notlive_what_reconciliation} /> : <PageSub>{t.loading}</PageSub>}
       </>
     )
   }
@@ -404,7 +406,7 @@ export function ConsoleRecon() {
         })}
       </div>
 
-      {failed && <NotLive what="This return file" />}
+      {failed && <NotLive what={t.sh_notlive_what_return_file} />}
 
       {/* Exceptions by kind, on the latest cycle — the chart owns its role
           gate, so a role without SPONSOR_READ sees nothing here and no query
@@ -1057,6 +1059,7 @@ function ExceptionDetailBody({
  * wrong exception when it showed anything at all.
  */
 export function ConsoleException() {
+  const t = useT()
   const { activeSponsorId, go } = useConsole()
   const { pathname } = useLocation()
   const record = decodeURIComponent(pathname.split('/').filter(Boolean).pop() ?? '')
@@ -1082,7 +1085,7 @@ export function ConsoleException() {
         ) : (
           <>
             <PageTitle>Reconciliation</PageTitle>
-            {failed ? <NotLive what="This exception" /> : <PageSub>Loading…</PageSub>}
+            {failed ? <NotLive what={t.sh_notlive_what_exception} /> : <PageSub>{t.loading}</PageSub>}
           </>
         )}
       </>

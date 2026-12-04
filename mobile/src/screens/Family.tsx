@@ -3,7 +3,7 @@ import { useDependants, useRemoveDependant } from '../../../src/api/queries'
 import { useLive } from '../../../src/api/live'
 import { dayFirst, titleCase } from '../../../src/api/format'
 import { C } from '../../../src/theme/tokens'
-import { useT } from '../../../src/i18n'
+import { fill, useT } from '../../../src/i18n'
 import { Button, Card, Kicker, Screen, Sub, Title } from '../ui'
 
 /**
@@ -21,7 +21,7 @@ export function FamilyScreen() {
     return (
       <Screen>
         <Title>{t.fam_title}</Title>
-        <Sub>{failed ? 'Your family benefit could not be loaded.' : 'Loading…'}</Sub>
+        <Sub>{failed ? fill(t.sh_notlive_template, { what: t.sh_notlive_what_family_benefit }) : t.loading}</Sub>
       </Screen>
     )
   }
@@ -36,24 +36,24 @@ export function FamilyScreen() {
       {failed && (
         <Card tone="ochre">
           <Text style={s.warn}>
-            This could not be loaded, so it is not live. Nobody has been added or removed.
+            {fill(t.sh_notlive_template, { what: t.sh_notlive_what_this })}
           </Text>
         </Card>
       )}
 
-      <Kicker>COVERED NOW</Kicker>
+      <Kicker>{t.ph_family_covered_kicker}</Kicker>
       {covered.map((person) => (
         <Card key={person.id}>
           <View style={s.row}>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={s.name}>{person.name}</Text>
               <Text style={s.meta}>
-                {titleCase(person.relation)} · born {dayFirst(person.dob)}
+                {titleCase(person.relation)} · {t.ph_family_born} {dayFirst(person.dob)}
               </Text>
             </View>
             <View style={{ alignItems: 'flex-end', gap: 8 }}>
               <Button
-                label="Remove"
+                label={t.benes_remove}
                 kind="secondary"
                 disabled={remove.isPending}
                 onPress={() => remove.mutate(person.id)}
@@ -63,12 +63,15 @@ export function FamilyScreen() {
           </View>
         </Card>
       ))}
-      {covered.length === 0 && <Sub>Nobody yet. Dependants are people on your record.</Sub>}
+      {covered.length === 0 && <Sub>{t.ph_family_nobody}</Sub>}
 
       {remove.isSuccess && (
         <Card tone="green">
           <Text style={s.ok}>
-            {remove.data.name} comes off your record from {dayFirst(remove.data.effectiveFrom)}.
+            {fill(t.ph_family_removed, {
+              name: remove.data.name,
+              date: dayFirst(remove.data.effectiveFrom),
+            })}
           </Text>
         </Card>
       )}
@@ -76,27 +79,27 @@ export function FamilyScreen() {
       {remove.isError && (
         <Card tone="clay">
           <Text style={s.warnClay}>
-            {remove.error instanceof Error ? remove.error.message : 'That was refused.'}
+            {remove.error instanceof Error ? remove.error.message : t.benes_refused}
           </Text>
         </Card>
       )}
 
       {former.length > 0 && (
         <>
-          <Kicker>NO LONGER ON THE RECORD</Kicker>
+          <Kicker>{t.ph_family_former_kicker}</Kicker>
           {/* The rows stay. A dependant who was on the record for three years and
               then taken off is part of this member's history, and deleting the
               row would delete the reason a past benefit case was paid. */}
           {former.map((person) => (
             <Card key={person.id} style={{ opacity: 0.7 }}>
               <Text style={s.name}>{person.name}</Text>
-              <Text style={s.meta}>{titleCase(person.relation)} · removed from the record</Text>
+              <Text style={s.meta}>{titleCase(person.relation)} · {t.ph_family_removed_from}</Text>
             </Card>
           ))}
         </>
       )}
 
-      <Sub>Adding somebody is on the web app — it needs a name, a relation and a date of birth.</Sub>
+      <Sub>{t.ph_family_add_web}</Sub>
     </Screen>
   )
 }

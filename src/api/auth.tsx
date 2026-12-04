@@ -4,6 +4,7 @@ import { ApiError } from './client'
 import { clearStoredJoining } from './joiningStore'
 import { beginSignOut, configFromEnv, revokeRefreshToken, type OidcResult } from './oidc'
 import { useApi } from './provider'
+import { useT, type Strings } from '../i18n'
 import { keys } from './queries'
 import type {
   Consented, ConsentPreview, Enrolled, JoiningChallenge, JoiningResolved, Session, Tier,
@@ -77,7 +78,10 @@ interface AuthActions {
 const Ctx = createContext<(AuthState & AuthActions) | null>(null)
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const t = useT()
   const { api, live, expiries } = useApi()
+  // Client-side error copy in the member's language. Server messages still
+  // pass through untouched (messageFor) — they are translated server-side.
   const queryClient = useQueryClient()
   const [error, setError] = useState<string | null>(null)
   // Seeded from the client rather than false, so a member who reloaded lands
@@ -113,35 +117,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const identify = useCallback(
     async (identifier: string) => {
       setError(null)
-      if (!api) { setError('No API configured. The service is not reachable.'); throw new Error('No API configured. The service is not reachable.') }
+      if (!api) { setError(t.sh_err_no_api); throw new Error(t.sh_err_no_api) }
       try {
         return await api.identify(identifier)
       } catch (e) {
-        setError(messageFor(e))
+        setError(messageFor(e, t))
         throw e
       }
     },
-    [api],
+    [api, t],
   )
 
   const sendJoiningCode = useCallback(
     async (joiningId: string) => {
       setError(null)
-      if (!api) { setError('No API configured. The service is not reachable.'); throw new Error('No API configured. The service is not reachable.') }
+      if (!api) { setError(t.sh_err_no_api); throw new Error(t.sh_err_no_api) }
       try {
         return await api.sendJoiningCode(joiningId)
       } catch (e) {
-        setError(messageFor(e))
+        setError(messageFor(e, t))
         throw e
       }
     },
-    [api],
+    [api, t],
   )
 
   const verifyJoiningCode = useCallback(
     async (joiningId: string, challengeId: string, code: string) => {
       setError(null)
-      if (!api) { setError('No API configured. The service is not reachable.'); throw new Error('No API configured. The service is not reachable.') }
+      if (!api) { setError(t.sh_err_no_api); throw new Error(t.sh_err_no_api) }
       try {
         await api.verifyJoiningCode(joiningId, challengeId, code)
         setHasToken(true)
@@ -150,68 +154,68 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await queryClient.invalidateQueries()
         return true
       } catch (e) {
-        setError(messageFor(e))
+        setError(messageFor(e, t))
         return false
       }
     },
-    [api, queryClient],
+    [api, queryClient, t],
   )
 
   const fetchConsentPreview = useCallback(
     async (joiningId: string) => {
       setError(null)
-      if (!api) { setError('No API configured. The service is not reachable.'); throw new Error('No API configured. The service is not reachable.') }
+      if (!api) { setError(t.sh_err_no_api); throw new Error(t.sh_err_no_api) }
       try {
         return await api.consentPreview(joiningId)
       } catch (e) {
-        setError(messageFor(e))
+        setError(messageFor(e, t))
         throw e
       }
     },
-    [api],
+    [api, t],
   )
 
   const consent = useCallback(
     async (joiningId: string, tierId: Tier) => {
       setError(null)
-      if (!api) { setError('No API configured. The service is not reachable.'); throw new Error('No API configured. The service is not reachable.') }
+      if (!api) { setError(t.sh_err_no_api); throw new Error(t.sh_err_no_api) }
       try {
         return await api.consent(joiningId, tierId)
       } catch (e) {
-        setError(messageFor(e))
+        setError(messageFor(e, t))
         throw e
       }
     },
-    [api],
+    [api, t],
   )
 
   const enrolJoining = useCallback(
     async (joiningId: string, tierId: Tier, consentRecordId: string) => {
       setError(null)
-      if (!api) { setError('No API configured. The service is not reachable.'); throw new Error('No API configured. The service is not reachable.') }
+      if (!api) { setError(t.sh_err_no_api); throw new Error(t.sh_err_no_api) }
       try {
         return await api.enrolJoining(joiningId, tierId, consentRecordId)
       } catch (e) {
-        setError(messageFor(e))
+        setError(messageFor(e, t))
         throw e
       }
     },
-    [api],
+    [api, t],
   )
 
   const declineJoining = useCallback(
     async (joiningId: string) => {
       setError(null)
-      if (!api) { setError('No API configured. The service is not reachable.'); throw new Error('No API configured. The service is not reachable.') }
+      if (!api) { setError(t.sh_err_no_api); throw new Error(t.sh_err_no_api) }
       try {
         await api.declineJoining(joiningId)
         return true
       } catch (e) {
-        setError(messageFor(e))
+        setError(messageFor(e, t))
         return false
       }
     },
-    [api],
+    [api, t],
   )
 
   /**
@@ -225,33 +229,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const requestKinCode = useCallback(
     async (cspId: string, msisdn: string) => {
       setError(null)
-      if (!api) { setError('No API configured. The service is not reachable.'); throw new Error('No API configured. The service is not reachable.') }
+      if (!api) { setError(t.sh_err_no_api); throw new Error(t.sh_err_no_api) }
       try {
         const challenge = await api.requestKinOtp(cspId, msisdn)
         return { challengeId: challenge.challengeId, devCode: challenge.devCode }
       } catch (e) {
-        setError(messageFor(e))
+        setError(messageFor(e, t))
         throw e
       }
     },
-    [api],
+    [api, t],
   )
 
   const submitKinCode = useCallback(
     async (challengeId: string, code: string) => {
       setError(null)
-      if (!api) { setError('No API configured. The service is not reachable.'); throw new Error('No API configured. The service is not reachable.') }
+      if (!api) { setError(t.sh_err_no_api); throw new Error(t.sh_err_no_api) }
       try {
         await api.verifyKinOtp(challengeId, code)
         setHasToken(true)
         await queryClient.invalidateQueries()
         return true
       } catch (e) {
-        setError(messageFor(e))
+        setError(messageFor(e, t))
         return false
       }
     },
-    [api, queryClient],
+    [api, queryClient, t],
   )
 
   const adoptConsoleToken = useCallback(
@@ -385,11 +389,11 @@ async function endConsoleSession(held: { idToken: string; refreshToken?: string 
  * "Wrong code. 2 attempt(s) left" tells someone what to do next; "Request failed"
  * tells them to give up. The server writes these deliberately — see ApiException.
  */
-function messageFor(error: unknown): string {
+function messageFor(error: unknown, t: Strings): string {
   if (error instanceof ApiError) return error.message
   if (error instanceof Error && error.message.includes('fetch')) {
-    return 'We could not reach the service. Check your connection and try again.'
+    return t.sh_err_unreachable
   }
-  return 'Something went wrong. Try again.'
+  return t.sh_err_generic
 }
 

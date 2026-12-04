@@ -4,12 +4,14 @@ import { MonthlyContributionsChart } from '../../../components/charts'
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
 import { usePayrollBatches, useAttention, useRemittances, useRoster, useSponsorDashboard } from '../../../api/queries'
-import { NotLive, dayFirst, monthName, naira, periodLabel, titleCase, useLive } from '../../../api/live'
+import { NotLive, dayFirst, monthName, naira, periodLabel, useLive } from '../../../api/live'
 import { useAuth } from '../../../api/auth'
+import { fill, useT } from '../../../i18n'
 import { C } from '../../../theme/tokens'
 import { tone } from '../data'
 import { useConsole } from '../state'
 import { attentionCardItem } from '../attention'
+import { dashboardCycleState } from '../cycleWords'
 import type { ConsoleScreen } from '../nav'
 import { SchemeDashboardView } from './SchemeDashboard'
 
@@ -63,13 +65,14 @@ export function ConsoleDashboard() {
  * offers a next step that does not exist.
  */
 function NeedsYourDecisionCard() {
+  const t = useT()
   const { data: attention, failed } = useLive(useAttention())
   const { selectSponsor, go } = useConsole()
   if (!attention) {
     if (!failed) return null
     return (
       <div style={{ fontSize: 12.5, color: C.faint, marginBottom: 14 }}>
-        Could not load what needs your decision — open the screens to check.
+        {t.con_dash_att_load_fail}
       </div>
     )
   }
@@ -77,15 +80,15 @@ function NeedsYourDecisionCard() {
   return (
     <div style={{ marginBottom: 18 }}>
       <Kicker size={9.5}>
-        {attention.readOnly ? 'WHAT IS WAITING, AND ON WHOM' : 'NEEDS YOUR DECISION'}
+        {attention.readOnly ? t.con_dash_att_waiting : t.con_dash_att_needs}
       </Kicker>
       <Panel pad={16} style={{ marginTop: 9 }}>
         {attention.items.length === 0 ? (
-          <div style={{ fontSize: 13.5, color: C.mut }}>Nothing needs your decision right now.</div>
+          <div style={{ fontSize: 13.5, color: C.mut }}>{t.con_dash_att_nothing}</div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
             {attention.items.map((item, i) => {
-              const text = attentionCardItem(item)
+              const text = attentionCardItem(item, t)
               const key = `${item.kind}-${item.ref ?? ''}-${item.sponsorId ?? ''}-${item.payrollMonth ?? ''}-${i}`
               const open = () => {
                 if (!item.target) return
@@ -153,11 +156,12 @@ function ScopeSwitch({
   setMode: (next: 'mda' | 'scheme') => void
   count: number
 }) {
+  const t = useT()
   return (
     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
       {[
-        { id: 'mda' as const, label: 'Selected MDA workspace', icon: 'ph ph-buildings' },
-        { id: 'scheme' as const, label: `All MDAs overview (${count || 'scheme'})`, icon: 'ph ph-globe-hemisphere-west' },
+        { id: 'mda' as const, label: t.con_dash_scope_mda, icon: 'ph ph-buildings' },
+        { id: 'scheme' as const, label: fill(t.con_dash_scope_scheme, {count: count ? String(count) : t.con_dash_scheme_word}), icon: 'ph ph-globe-hemisphere-west' },
       ].map((tab) => {
         const on = mode === tab.id
         return (
@@ -185,6 +189,7 @@ function ScopeSwitch({
 }
 
 function SponsorDashboardView() {
+  const t = useT()
   const { profile, late, activeSponsorId, go } = useConsole()
   const { can } = useAuth()
   const { data: dash, failed } = useLive(useSponsorDashboard(activeSponsorId || undefined))
@@ -219,8 +224,8 @@ function SponsorDashboardView() {
   if (!dash) {
     return (
       <>
-        <PageTitle>Deduction cycle</PageTitle>
-        {failed ? <NotLive what="This cycle" /> : <PageSub>Loading…</PageSub>}
+        <PageTitle>{t.con_dash_title_cycle}</PageTitle>
+        {failed ? <NotLive what={t.sh_notlive_what_cycle} /> : <PageSub>{t.loading}</PageSub>}
       </>
     )
   }
@@ -236,7 +241,7 @@ function SponsorDashboardView() {
    */
   const hasReturn = dash.cycle?.returnedAt != null
   const overdue = late && !hasReturn
-  const cycleState = overdue ? 'File overdue' : dashboardCycleState(dash.cycle?.state)
+  const cycleState = overdue ? t.con_dash_file_overdue : dashboardCycleState(dash.cycle?.state, t)
   const cycleSkin = overdue
     ? tone('clay')
     : dash.cycle?.state === 'closed'
@@ -261,65 +266,65 @@ function SponsorDashboardView() {
   const nextStep =
     batch?.status === 'draft' && can('BATCH_AUTHORISE')
       ? {
-          title: `Batch for ${periodLabel(batch.payrollMonth)} waiting for authorisation`,
-          sub: 'You are the checker — a maker built this, and only a different approver can sign it off.',
-          action: 'Authorise the batch',
+          title: fill(t.con_dash_ns_auth_title, {period: periodLabel(batch.payrollMonth)}),
+          sub: t.con_dash_ns_auth_sub,
+          action: t.con_dash_ns_auth_action,
           to: 'upload' as const,
         }
       : batch?.status === 'draft' && can('BATCH_BUILD')
         ? {
-            title: `Draft batch for ${periodLabel(batch.payrollMonth)} is waiting for an approver`,
-            sub: 'Built and waiting. The checker cannot be the person who built it.',
-            action: 'Open the batch panel',
+            title: fill(t.con_dash_ns_draft_title, {period: periodLabel(batch.payrollMonth)}),
+            sub: t.con_dash_ns_draft_sub,
+            action: t.con_att_open_batch,
             to: 'upload' as const,
           }
         : batch?.status === 'authorised' && can('BATCH_BUILD')
           ? {
-              title: `Authorised batch for ${periodLabel(batch.payrollMonth)} is ready to send`,
-              sub: 'Authorised and waiting. Next: send the deduction instruction to IPPIS.',
-              action: 'Send the deduction instruction',
+              title: fill(t.con_dash_ns_send_title, {period: periodLabel(batch.payrollMonth)}),
+              sub: t.con_dash_ns_send_sub,
+              action: t.con_dash_ns_send_action,
               to: 'upload' as const,
             }
           : batch?.status === 'submitted'
             ? {
-                title: 'Sent to IPPIS — waiting for the return file',
-                sub: `The ${periodLabel(batch.payrollMonth)} instruction is with IPPIS. The return file arrives on its own; the manual upload lives on Remittances.`,
-                action: 'Open Remittances',
+                title: t.con_att_sent_return,
+                sub: fill(t.con_dash_ns_sent_sub, {period: periodLabel(batch.payrollMonth)}),
+                action: t.con_att_open_remit,
                 to: 'remit' as const,
               }
             : batch?.status === 'remitted'
               ? {
-                  title: 'Return file received — ready to reconcile',
-                  sub: `The ${periodLabel(batch.payrollMonth)} return is in. Reconcile the batch to account for every line.`,
-                  action: 'Open the batch panel',
+                  title: t.con_cycle_returned,
+                  sub: fill(t.con_dash_ns_remit_sub, {period: periodLabel(batch.payrollMonth)}),
+                  action: t.con_att_open_batch,
                   to: 'upload' as const,
                 }
               : batch?.status === 'reconciled' && dash.exceptions.open > 0
                 ? {
-                    title: `Reconciled — ${dash.exceptions.open} exceptions to clear`,
-                    sub: 'Every line is accounted for. Clear the exceptions before the month can close.',
-                    action: 'Open reconciliation',
+                    title: fill(t.con_dash_ns_recon_title, {n: String(dash.exceptions.open)}),
+                    sub: t.con_dash_ns_recon_sub,
+                    action: t.con_att_open_recon,
                     to: 'recon' as const,
                   }
                 : batch?.status === 'reconciled' && can('CYCLE_CLOSE')
                   ? {
-                      title: `${periodLabel(batch.payrollMonth)} reconciled — ready to finish and close`,
-                      sub: 'No exceptions are open. Finishing the month tells every member their contribution cleared.',
-                      action: 'Open reconciliation',
+                      title: fill(t.con_dash_ns_close_title, {period: periodLabel(batch.payrollMonth)}),
+                      sub: t.con_dash_ns_close_sub,
+                      action: t.con_att_open_recon,
                       to: 'recon' as const,
                     }
                   : !batch && can('BATCH_BUILD')
                     ? {
-                        title: 'Build this month’s batch',
-                        sub: 'From the mandate register — one batch per MDA per month, built once.',
-                        action: 'Build the batch',
+                        title: t.con_dash_ns_build_title,
+                        sub: t.con_dash_ns_build_sub,
+                        action: t.con_dash_ns_build_action,
                         to: 'upload' as const,
                       }
                     : can('MEMBERS_MANAGE')
                       ? {
-                          title: 'New starters to enrol',
-                          sub: 'Workers who were invited and have not joined yet — enrol them with HR assistance.',
-                          action: 'Add or remove members',
+                          title: t.con_dash_ns_starters_title,
+                          sub: t.con_dash_ns_starters_sub,
+                          action: t.con_nav_add_remove,
                           to: 'members' as const,
                         }
                       : null
@@ -340,18 +345,18 @@ function SponsorDashboardView() {
   const stats = [
     {
       v: dash.roster.members.toLocaleString('en-NG'),
-      k: 'Members on this sponsor', tag: 'ROSTER', icon: 'ph ph-users-three', alert: false,
+      k: t.con_dash_stat_members, tag: t.con_dash_tag_roster, icon: 'ph ph-users-three', alert: false,
     },
-    { v: millions(dash.cycle?.scheduledMinor), k: `Scheduled for ${monthName(dash.cycle?.period)}`, tag: 'SCHEDULED', icon: 'ph ph-arrow-up-right', alert: false },
+    { v: millions(dash.cycle?.scheduledMinor), k: fill(t.con_dash_stat_sched, {month: monthName(dash.cycle?.period)}), tag: t.con_dash_tag_sched, icon: 'ph ph-arrow-up-right', alert: false },
     {
       v: hasReturn ? returnedPct : '—',
-      k: hasReturn ? `Returned in the ${monthName(dash.cycle?.period)} file` : 'No file returned yet',
-      tag: 'RETURNED', icon: 'ph ph-file-text', alert: overdue,
+      k: hasReturn ? fill(t.con_dash_stat_returned, {month: monthName(dash.cycle?.period)}) : t.con_dash_stat_nofile,
+      tag: t.con_dash_tag_returned, icon: 'ph ph-file-text', alert: overdue,
     },
     {
       v: overdue ? scheduled.toLocaleString('en-NG') : exceptions,
-      k: overdue ? 'Members waiting on the file' : 'Exceptions to clear',
-      tag: 'EXCEPTIONS', icon: 'ph ph-warning-diamond', alert: true,
+      k: overdue ? t.con_dash_stat_waiting : t.con_dash_stat_exceptions,
+      tag: t.con_dash_tag_exc, icon: 'ph ph-warning-diamond', alert: true,
     },
   ]
 
@@ -365,15 +370,15 @@ function SponsorDashboardView() {
 
   const tasks = [
     {
-      title: 'Clear the exceptions queue',
-      sub: 'Blocks the next payroll run',
+      title: t.con_dash_task_clear,
+      sub: t.con_dash_task_clear_sub,
       count: exceptions,
       icon: 'ph ph-git-diff', skin: tone('clay'),
       to: 'recon' as const,
     },
     {
-      title: 'Members with no beneficiary',
-      sub: 'Chase before annual confirmation',
+      title: t.con_dash_task_nobene,
+      sub: t.con_dash_task_nobene_sub,
       count: String(dash.roster.withoutBeneficiary),
       icon: 'ph ph-user-minus', skin: tone('ochre'), to: 'roster' as const,
     },
@@ -382,11 +387,11 @@ function SponsorDashboardView() {
     ...(roster
       ? [
           {
-            title: 'New starters to enrol',
+            title: t.con_dash_ns_starters_title,
             sub:
-              `Invited, not yet enrolled` +
-              (declinedCount > 0 ? ` · ${declinedCount} declined — recorded, not chased` : '') +
-              (roster.members.length >= 200 ? ' · first 200 shown' : ''),
+              t.con_dash_task_starters_sub +
+              (declinedCount > 0 ? fill(t.con_dash_task_declined, {n: String(declinedCount)}) : '') +
+              (roster.members.length >= 200 ? t.con_dash_task_first200 : ''),
             count: String(invitedCount),
             icon: 'ph ph-user-plus', skin: tone('green'), to: 'roster' as const,
           },
@@ -399,36 +404,36 @@ function SponsorDashboardView() {
      anything be reconciled. */
   const sent = dayFirst(dash.cycle?.sentAt)
   const returned = dayFirst(dash.cycle?.returnedAt)
-  const scheduledLine = `${scheduled.toLocaleString('en-NG')} members · ${naira(dash.cycle?.scheduledMinor)}`
+  const scheduledLine = fill(t.con_dash_sched_line, {members: scheduled.toLocaleString('en-NG'), amount: naira(dash.cycle?.scheduledMinor)})
 
   const cycle = [
-    { title: 'Schedule sent', sub: scheduledLine, when: sent, done: true },
+    { title: t.con_cycle_sent, sub: scheduledLine, when: sent, done: true },
     {
-      title: `With ${profile.destShort}`,
-      sub: 'No API — the file sits on a desk for the month',
-      when: hasReturn ? `${sent}–${returned}` : `since ${sent}`,
+      title: fill(t.con_dash_cycle_with, {dest: profile.destShort}),
+      sub: t.con_dash_cycle_desk,
+      when: hasReturn ? `${sent}–${returned}` : fill(t.con_dash_when_since, {date: sent}),
       done: true,
     },
     {
-      title: overdue ? 'Return file overdue' : hasReturn ? 'Return file received' : 'Return file not received yet',
+      title: overdue ? t.con_dash_cycle_overdue : hasReturn ? t.con_dash_cycle_received : t.con_dash_cycle_not_received,
       sub: overdue
-        ? 'Chased twice · nothing back'
+        ? t.con_dash_cycle_chased
         : hasReturn
           ? monthRemit
-            ? `${monthRemit.creditedCount.toLocaleString('en-NG')} deductions · ${dash.exceptions.byKind.unmatched ?? 0} with no matching member`
-            : 'Counting what arrived…'
-          : 'Waiting for IPPIS to send the return file',
-      when: overdue ? 'overdue' : hasReturn ? returned : 'pending',
+            ? fill(t.con_dash_cycle_credited, {n: monthRemit.creditedCount.toLocaleString('en-NG'), m: String(dash.exceptions.byKind.unmatched ?? 0)})
+            : t.con_dash_cycle_counting
+          : t.con_dash_cycle_waiting,
+      when: overdue ? t.con_dash_when_overdue : hasReturn ? returned : t.con_dash_when_pending,
       done: hasReturn && !overdue,
     },
     {
-      title: 'Reconciled and members told',
+      title: t.con_dash_cycle_reconciled,
       sub: overdue
-        ? 'Cannot start until the file arrives'
+        ? t.con_dash_cycle_blocked_file
         : hasReturn
-          ? `Blocked until the ${dash.exceptions.open} exceptions are cleared`
-          : 'Cannot start until the return file arrives',
-      when: 'pending', done: false,
+          ? fill(t.con_dash_cycle_blocked_exc, {n: String(dash.exceptions.open)})
+          : t.con_dash_cycle_blocked_return,
+      when: t.con_dash_when_pending, done: false,
     },
   ]
 
@@ -440,8 +445,13 @@ function SponsorDashboardView() {
             {dash.sponsor.name} · {monthName(dash.cycle?.period)}
           </PageTitle>
           <PageSub style={{ lineHeight: 1.5 }}>
-            {dash.sponsor.railCode} · Schedule sent {dayFirst(dash.cycle?.sentAt)} · return file{' '}
-            {hasReturn ? `received ${dayFirst(dash.cycle?.returnedAt)}` : 'still outstanding'}
+            {fill(t.con_dash_sub, {
+              rail: dash.sponsor.railCode,
+              sent: dayFirst(dash.cycle?.sentAt),
+              returned: hasReturn
+                ? fill(t.con_dash_when_received, { date: dayFirst(dash.cycle?.returnedAt) })
+                : t.con_dash_when_outstanding,
+            })}
           </PageSub>
         </div>
         <div
@@ -453,12 +463,12 @@ function SponsorDashboardView() {
           <Icon name={overdue ? 'ph-fill ph-warning-circle' : dash.cycle?.state === 'closed' ? 'ph-fill ph-check-circle' : 'ph-fill ph-circle-notch'} size={17} color={cycleSkin.ic} />
           <div>
             <div style={{ fontSize: 12.5, fontWeight: 700, color: cycleSkin.fg }}>{cycleState}</div>
-            <Mono size={10} color={C.faint}>{periodLabel(dash.cycle?.period)} CYCLE</Mono>
+            <Mono size={10} color={C.faint}>{periodLabel(dash.cycle?.period)} {t.con_dash_cycle_word}</Mono>
           </div>
         </div>
       </div>
 
-      {failed && <NotLive what="This cycle" />}
+      {failed && <NotLive what={t.sh_notlive_what_cycle} />}
 
       {nextStep && (
         <div
@@ -510,7 +520,7 @@ function SponsorDashboardView() {
         <MonthlyContributionsChart sponsorId={dash.sponsor.id} />
       </div>
 
-      <Kicker size={9.5} style={{ marginTop: 26 }}>NEEDS YOU THIS WEEK</Kicker>
+      <Kicker size={9.5} style={{ marginTop: 26 }}>{t.con_dash_needs_week}</Kicker>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(250px,1fr))', gap: 9, marginTop: 9 }}>
         {tasks.map((task) => (
           <button
@@ -537,7 +547,7 @@ function SponsorDashboardView() {
         }}
       >
         <div>
-          <Kicker size={9.5}>DEDUCTION CYCLE · {monthName(dash.cycle?.period).toUpperCase()}</Kicker>
+          <Kicker size={9.5}>{fill(t.con_dash_cycle_kicker, { month: monthName(dash.cycle?.period).toUpperCase() })}</Kicker>
           <Panel pad={16} style={{ marginTop: 9 }}>
             {cycle.map((c, i) => {
               const last = i === cycle.length - 1
@@ -576,7 +586,7 @@ function SponsorDashboardView() {
                 onClick={() => go('remit')}
               >
                 <Icon name="ph ph-receipt" size={16} />
-                Remittances
+                {t.con_nav_remit}
               </button>
               <button
                 type="button"
@@ -585,11 +595,11 @@ function SponsorDashboardView() {
                 onClick={() => go('recon')}
               >
                 <Icon name="ph ph-git-diff" size={16} />
-                Open reconciliation
+                {t.con_att_open_recon}
               </button>
             </div>
             <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 11 }}>
-              {'A federal MDA sends this to the IPPIS unit. One file, one exceptions queue.'}
+              {t.con_dash_footnote}
             </div>
           </Panel>
         </div>
@@ -597,29 +607,6 @@ function SponsorDashboardView() {
       </div>
     </>
   )
-}
-
-/**
- * The badge, in plain words: the cycle's own state, never a hardcoded
- * label. A cycle that has only been sent is "Schedule sent", not
- * "Reconciling": nothing has been reconciled yet, and no return has
- * arrived to reconcile.
- */
-function dashboardCycleState(state: string | undefined): string {
-  switch (state) {
-    case 'draft':
-      return 'Draft'
-    case 'sent':
-      return 'Schedule sent'
-    case 'awaiting_return':
-      return 'Waiting for the return file'
-    case 'reconciling':
-      return 'Reconciling'
-    case 'closed':
-      return 'Closed'
-    default:
-      return state ? titleCase(state) : 'No cycle yet'
-  }
 }
 
 /** "₦21.0m" — the scale a cycle is read at, not the kobo it is stored in. */

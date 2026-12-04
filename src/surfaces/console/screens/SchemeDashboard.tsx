@@ -7,6 +7,7 @@ import { NotLive, dayFirst, monthName, naira, periodLabel, titleCase, useLive } 
 import { C } from '../../../theme/tokens'
 import { tone } from '../data'
 import { useConsole } from '../state'
+import { useT } from '../../../i18n'
 
 /**
  * The scheme-wide dashboard for CSP operations: the whole scheme, all MDAs.
@@ -20,13 +21,14 @@ import { useConsole } from '../state'
  * exceptions are the number that needs work.
  */
 export function SchemeDashboardView({ onPickMda }: { onPickMda?: () => void } = {}) {
+  const t = useT()
   const { activeSponsorId, go, selectSponsor } = useConsole()
   const { data: scheme, failed } = useLive(useSchemeDashboard())
   if (!scheme) {
     return (
       <>
         <PageTitle>Scheme overview</PageTitle>
-        {failed ? <NotLive what="This overview" /> : <PageSub>Loading…</PageSub>}
+        {failed ? <NotLive what={t.sh_notlive_what_overview} /> : <PageSub>{t.loading}</PageSub>}
       </>
     )
   }
@@ -98,7 +100,7 @@ export function SchemeDashboardView({ onPickMda }: { onPickMda?: () => void } = 
         </div>
       </div>
 
-      {failed && <NotLive what="This overview" />}
+      {failed && <NotLive what={t.sh_notlive_what_overview} />}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(158px,1fr))', gap: 10, marginTop: 20 }}>
         {stats.map((s) => (

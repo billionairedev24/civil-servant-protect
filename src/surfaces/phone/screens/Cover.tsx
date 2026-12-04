@@ -1,7 +1,7 @@
 import { friendly } from '../../../api/problems'
 import { Icon } from '../../../components/Icon'
 import { Mono, ScreenTitle, Sub } from '../../../components/primitives'
-import { EN_ONLY, fill } from '../../../i18n'
+import { fill, type Strings } from '../../../i18n'
 import {
   useBeneficiaries, useCard, useConfirmBeneficiaries, useDependants, useSchedule, useSummary,
 } from '../../../api/queries'
@@ -26,7 +26,7 @@ export function ProtectionCardScreen() {
     return (
       <Screen scroll>
         <ScreenTitle style={{ paddingTop: 12 }}>{t.card_title}</ScreenTitle>
-        {failed ? <NotLive what="Your card" /> : <Sub>Loading…</Sub>}
+        {failed ? <NotLive what={t.sh_notlive_what_card} /> : <Sub>{t.loading}</Sub>}
       </Screen>
     )
   }
@@ -38,7 +38,7 @@ export function ProtectionCardScreen() {
       {/* A card that could not be refreshed still opens at a hospital gate —
           that is the point of an offline token — so this says the figures are
           not live rather than hiding the card. */}
-      {failed && <NotLive what="Your card" />}
+      {failed && <NotLive what={t.sh_notlive_what_card} />}
 
       <div
         style={{
@@ -179,7 +179,7 @@ export function BenefitsScreen() {
     return (
       <Screen scroll>
         <ScreenTitle style={{ paddingTop: 12 }}>{t.cover_title}</ScreenTitle>
-        {failed ? <NotLive what="This schedule" /> : <Sub>Loading…</Sub>}
+        {failed ? <NotLive what={t.sh_notlive_what_schedule} /> : <Sub>{t.loading}</Sub>}
       </Screen>
     )
   }
@@ -196,7 +196,7 @@ export function BenefitsScreen() {
     <Screen scroll>
       <ScreenTitle style={{ paddingTop: 12 }}>{t.cover_title}</ScreenTitle>
       <Sub>{t.cover_sub}</Sub>
-      {failed && <NotLive what="This schedule" />}
+      {failed && <NotLive what={t.sh_notlive_what_schedule} />}
 
       <div style={{ marginTop: 14 }}>
         {plan?.benefits.map((benefit) => (
@@ -208,7 +208,7 @@ export function BenefitsScreen() {
             }}
           >
             <div style={{ fontSize: 15, fontWeight: 500 }}>
-              {t.sched[BENEFIT_LABEL_INDEX[benefit.key]] ?? benefit.key.replace(/_/g, ' ')}
+              {t.sched[BENEFIT_LABEL_INDEX[benefit.key]] ?? t.sh_unknown_benefit}
             </div>
             <div
               style={{
@@ -242,7 +242,7 @@ export function BeneficiariesScreen() {
     return (
       <Screen scroll>
         <ScreenTitle style={{ paddingTop: 12 }}>{t.benes_title}</ScreenTitle>
-        {failed ? <NotLive what="Who you have named" /> : <Sub>Loading…</Sub>}
+        {failed ? <NotLive what={t.sh_notlive_what_named} /> : <Sub>{t.loading}</Sub>}
       </Screen>
     )
   }
@@ -255,7 +255,7 @@ export function BeneficiariesScreen() {
     <Screen scroll>
       <ScreenTitle style={{ paddingTop: 12 }}>{t.benes_title}</ScreenTitle>
       <Sub>{t.benes_sub}</Sub>
-      {failed && <NotLive what="Who you have named" />}
+      {failed && <NotLive what={t.sh_notlive_what_named} />}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 9, marginTop: 16 }}>
         {shown.map((b) => (
@@ -267,7 +267,7 @@ export function BeneficiariesScreen() {
                   {/* No number on file is its own fact — this screen exists so a
                       benefit officer can reach these people, and an em dash says
                       "we cannot" where a blank says nothing. */}
-                  {b.relation} · {b.msisdn ?? EN_ONLY.benes_no_number}
+                  {b.relation} · {b.msisdn ?? t.benes_no_number}
                 </div>
               </div>
               <div style={{ fontSize: 21, fontWeight: 700, color: C.g }}>{b.sharePct}%</div>
@@ -293,10 +293,10 @@ export function BeneficiariesScreen() {
           <Icon name="ph ph-calendar-check" size={19} color={C.ochre} />
           <span style={{ flex: 1 }}>
             <span style={{ display: 'block', fontSize: 14, fontWeight: 600, color: C.ochreInk }}>
-              {EN_ONLY.beneconf_due_card}
+              {t.beneconf_due_card}
             </span>
             <span style={{ display: 'block', fontSize: 12.5, lineHeight: 1.4, color: C.ochre, marginTop: 2 }}>
-              {EN_ONLY.beneconf_due_card_sub}
+              {t.beneconf_due_card_sub}
             </span>
           </span>
           <Icon name="ph ph-caret-right" size={15} color={C.ochre} />
@@ -304,7 +304,7 @@ export function BeneficiariesScreen() {
 
         <div style={{ fontSize: 14.5, fontWeight: 600 }}>{t.shares_title}</div>
         <div style={{ fontSize: 13, lineHeight: 1.5, color: C.mut, marginTop: 3 }}>
-          {shareSummary(shown)}
+          {shareSummary(shown, t)}
         </div>
       </div>
 
@@ -326,13 +326,13 @@ export function BeneficiariesScreen() {
 
 /** Annual re-confirmation. Runs once a year against the payroll cycle. */
 export function BeneConfirmScreen() {
-  const { go } = usePhone()
+  const { t, go } = usePhone()
   const { data: nominated, failed } = useLive(useBeneficiaries())
   const confirm = useConfirmBeneficiaries()
   if (!nominated) {
     return (
       <Screen scroll>
-        {failed ? <NotLive what="Who you have named" /> : <Sub>Loading…</Sub>}
+        {failed ? <NotLive what={t.sh_notlive_what_named} /> : <Sub>{t.loading}</Sub>}
       </Screen>
     )
   }
@@ -348,7 +348,7 @@ export function BeneConfirmScreen() {
       // check exists to find — a benefit officer with no number has to trace a
       // grieving family through an HR office.
       ok: b.msisdn !== null,
-      note: b.msisdn !== null ? EN_ONLY.beneconf_named_since : EN_ONLY.beneconf_unreachable,
+      note: b.msisdn !== null ? t.beneconf_named_since : t.beneconf_unreachable,
     }))
 
   /* Confirming is a write, so it gets the two states a write needs: it cannot
@@ -367,16 +367,16 @@ export function BeneConfirmScreen() {
           color={C.ochre}
           style={{ letterSpacing: '.1em', border: `1px solid ${C.ochreBorder}`, borderRadius: 5, padding: '3px 7px' }}
         >
-          {EN_ONLY.beneconf_badge}
+          {t.beneconf_badge}
         </Mono>
-        <Mono size={10.5} color={C.faint}>{EN_ONLY.beneconf_due}</Mono>
+        <Mono size={10.5} color={C.faint}>{t.beneconf_due}</Mono>
       </div>
 
       <div style={{ fontSize: 23, fontWeight: 700, letterSpacing: '-.02em', marginTop: 10, textWrap: 'balance' }}>
-        {EN_ONLY.beneconf_title}
+        {t.beneconf_title}
       </div>
-      <div style={{ fontSize: 14.5, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>{EN_ONLY.beneconf_sub}</div>
-      {failed && <NotLive what="Who you have named" />}
+      <div style={{ fontSize: 14.5, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>{t.beneconf_sub}</div>
+      {failed && <NotLive what={t.sh_notlive_what_named} />}
 
       <div style={{ marginTop: 20, display: 'flex', flexDirection: 'column', gap: 9 }}>
         {rows.map(({ b, ok, note }) => (
@@ -385,7 +385,7 @@ export function BeneConfirmScreen() {
               <div>
                 <div style={{ fontSize: 16, fontWeight: 600 }}>{b.name}</div>
                 <div style={{ fontSize: 13, color: C.mut, marginTop: 2 }}>
-                  {b.relation} · {b.msisdn ?? EN_ONLY.benes_no_number}
+                  {b.relation} · {b.msisdn ?? t.benes_no_number}
                 </div>
               </div>
               <div style={{ fontSize: 21, fontWeight: 700, color: C.g }}>{b.sharePct}%</div>
@@ -412,9 +412,9 @@ export function BeneConfirmScreen() {
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <Icon name="ph-fill ph-info" size={17} color={C.ochre} />
-          <div style={{ fontSize: 13.5, fontWeight: 700, color: C.ochreInk }}>{EN_ONLY.beneconf_ignore_title}</div>
+          <div style={{ fontSize: 13.5, fontWeight: 700, color: C.ochreInk }}>{t.beneconf_ignore_title}</div>
         </div>
-        <div style={{ fontSize: 13, lineHeight: 1.55, color: C.ochre, marginTop: 5 }}>{EN_ONLY.beneconf_ignore_body}</div>
+        <div style={{ fontSize: 13, lineHeight: 1.55, color: C.ochre, marginTop: 5 }}>{t.beneconf_ignore_body}</div>
       </div>
 
       {confirm.isError && (
@@ -428,8 +428,8 @@ export function BeneConfirmScreen() {
           <Icon name="ph-fill ph-warning-circle" size={17} color={C.clay} />
           <span style={{ fontSize: 13, lineHeight: 1.45, color: C.clayInk }}>
             {confirm.error instanceof Error
-              ? friendly(confirm.error, 'That could not be saved.')
-              : 'We could not record that. Try again.'}
+              ? friendly(confirm.error, t.ph_beneconf_save_failed)
+              : t.ph_beneconf_not_recorded}
           </span>
         </div>
       )}
@@ -442,14 +442,14 @@ export function BeneConfirmScreen() {
           disabled={confirm.isPending}
           onClick={yes}
         >
-          {confirm.isPending ? '…' : EN_ONLY.beneconf_yes}
+          {confirm.isPending ? '…' : t.beneconf_yes}
         </button>
         <button type="button" className="btn btn-md btn-secondary" style={{ width: '100%' }} onClick={() => go('benes')}>
-          {EN_ONLY.beneconf_changed}
+          {t.beneconf_changed}
         </button>
       </div>
       <div style={{ marginTop: 12, textAlign: 'center', fontSize: 12.5, lineHeight: 1.5, color: C.faint }}>
-        {EN_ONLY.beneconf_footnote}
+        {t.beneconf_footnote}
       </div>
     </Screen>
   )
@@ -471,7 +471,7 @@ export function FamilyScreen() {
     return (
       <Screen scroll>
         <ScreenTitle style={{ paddingTop: 12 }}>{t.fam_title}</ScreenTitle>
-        {failed ? <NotLive what="Your family benefit" /> : <Sub>Loading…</Sub>}
+        {failed ? <NotLive what={t.sh_notlive_what_family_benefit} /> : <Sub>{t.loading}</Sub>}
       </Screen>
     )
   }
@@ -480,7 +480,7 @@ export function FamilyScreen() {
     <Screen scroll>
       <ScreenTitle style={{ paddingTop: 12 }}>{t.fam_title}</ScreenTitle>
       <Sub>{t.fam_sub}</Sub>
-      {failed && <NotLive what="Your family benefit" />}
+      {failed && <NotLive what={t.sh_notlive_what_family_benefit} />}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 9, marginTop: 16 }}>
         {family.dependants.map((d) => (
@@ -534,14 +534,14 @@ export function FamilyScreen() {
  * Derived from the set, because the member looking at this screen is the one
  * whose family it describes.
  */
-function shareSummary(people: { name: string; sharePct: number }[]): string {
+function shareSummary(people: { name: string; sharePct: number }[], t: Strings): string {
   const paid = people.filter((b) => b.sharePct > 0)
   const unpaid = people.filter((b) => b.sharePct === 0)
   const total = paid.reduce((sum, b) => sum + b.sharePct, 0)
 
-  if (unpaid.length === 1) return fill(EN_ONLY.benes_unshared_one, { name: unpaid[0].name })
+  if (unpaid.length === 1) return fill(t.beneconf_unshared_one, { name: unpaid[0].name })
   if (unpaid.length > 1) {
-    return fill(EN_ONLY.benes_unshared_many, { names: unpaid.map((b) => b.name).join(', ') })
+    return fill(t.beneconf_unshared_many, { names: unpaid.map((b) => b.name).join(', ') })
   }
   if (paid.length === 0) return 'Nobody is named yet. A benefit request cannot be paid until someone is.'
   // "60% + 40% = 100%". A total that is not 100 is worth showing as the sum it

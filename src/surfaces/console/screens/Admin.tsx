@@ -11,7 +11,7 @@ import {
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
 import { C } from '../../../theme/tokens'
-import { REPORTS, tone } from '../data'
+import { reports, tone } from '../data'
 import { useConsole } from '../state'
 import {
   useAuditTrail, useConsoleUsers, useReport, useResetDemoData, useSponsorDashboard, useStuckIntegrationCalls,
@@ -19,6 +19,7 @@ import {
 import { useAuth } from '../../../api/auth'
 import { LONG_MONTHS, NotLive, dayFirst, useLive } from '../../../api/live'
 import { initialsOf } from '../../../api/format'
+import { useT } from '../../../i18n'
 
 /**
  * When somebody was last here, in the words an admin uses.
@@ -36,6 +37,7 @@ function lastSeen(at: string | null): string {
 }
 
 export function ConsoleSettings() {
+  const t = useT()
   const { activeSponsorId, profile, sponsor } = useConsole()
   const { can, session } = useAuth()
   /* The demo reset below is scheme operations only: the permission alone
@@ -59,7 +61,7 @@ export function ConsoleSettings() {
     return (
       <>
         <PageTitle>Users and audit trail — read-only</PageTitle>
-        {trailFailed ? <NotLive what="This audit trail" /> : <PageSub>Loading…</PageSub>}
+        {trailFailed ? <NotLive what={t.sh_notlive_what_audit_trail} /> : <PageSub>{t.loading}</PageSub>}
       </>
     )
   }
@@ -85,7 +87,7 @@ export function ConsoleSettings() {
         Roles are read-only here — this lists who can do what; it cannot grant or change a role.
       </div>
 
-      {mayManageRoles && peopleFailed && <NotLive what="This list" />}
+      {mayManageRoles && peopleFailed && <NotLive what={t.sh_notlive_what_list} />}
 
       {people && (
         <>
@@ -449,6 +451,7 @@ const PRESETS: { id: Exclude<RangePreset, 'custom'>; label: string }[] = [
 ]
 
 export function ConsoleReports() {
+  const t = useT()
   const { activeSponsorId, isBackOffice, selectSponsor } = useConsole()
   const { data: dash } = useLive(useSponsorDashboard(activeSponsorId || undefined))
   const sponsorId = dash?.sponsor.id ?? ''
@@ -669,7 +672,7 @@ export function ConsoleReports() {
           marginTop: 9,
         }}
       >
-        {REPORTS.map((rp) => {
+        {reports(t).map((rp) => {
           const skin = tone(rp.tone)
           return (
             <div
@@ -747,6 +750,7 @@ function ageOf(startedAt: string): string {
  */
 export function ConsoleStuckCalls() {
   const { session } = useAuth()
+  const t = useT()
   const { data, failed } = useLive(useStuckIntegrationCalls())
   const isOps = session?.role === 'csp_admin'
 
@@ -777,7 +781,7 @@ export function ConsoleStuckCalls() {
     return (
       <>
         <PageTitle>Stuck integration calls</PageTitle>
-        {failed ? <NotLive what="This list" /> : <PageSub>Loading…</PageSub>}
+        {failed ? <NotLive what={t.sh_notlive_what_list} /> : <PageSub>{t.loading}</PageSub>}
       </>
     )
   }
@@ -805,7 +809,7 @@ export function ConsoleStuckCalls() {
         </div>
       </div>
 
-      {failed && <NotLive what="This list" />}
+      {failed && <NotLive what={t.sh_notlive_what_list} />}
 
       <Kicker size={9.5} style={{ marginTop: 24 }}>
         {data.calls.length > 0 ? `${data.calls.length} STUCK OR FAILED` : 'NOTHING STUCK'}

@@ -16,6 +16,7 @@ import { NotLive, dayFirst, naira, periodLabel, titleCase, useLive } from '../..
 import { useAuth } from '../../../api/auth'
 import { initialsOf } from '../../../api/format'
 import type { Enrolled, Leaver, MemberDetail, RosterMember, SponsorBenefitCase } from '../../../api/types'
+import { useT } from '../../../i18n'
 
 /**
  * What a member's month looks like, as a row.
@@ -183,6 +184,7 @@ const ROSTER_FILTER_KEYS = ['all', 'paid', 'not_deducted', 'no_beneficiary'] as 
 
 export function ConsoleRoster() {
   const { rfilter, activeSponsorId, set, go } = useConsole()
+  const t = useT()
   const { can } = useAuth()
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(0)
@@ -209,7 +211,7 @@ export function ConsoleRoster() {
     return (
       <>
         <PageTitle>Members</PageTitle>
-        {failed ? <NotLive what="This roster" /> : <PageSub>Loading…</PageSub>}
+        {failed ? <NotLive what={t.sh_notlive_what_roster} /> : <PageSub>{t.loading}</PageSub>}
       </>
     )
   }
@@ -294,7 +296,7 @@ export function ConsoleRoster() {
         })}
       </div>
 
-      {failed && <NotLive what="This roster" />}
+      {failed && <NotLive what={t.sh_notlive_what_roster} />}
 
       <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 7 }}>
         {shown.map((m) => {
@@ -860,6 +862,7 @@ function LeftNote({ leaver }: { leaver: Leaver }) {
  * asked for one — so the screen no longer says so.
  */
 export function ConsoleBenefitCases() {
+  const t = useT()
   const { activeSponsorId } = useConsole()
   const { data: dash } = useLive(useSponsorDashboard(activeSponsorId || undefined))
   const { data: cases, failed } = useLive(useSponsorBenefitCases(dash?.sponsor.id ?? ''))
@@ -867,7 +870,7 @@ export function ConsoleBenefitCases() {
     return (
       <>
         <PageTitle>Benefit cases — my ministry (read-only)</PageTitle>
-        {failed ? <NotLive what="These benefit cases" /> : <PageSub>Loading…</PageSub>}
+        {failed ? <NotLive what={t.sh_notlive_what_benefit_cases} /> : <PageSub>{t.loading}</PageSub>}
       </>
     )
   }
@@ -914,7 +917,7 @@ export function ConsoleBenefitCases() {
         ))}
       </div>
 
-      {failed && <NotLive what="These benefit cases" />}
+      {failed && <NotLive what={t.sh_notlive_what_benefit_cases} />}
 
       <Kicker size={9.5} style={{ marginTop: 24 }}>OPEN BENEFIT CASES ON YOUR MEMBERS</Kicker>
       <div style={{ marginTop: 9, display: 'flex', flexDirection: 'column', gap: 8 }}>

@@ -1,4 +1,5 @@
 import { createMMKV } from 'react-native-mmkv'
+import { LANGS, type Lang } from '../../src/i18n'
 import type { TokenStore } from '../../src/api/client'
 import type { JoiningResolved, MemberSummary } from '../../src/api/types'
 
@@ -17,6 +18,32 @@ const store = createMMKV({ id: 'csp' })
 const CARD_KEY = 'card.summary'
 const QR_KEY = 'card.qr'
 const JOINING_KEY = 'joining'
+const LANG_KEY = 'lang'
+
+/**
+ * The member's language, kept across cold starts.
+ *
+ * Read synchronously on the first render, like the card — a language that
+ * arrives after the first paint is a screen that flashes English first. An
+ * unknown stored value is treated as no stored value, never trusted.
+ */
+export function readStoredLang(): Lang | null {
+  try {
+    const held = store.getString(LANG_KEY)
+    if (!held) return null
+    return LANGS.some(([code]) => code === held) ? (held as Lang) : null
+  } catch {
+    return null
+  }
+}
+
+export function rememberLang(lang: Lang): void {
+  try {
+    store.set(LANG_KEY, lang)
+  } catch {
+    // A full disk is not a reason to fail the screen that just loaded fine.
+  }
+}
 
 /**
  * A joining in flight, held across the app being closed.

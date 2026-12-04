@@ -3,7 +3,7 @@ import { useSchedule, useSummary } from '../../../src/api/queries'
 import { useLive } from '../../../src/api/live'
 import { BENEFIT_LABEL_INDEX, benefitValue, naira, titleCase } from '../../../src/api/format'
 import { C } from '../../../src/theme/tokens'
-import { useT } from '../../../src/i18n'
+import { fill, useT } from '../../../src/i18n'
 import { Card, Kicker, RecordRow, Screen, Sub, Title } from '../ui'
 
 /**
@@ -22,7 +22,7 @@ export function CoverScreen() {
   if (!summary || !schedule) {
     return (
       <Screen>
-        <Title>Loading…</Title>
+        <Title>{t.loading}</Title>
       </Screen>
     )
   }
@@ -33,10 +33,13 @@ export function CoverScreen() {
     <Screen>
       <Title>{titleCase(summary.benefit.tier)}</Title>
       <Sub>
-        {naira(summary.benefit.contributionMinor)} a month, taken with your salary by {summary.sponsor.shortName}.
+        {fill(t.ph_cover_sub, {
+          amount: naira(summary.benefit.contributionMinor),
+          sponsor: summary.sponsor.shortName,
+        })}
       </Sub>
 
-      <Kicker>WHAT IT PAYS</Kicker>
+      <Kicker>{t.ph_cover_pays_kicker}</Kicker>
       <Card style={{ paddingVertical: 2 }}>
         {plan?.benefits.map((benefit, i) => {
           /*
@@ -45,7 +48,7 @@ export function CoverScreen() {
            * slightly different product, and reading it positionally is how a
            * member sees the wrong name against a real amount.
            */
-          const label = t.sched[BENEFIT_LABEL_INDEX[benefit.key] ?? 0] ?? benefit.key
+          const label = t.sched[BENEFIT_LABEL_INDEX[benefit.key] ?? 0] ?? t.ph_cover_benefit
           return (
             <RecordRow
               key={benefit.key}
@@ -62,7 +65,7 @@ export function CoverScreen() {
           {/* Said plainly, because "—" against a benefit is a promise of
               nothing and zero is a promise to pay nothing — and the two are
               different at a benefit case. */}
-          A dash means this plan does not include that benefit at all.
+          {t.ph_cover_dash_note}
         </Text>
       </View>
     </Screen>

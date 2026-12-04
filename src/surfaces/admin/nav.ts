@@ -1,4 +1,23 @@
+import type { Strings } from '../../i18n'
 import type { ConsoleScreen } from '../console/nav'
+
+/**
+ * A key into the string table — admin nav items carry keys, not display
+ * text, so the admin console renders in the active locale (i18n round,
+ * Dec 2026). The component resolves the key through useT(). Every adm_
+ * key is a plain string, so resolving one always yields a string.
+ */
+export type AdminLabelKey = Extract<keyof Strings, `adm_${string}`>
+
+/** The three nav groups, as ids — the headings are adm_group_* keys. */
+export type AdminGroupId = 'oversight' | 'benefit' | 'scheme'
+
+/** The string-table key for each nav group heading. */
+export const ADMIN_GROUP_KEYS: Record<AdminGroupId, AdminLabelKey> = {
+  oversight: 'adm_group_oversight',
+  benefit: 'adm_group_benefit_cases',
+  scheme: 'adm_group_scheme',
+}
 
 /**
  * The scheme admin console (§8.8): running the scheme across all MDAs —
@@ -15,8 +34,8 @@ import type { ConsoleScreen } from '../console/nav'
  */
 export interface AdminNavItem {
   id: ConsoleScreen
-  label: string
-  group: 'OVERSIGHT' | 'BENEFIT CASES' | 'SCHEME'
+  labelKey: AdminLabelKey
+  group: AdminGroupId
   icon: string
   /** Which live count, if any, rides on this item. */
   badge?: 'recon' | 'claims' | 'assessing'
@@ -31,19 +50,19 @@ export interface AdminNavItem {
 }
 
 export const ADMIN_NAV: readonly AdminNavItem[] = [
-  { id: 'dash', label: 'Dashboard', group: 'OVERSIGHT', icon: 'ph ph-squares-four', needs: 'SPONSOR_READ' },
-  { id: 'upload', label: 'Schedule oversight', group: 'OVERSIGHT', icon: 'ph ph-upload-simple', needs: 'SPONSOR_READ' },
-  { id: 'recon', label: 'Reconciliation oversight', group: 'OVERSIGHT', icon: 'ph ph-git-diff', badge: 'recon', needs: 'SPONSOR_READ' },
-  { id: 'remit', label: 'Remittances', group: 'OVERSIGHT', icon: 'ph ph-receipt', needs: 'SPONSOR_READ' },
-  { id: 'stuck', label: 'Stuck integration calls', group: 'OVERSIGHT', icon: 'ph ph-plug', needs: 'ROLES_MANAGE', role: 'csp_admin' },
+  { id: 'dash', labelKey: 'adm_nav_dashboard', group: 'oversight', icon: 'ph ph-squares-four', needs: 'SPONSOR_READ' },
+  { id: 'upload', labelKey: 'adm_nav_schedule', group: 'oversight', icon: 'ph ph-upload-simple', needs: 'SPONSOR_READ' },
+  { id: 'recon', labelKey: 'adm_nav_recon', group: 'oversight', icon: 'ph ph-git-diff', badge: 'recon', needs: 'SPONSOR_READ' },
+  { id: 'remit', labelKey: 'adm_nav_remit', group: 'oversight', icon: 'ph ph-receipt', needs: 'SPONSOR_READ' },
+  { id: 'stuck', labelKey: 'adm_nav_stuck', group: 'oversight', icon: 'ph ph-plug', needs: 'ROLES_MANAGE', role: 'csp_admin' },
   /*
    * Deciding benefit cases is the scheme admin's queue, not an HR officer's:
    * every MDA's cases, the evidence itself, and the decision. The nav only
    * offers it to an account that holds BENEFIT_CASE_READ_ANY.
    */
-  { id: 'assessing', label: 'Decide benefit cases', group: 'BENEFIT CASES', icon: 'ph ph-gavel', badge: 'assessing', needs: 'BENEFIT_CASE_READ_ANY' },
-  { id: 'settings', label: 'Users and audit trail — read-only', group: 'SCHEME', icon: 'ph ph-sliders-horizontal', needs: 'ROLES_MANAGE' },
-  { id: 'reports', label: 'Reports', group: 'SCHEME', icon: 'ph ph-chart-bar', needs: 'SPONSOR_READ' },
+  { id: 'assessing', labelKey: 'adm_nav_assessing', group: 'benefit', icon: 'ph ph-gavel', badge: 'assessing', needs: 'BENEFIT_CASE_READ_ANY' },
+  { id: 'settings', labelKey: 'adm_nav_settings', group: 'scheme', icon: 'ph ph-sliders-horizontal', needs: 'ROLES_MANAGE' },
+  { id: 'reports', labelKey: 'adm_nav_reports', group: 'scheme', icon: 'ph ph-chart-bar', needs: 'SPONSOR_READ' },
 ]
 
 /**
@@ -71,14 +90,14 @@ export const ADMIN_SCREEN_NEEDS: Record<ConsoleScreen, string | null> = {
   stuck: 'ROLES_MANAGE',
 }
 
-export const ADMIN_GROUPS = ['OVERSIGHT', 'BENEFIT CASES', 'SCHEME'] as const
+export const ADMIN_GROUPS: readonly AdminGroupId[] = ['oversight', 'benefit', 'scheme']
 
 /** A scheme admin is usually at a desk, but the same screens reflow to a phone frame. */
-export const ADMIN_TABS: readonly { label: string; to: ConsoleScreen; icon: string; needs?: string }[] = [
-  { label: 'Home', to: 'dash', icon: 'squares-four', needs: 'SPONSOR_READ' },
-  { label: 'Collect', to: 'recon', icon: 'git-diff', needs: 'SPONSOR_READ' },
-  { label: 'Cases', to: 'assessing', icon: 'gavel', needs: 'BENEFIT_CASE_READ_ANY' },
-  { label: 'More', to: 'settings', icon: 'dots-three-circle', needs: 'ROLES_MANAGE' },
+export const ADMIN_TABS: readonly { labelKey: AdminLabelKey; to: ConsoleScreen; icon: string; needs?: string }[] = [
+  { labelKey: 'adm_tab_home', to: 'dash', icon: 'squares-four', needs: 'SPONSOR_READ' },
+  { labelKey: 'adm_tab_collect', to: 'recon', icon: 'git-diff', needs: 'SPONSOR_READ' },
+  { labelKey: 'adm_tab_cases', to: 'assessing', icon: 'gavel', needs: 'BENEFIT_CASE_READ_ANY' },
+  { labelKey: 'adm_tab_more', to: 'settings', icon: 'dots-three-circle', needs: 'ROLES_MANAGE' },
 ]
 
 /** The route each screen owns under /admin. Screens the nav does not list are

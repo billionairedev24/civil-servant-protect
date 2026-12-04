@@ -1,3 +1,5 @@
+import type { Strings } from '../../i18n/strings'
+
 export type ConsoleScreen =
   | 'dash' | 'upload' | 'recon' | 'exception' | 'remit'
   | 'roster' | 'members' | 'reviews' | 'claims' | 'assessing'
@@ -5,6 +7,11 @@ export type ConsoleScreen =
 
 export interface ConsoleNavItem {
   id: ConsoleScreen
+  /**
+   * The strings-table key for the label — resolved with useT() at the render
+   * site (see navLabel), never rendered raw. Keeps one source of truth for
+   * the label in every locale.
+   */
   label: string
   group: 'COLLECT' | 'PEOPLE' | 'ADMIN'
   icon: string
@@ -12,6 +19,12 @@ export interface ConsoleNavItem {
   badge?: 'recon' | 'claims' | 'schedule' | 'reviews'
   /** A permission the session must hold for this item to appear at all. */
   needs?: string
+}
+
+/** Resolve a nav item's label key against the active locale's strings. */
+export function navLabel(t: Strings, item: { label: string }): string {
+  const v = t[item.label as keyof Strings]
+  return typeof v === 'string' ? v : item.label
 }
 
 /**
@@ -24,16 +37,16 @@ export interface ConsoleNavItem {
  * resolve under /console.
  */
 export const CONSOLE_NAV: readonly ConsoleNavItem[] = [
-  { id: 'dash', label: 'Dashboard', group: 'COLLECT', icon: 'ph ph-squares-four', needs: 'SPONSOR_READ' },
-  { id: 'upload', label: 'Monthly schedule', group: 'COLLECT', icon: 'ph ph-upload-simple', badge: 'schedule', needs: 'SPONSOR_READ' },
-  { id: 'recon', label: 'Reconciliation', group: 'COLLECT', icon: 'ph ph-git-diff', badge: 'recon', needs: 'SPONSOR_READ' },
-  { id: 'remit', label: 'Remittances', group: 'COLLECT', icon: 'ph ph-receipt', needs: 'SPONSOR_READ' },
-  { id: 'roster', label: 'Members', group: 'PEOPLE', icon: 'ph ph-users-three', needs: 'SPONSOR_READ' },
-  { id: 'members', label: 'Add / remove', group: 'PEOPLE', icon: 'ph ph-user-plus', needs: 'MEMBERS_MANAGE' },
-  { id: 'reviews', label: 'Joining review', group: 'PEOPLE', icon: 'ph ph-user-check', badge: 'reviews', needs: 'MEMBERS_MANAGE' },
-  { id: 'claims', label: 'Benefit cases — my ministry (read-only)', group: 'PEOPLE', icon: 'ph ph-first-aid-kit', badge: 'claims', needs: 'SPONSOR_READ' },
-  { id: 'reports', label: 'Reports', group: 'ADMIN', icon: 'ph ph-chart-bar', needs: 'SPONSOR_READ' },
-  { id: 'settings', label: 'Users and audit trail — read-only', group: 'ADMIN', icon: 'ph ph-sliders-horizontal', needs: 'SPONSOR_READ' },
+  { id: 'dash', label: 'con_nav_dashboard', group: 'COLLECT', icon: 'ph ph-squares-four', needs: 'SPONSOR_READ' },
+  { id: 'upload', label: 'con_nav_schedule', group: 'COLLECT', icon: 'ph ph-upload-simple', badge: 'schedule', needs: 'SPONSOR_READ' },
+  { id: 'recon', label: 'con_nav_recon', group: 'COLLECT', icon: 'ph ph-git-diff', badge: 'recon', needs: 'SPONSOR_READ' },
+  { id: 'remit', label: 'con_nav_remit', group: 'COLLECT', icon: 'ph ph-receipt', needs: 'SPONSOR_READ' },
+  { id: 'roster', label: 'con_nav_members', group: 'PEOPLE', icon: 'ph ph-users-three', needs: 'SPONSOR_READ' },
+  { id: 'members', label: 'con_nav_add_remove', group: 'PEOPLE', icon: 'ph ph-user-plus', needs: 'MEMBERS_MANAGE' },
+  { id: 'reviews', label: 'con_nav_reviews', group: 'PEOPLE', icon: 'ph ph-user-check', badge: 'reviews', needs: 'MEMBERS_MANAGE' },
+  { id: 'claims', label: 'con_nav_claims', group: 'PEOPLE', icon: 'ph ph-first-aid-kit', badge: 'claims', needs: 'SPONSOR_READ' },
+  { id: 'reports', label: 'con_nav_reports', group: 'ADMIN', icon: 'ph ph-chart-bar', needs: 'SPONSOR_READ' },
+  { id: 'settings', label: 'con_nav_settings', group: 'ADMIN', icon: 'ph ph-sliders-horizontal', needs: 'SPONSOR_READ' },
 ]
 
 /**
@@ -75,13 +88,20 @@ export function firstAvailableScreen(
 
 export const CONSOLE_GROUPS = ['COLLECT', 'PEOPLE', 'ADMIN'] as const
 
+/** Strings-table key for each nav group heading. */
+export const CONSOLE_GROUP_KEYS: Record<(typeof CONSOLE_GROUPS)[number], keyof Strings> = {
+  COLLECT: 'con_nav_group_collect',
+  PEOPLE: 'con_nav_group_people',
+  ADMIN: 'con_nav_group_admin',
+}
+
 /** An HR officer in a state secretariat is often on a handset, so the same
     screens reflow into a phone frame rather than getting a cut-down app. */
 export const CONSOLE_TABS: readonly { label: string; to: ConsoleScreen; icon: string; needs?: string }[] = [
-  { label: 'Home', to: 'dash', icon: 'squares-four', needs: 'SPONSOR_READ' },
-  { label: 'Collect', to: 'recon', icon: 'git-diff', needs: 'SPONSOR_READ' },
-  { label: 'Members', to: 'roster', icon: 'users-three', needs: 'SPONSOR_READ' },
-  { label: 'More', to: 'reports', icon: 'dots-three-circle', needs: 'SPONSOR_READ' },
+  { label: 'con_nav_tab_home', to: 'dash', icon: 'squares-four', needs: 'SPONSOR_READ' },
+  { label: 'con_nav_tab_collect', to: 'recon', icon: 'git-diff', needs: 'SPONSOR_READ' },
+  { label: 'con_nav_members', to: 'roster', icon: 'users-three', needs: 'SPONSOR_READ' },
+  { label: 'con_nav_tab_more', to: 'reports', icon: 'dots-three-circle', needs: 'SPONSOR_READ' },
 ]
 
 /** The route each console screen owns. The console lives under /console so it

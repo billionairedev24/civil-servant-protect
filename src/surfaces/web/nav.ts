@@ -1,3 +1,5 @@
+import type { StrKey } from '../../i18n/strings'
+
 export type WebScreen =
   | 'signin' | 'kin'
   | 'home' | 'benefits' | 'card' | 'family'
@@ -5,25 +7,31 @@ export type WebScreen =
   | 'claim' | 'track'
   | 'profile'
 
+/** Nav-group heading, resolved through useT() where it renders. */
+export type WebNavGroup =
+  | 'mw_group_access' | 'mw_group_scheme' | 'mw_group_money' | 'mw_group_people'
+  | 'mw_group_benefits' | 'mw_group_admin'
+
 export interface WebNavItem {
   id: WebScreen
-  label: string
-  group: string
+  /** String-table key, resolved through useT() where it renders — never raw English. */
+  labelKey: StrKey
+  group: WebNavGroup
   icon: string
 }
 
 export const WNAV: readonly WebNavItem[] = [
-  { id: 'signin', label: 'Join or verify', group: 'ACCESS', icon: 'ph ph-sign-in' },
-  { id: 'kin', label: 'Request a benefit for someone who died', group: 'ACCESS', icon: 'ph ph-hand-heart' },
-  { id: 'home', label: 'Dashboard', group: 'SCHEME', icon: 'ph ph-squares-four' },
-  { id: 'benefits', label: 'Benefit detail', group: 'SCHEME', icon: 'ph ph-shield-check' },
-  { id: 'card', label: 'Protection card', group: 'SCHEME', icon: 'ph ph-identification-card' },
-  { id: 'family', label: 'Family benefit', group: 'SCHEME', icon: 'ph ph-house-line' },
-  { id: 'contrib', label: 'Contributions', group: 'MONEY', icon: 'ph ph-receipt' },
-  { id: 'benes', label: 'Beneficiaries', group: 'PEOPLE', icon: 'ph ph-users-three' },
-  { id: 'claim', label: 'Request a benefit', group: 'BENEFIT REQUESTS', icon: 'ph ph-first-aid-kit' },
-  { id: 'track', label: 'Track request', group: 'BENEFIT REQUESTS', icon: 'ph ph-git-commit' },
-  { id: 'profile', label: 'Profile + settings', group: 'ADMIN', icon: 'ph ph-user-gear' },
+  { id: 'signin', labelKey: 'mw_nav_join', group: 'mw_group_access', icon: 'ph ph-sign-in' },
+  { id: 'kin', labelKey: 'mw_nav_kin', group: 'mw_group_access', icon: 'ph ph-hand-heart' },
+  { id: 'home', labelKey: 'mw_nav_dashboard', group: 'mw_group_scheme', icon: 'ph ph-squares-four' },
+  { id: 'benefits', labelKey: 'mw_nav_benefits', group: 'mw_group_scheme', icon: 'ph ph-shield-check' },
+  { id: 'card', labelKey: 'mw_nav_card', group: 'mw_group_scheme', icon: 'ph ph-identification-card' },
+  { id: 'family', labelKey: 'fam_title', group: 'mw_group_scheme', icon: 'ph ph-house-line' },
+  { id: 'contrib', labelKey: 'mw_nav_contrib', group: 'mw_group_money', icon: 'ph ph-receipt' },
+  { id: 'benes', labelKey: 'mw_nav_benes', group: 'mw_group_people', icon: 'ph ph-users-three' },
+  { id: 'claim', labelKey: 'make_claim', group: 'mw_group_benefits', icon: 'ph ph-first-aid-kit' },
+  { id: 'track', labelKey: 'mw_nav_track', group: 'mw_group_benefits', icon: 'ph ph-git-commit' },
+  { id: 'profile', labelKey: 'mw_nav_profile', group: 'mw_group_admin', icon: 'ph ph-user-gear' },
 ]
 
 /** Screens that render inside the signed-in app shell. The rest are public
@@ -32,7 +40,9 @@ export const APP_SCREENS: readonly WebScreen[] = [
   'home', 'benefits', 'card', 'family', 'contrib', 'benes', 'claim', 'track', 'profile',
 ]
 
-export const APP_GROUPS = ['SCHEME', 'MONEY', 'PEOPLE', 'BENEFIT REQUESTS', 'ADMIN'] as const
+export const APP_GROUPS: readonly WebNavGroup[] = [
+  'mw_group_scheme', 'mw_group_money', 'mw_group_people', 'mw_group_benefits', 'mw_group_admin',
+]
 
 /** The route each screen owns. */
 export const URLS: Record<WebScreen, string> = {

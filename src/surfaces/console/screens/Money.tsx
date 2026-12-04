@@ -16,12 +16,14 @@ import {
 import { NotLive, dayFirst, naira, periodLabel, useLive } from '../../../api/live'
 import type { IngestResult } from '../../../api/types'
 import { ingestResultBanner } from './Schedule'
+import { useT } from '../../../i18n'
 
 /**
  * Remittances. One transfer covers thousands of members, so the credit alone
  * tells you nothing — it only becomes membership once matched to the return file.
  */
 export function ConsoleRemit() {
+  const t = useT()
   const { profile, activeSponsorId } = useConsole()
   const [page, setPage] = useState(0)
   const pageSize = 8
@@ -53,7 +55,7 @@ export function ConsoleRemit() {
     return (
       <>
         <PageTitle>Remittances and receipts</PageTitle>
-        {failed ? <NotLive what="These payments" /> : <PageSub>Loading…</PageSub>}
+        {failed ? <NotLive what={t.sh_notlive_what_payments} /> : <PageSub>{t.loading}</PageSub>}
       </>
     )
   }
@@ -170,7 +172,7 @@ export function ConsoleRemit() {
         ))}
       </div>
 
-      {failed && <NotLive what="These payments" />}
+      {failed && <NotLive what={t.sh_notlive_what_payments} />}
 
       {!latest && !failed && (
         <Panel pad={18} style={{ marginTop: 20 }}>
@@ -277,7 +279,7 @@ export function ConsoleRemit() {
             onClick={receiveFromExchange}
           >
             <Icon name="ph ph-arrows-left-right" size={16} />
-            {exchangeReturn.isPending ? 'Loading…' : 'Load the return file from IPPIS'}
+            {exchangeReturn.isPending ? t.loading : 'Load the return file from IPPIS'}
           </button>
           <button
             type="button"
@@ -312,7 +314,7 @@ export function ConsoleRemit() {
             style={{ marginTop: 12, padding: '12px 13px', borderRadius: 10, border: `1px solid ${C.gBorder}`, background: C.gTint }}
           >
             <div style={{ fontSize: 13.5, fontWeight: 600, color: C.gd }}>
-              {ingestResultBanner(ingestResult)}
+              {ingestResultBanner(ingestResult, t)}
             </div>
             <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.mut, marginTop: 4 }}>
               Matched means the full amount arrived; partial means some money arrived; rejected means nothing

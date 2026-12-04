@@ -4,7 +4,7 @@ import { useBenefitCase, useMyBenefitCases, useSummary } from '../../../api/quer
 import { useBenefitCaseWizard } from '../../../api/benefit-case'
 import { webFile } from '../../../api/client'
 import { DocumentPicker, docName } from '../../../components/DocumentPicker'
-import { EN_ONLY, fill } from '../../../i18n'
+import { fill } from '../../../i18n'
 import { NotLive, dayFirst, useLive } from '../../../api/live'
 import { C, MONO } from '../../../theme/tokens'
 import { PageTitle, Panel } from '../../../components/surface'
@@ -32,10 +32,10 @@ export function WebBenefitCase() {
   // hold. There is no bank account on the record the API exposes, so no
   // "Paid to" row — that needs a backend endpoint.
   const caseSummary: [string, string][] = [
-    [t.sum_k[0], 'Family benefit — Life cover'],
+    [t.sum_k[0], t.mw_case_summary_value],
     [t.sum_k[1], summary ? `${summary.member.fullName} · ${summary.member.cspId}` : '—'],
     [t.sum_k[2], t.cl_o[1][cl[1]] ?? '—'],
-    [t.sum_k[3], `${receivedDocs} of ${docs.length} uploaded`],
+    [t.sum_k[3], fill(t.mw_docs_uploaded, { done: String(receivedDocs), total: String(docs.length) })],
   ]
   const busy = benefitCase.opening || Object.values(benefitCase.docState).includes('sending')
 
@@ -128,7 +128,7 @@ export function WebBenefitCase() {
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
                         <div style={{ minWidth: 0 }}>
-                          <div style={{ fontSize: 14.5, fontWeight: 600 }}>{docName(key)}</div>
+                          <div style={{ fontSize: 14.5, fontWeight: 600 }}>{docName(key, t)}</div>
                           <div
                             style={{
                               fontSize: 12.5, marginTop: 2,
@@ -136,12 +136,12 @@ export function WebBenefitCase() {
                             }}
                           >
                             {done
-                              ? EN_ONLY.doc_received
+                              ? t.doc_received
                               : failed
-                                ? EN_ONLY.doc_failed
+                                ? t.doc_failed
                                 : state === 'sending'
-                                  ? EN_ONLY.doc_sending
-                                  : 'PDF, JPG or PNG · max 10 MB'}
+                                  ? t.doc_sending
+                                  : t.mw_file_format}
                           </div>
                         </div>
                         <Icon
@@ -173,9 +173,9 @@ export function WebBenefitCase() {
                       padding: 16, border: '1.5px dashed ' + C.line9, borderRadius: 11, background: C.white,
                     }}
                   >
-                    <div style={{ fontSize: 14.5, fontWeight: 600 }}>No papers requested yet</div>
+                    <div style={{ fontSize: 14.5, fontWeight: 600 }}>{t.mw_no_papers}</div>
                     <div style={{ fontSize: 12.5, color: C.mut, marginTop: 2 }}>
-                      The papers this case needs appear here once it is opened.
+                      {t.mw_no_papers_sub}
                     </div>
                   </div>
                 )}
@@ -189,10 +189,10 @@ export function WebBenefitCase() {
               }}
             >
               {benefitCase.outstanding === 0
-                ? EN_ONLY.doc_all_in
+                ? t.doc_all_in
                 : benefitCase.outstanding === 1
-                  ? EN_ONLY.doc_outstanding_one
-                  : fill(EN_ONLY.doc_outstanding_many, { n: String(benefitCase.outstanding) })}
+                  ? t.doc_outstanding_one
+                  : fill(t.doc_outstanding_many, { n: String(benefitCase.outstanding) })}
             </div>
           )}
 
@@ -202,8 +202,7 @@ export function WebBenefitCase() {
               border: `1px solid ${C.line}`, fontSize: 13, lineHeight: 1.55, color: C.mut,
             }}
           >
-            Web takes a dragged-in scan and the phone photographs the same papers — both go to the same
-            store, straight from the browser, and never through the API. {docs.length > 0 ? EN_ONLY.doc_photograph_note : t.docs_note}
+            {t.mw_drag_scan} {docs.length > 0 ? t.doc_photograph_note : t.docs_note}
           </div>
         </>
       )}
@@ -260,7 +259,7 @@ export function WebBenefitCase() {
           disabled={busy || (clStep === 2 && docs.length > 0 && benefitCase.outstanding > 0)}
           onClick={() => void next()}
         >
-          {benefitCase.opening ? EN_ONLY.benefit_case_opening : t.cl_cta[clStep]}
+          {benefitCase.opening ? t.benefit_case_opening : t.cl_cta[clStep]}
         </button>
       </div>
 
@@ -298,7 +297,7 @@ export function WebBenefitCaseTrack() {
           <PageTitle>{t.claim_status}</PageTitle>
           <div style={{ fontSize: 14, color: C.mut, marginTop: 4 }}>{t.claim_status_sub}</div>
           <div style={{ marginTop: 18, fontSize: 14, lineHeight: 1.5, color: C.mut }}>
-            Nothing open — no benefit case has been reported.
+            {t.mw_nothing_open}
           </div>
         </div>
       )
@@ -306,7 +305,7 @@ export function WebBenefitCaseTrack() {
     return (
       <div className="rise page">
         <PageTitle>{t.claim_status}</PageTitle>
-        {failed ? <NotLive what="This benefit request" /> : <div style={{ fontSize: 14, color: C.mut, marginTop: 4 }}>Loading…</div>}
+        {failed ? <NotLive what={t.sh_notlive_what_benefit_request} /> : <div style={{ fontSize: 14, color: C.mut, marginTop: 4 }}>{t.loading}</div>}
       </div>
     )
   }
@@ -315,11 +314,13 @@ export function WebBenefitCaseTrack() {
   const benefitOfficer = benefitCase.benefitOfficer
 
   const notes = [
-    `Filed from this browser at ${sponsor?.short ?? ''}.`,
-    'Death certificate and ID read and accepted.',
-    benefitOfficer ? `${benefitOfficer.name}, ${benefitOfficer.office}, is reading them now.` : 'Being read now.',
-    `You are told by SMS and here, in ${langName}.`,
-    'Paid to the account on your record, not to the sponsor.',
+    fill(t.mw_note_filed, { sponsor: sponsor?.short ?? '' }),
+    t.mw_note_docs_read,
+    benefitOfficer
+      ? fill(t.mw_note_officer, { name: benefitOfficer.name, office: benefitOfficer.office })
+      : t.mw_note_officer_none,
+    fill(t.mw_note_sms, { lang: langName }),
+    t.mw_note_paid,
   ]
 
   return (
@@ -331,7 +332,7 @@ export function WebBenefitCaseTrack() {
             <PageTitle>{t.claim_status}</PageTitle>
           </div>
           <div style={{ fontSize: 14, color: C.mut, marginTop: 4 }}>{t.claim_status_sub}</div>
-          {failed && <NotLive what="This benefit request" />}
+          {failed && <NotLive what={t.sh_notlive_what_benefit_request} />}
         </div>
       </div>
 
@@ -384,7 +385,7 @@ export function WebBenefitCaseTrack() {
           </div>
 
           <Panel pad={17}>
-            <Kicker size={9.5}>DOCUMENTS</Kicker>
+            <Kicker size={9.5}>{t.mw_documents}</Kicker>
             {/* The case's own documents and their real states. This panel used
                 to list the mockup's four papers and call the first three
                 ACCEPTED whatever the case said — including on a case still
@@ -407,13 +408,13 @@ export function WebBenefitCaseTrack() {
                         color={received ? C.g : C.ochre}
                       />
                       <span style={{ fontSize: 13, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {docName(doc.key)}
+                        {docName(doc.key, t)}
                       </span>
                     </span>
                     <span
                       style={{ fontFamily: MONO, fontSize: 10, fontWeight: 600, color: received ? C.g : C.ochre }}
                     >
-                      {received ? 'RECEIVED' : 'WAITING'}
+                      {received ? t.mw_received_badge : t.mw_waiting_badge}
                     </span>
                   </div>
                 )

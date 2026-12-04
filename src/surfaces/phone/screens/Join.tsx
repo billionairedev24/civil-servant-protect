@@ -10,7 +10,7 @@ import {
 import { dayFirst, naira, titleCase } from '../../../api/format'
 import type { Tier } from '../../../api/types'
 import { Kicker, Mono } from '../../../components/primitives'
-import { EN_ONLY, LANGS, type Lang } from '../../../i18n'
+import { LANGS, fill, reviewReasonText, type Lang } from '../../../i18n'
 import { C, MONO } from '../../../theme/tokens'
 import { Screen, BackButton } from '../Screen'
 import { usePhone } from '../state'
@@ -25,8 +25,8 @@ import { usePhone } from '../state'
  * verify opens a fresh session for a member who is already enrolled, who
  * goes straight in and never sees the consent screen.
  *
- * The copy here is English literals, not i18n keys: Phase 4 owns the language
- * rewrite, and these screens did not exist when the table was written.
+ * The copy here reads through i18n keys (member phone + join round, Dec 2026);
+ * the server's own messages still arrive in English.
  */
 
 export function SplashScreen() {
@@ -51,7 +51,7 @@ export function SplashScreen() {
           <div style={{ fontSize: 15.5, lineHeight: 1.5, color: C.mut, marginTop: 9 }}>{t.tagline}</div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 9, marginTop: 2 }}>
-          <Kicker style={{ letterSpacing: '.13em' }}>CHOOSE YOUR LANGUAGE</Kicker>
+          <Kicker style={{ letterSpacing: '.13em' }}>{t.ph_join_choose_language}</Kicker>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
             {LANGS.map(([code, name]) => {
               const on = lang === code
@@ -161,21 +161,20 @@ export function IdentifyScreen() {
   return (
     <Screen pad="8px 24px 26px">
       <div style={{ marginTop: 22, fontSize: 27, fontWeight: 700, letterSpacing: '-.025em' }}>
-        Find your record
+        {t.ph_join_find_title}
       </div>
       <div style={{ fontSize: 15, lineHeight: 1.5, color: C.mut, marginTop: 6 }}>
-        You join with the record your employer already holds. No account, no password — a code goes
-        to the phone number on that record.
+        {t.ph_join_find_sub}
       </div>
 
       <div style={{ marginTop: 24, display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <Kicker>NIN OR SERVICE NUMBER</Kicker>
+        <Kicker>{t.ph_join_id_kicker}</Kicker>
         <input
           type="text"
           inputMode="text"
           autoComplete="off"
-          aria-label="NIN or service number"
-          placeholder="NIN or service number"
+          aria-label={t.ph_join_id_placeholder}
+          placeholder={t.ph_join_id_placeholder}
           value={identifier}
           onChange={(e) => {
             setIdentifier(e.target.value)
@@ -191,8 +190,7 @@ export function IdentifyScreen() {
           }}
         />
         <span style={{ fontSize: 12.5, lineHeight: 1.45, color: C.faint }}>
-          11-digit NIN, 16-character vNIN token, or your service (IPPIS) number. We look you up on
-          the payroll record — nothing is created yet.
+          {t.ph_join_id_hint}
         </span>
       </div>
 
@@ -200,7 +198,7 @@ export function IdentifyScreen() {
 
       {resuming && (
         <div style={{ fontSize: 12.5, lineHeight: 1.45, color: C.faint, textAlign: 'center', marginTop: 12 }}>
-          Picking up where you left off…
+          {t.ph_join_resuming}
         </div>
       )}
 
@@ -212,31 +210,13 @@ export function IdentifyScreen() {
         disabled={busy || resuming || identifier.trim() === ''}
         onClick={() => void find()}
       >
-        {busy ? '…' : 'Find my record'}
+        {busy ? '…' : t.ph_join_find_btn}
       </button>
       <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint, textAlign: 'center', marginTop: 12 }}>
         {t.ussd_note}
       </div>
     </Screen>
   )
-}
-
-/** What the review queue means, in the worker's terms rather than the server's. */
-function reviewReasonText(reason: string | null): string {
-  switch (reason) {
-    case 'nin_not_found':
-      return 'The NIN was not found.'
-    case 'dob_mismatch':
-      return 'The date of birth does not match the payroll record.'
-    case 'name_mismatch':
-      return 'The name does not match the payroll record closely enough.'
-    case 'no_match_service_no':
-      return 'That service number matches nobody, or more than one person.'
-    case 'vnin_unavailable':
-      return 'The vNIN check is unavailable at the moment.'
-    default:
-      return 'Something about the record does not line up.'
-  }
 }
 
 /**
@@ -248,7 +228,7 @@ function reviewReasonText(reason: string | null): string {
  * stranger's phone.
  */
 export function ResolveScreen() {
-  const { resolved, joiningId, set, go } = usePhone()
+  const { t, resolved, joiningId, set, go } = usePhone()
   const { sendJoiningCode, error, clearError } = useAuth()
   const [busy, setBusy] = useState(false)
 
@@ -256,14 +236,14 @@ export function ResolveScreen() {
     return (
       <Screen pad="8px 24px 26px">
         <div style={{ marginTop: 22, fontSize: 27, fontWeight: 700, letterSpacing: '-.025em' }}>
-          Start again
+          {t.ph_join_start_again}
         </div>
         <div style={{ fontSize: 15, lineHeight: 1.5, color: C.mut, marginTop: 6 }}>
-          There is no record open on this phone. Find your record to begin.
+          {t.ph_join_no_record}
         </div>
         <div style={{ flex: 1 }} />
         <button type="button" className="btn btn-lg btn-primary" style={{ width: '100%' }} onClick={() => go('auth')}>
-          Find my record
+          {t.ph_join_find_btn}
         </button>
       </Screen>
     )
@@ -304,7 +284,7 @@ export function ResolveScreen() {
     <Screen pad="8px 24px 26px">
       <BackButton to="auth" />
       <div style={{ fontSize: 27, fontWeight: 700, letterSpacing: '-.025em', marginTop: 12 }}>
-        Is this you?
+        {t.e0_title}
       </div>
 
       {resolved.needsReview ? (
@@ -317,17 +297,15 @@ export function ResolveScreen() {
             }}
           >
             <div style={{ fontSize: 14.5, fontWeight: 700, color: C.ochreInk }}>
-              This record needs a check by your HR officer
+              {t.ph_join_review_title}
             </div>
             <div style={{ fontSize: 13.5, lineHeight: 1.55, color: C.ochreInk, marginTop: 5 }}>
-              {reviewReasonText(resolved.reviewReason)} They will tell you what to bring. Nothing
-              has been decided against you — a mismatch is checked by a person, never failed by
-              the machine alone.
+              {reviewReasonText(t, resolved.reviewReason)} {t.ph_join_review_rest}
             </div>
           </div>
           <div style={{ flex: 1 }} />
           <button type="button" className="btn btn-lg btn-primary" style={{ width: '100%' }} onClick={startAgain}>
-            Start again
+            {t.ph_join_start_again}
           </button>
         </>
       ) : (
@@ -341,13 +319,12 @@ export function ResolveScreen() {
             </div>
             {resolved.status === 'enrolled' && resolved.cspId && (
               <div style={{ fontSize: 13.5, lineHeight: 1.5, color: C.mut, marginTop: 10, paddingTop: 10, borderTop: `1px solid ${C.line7}` }}>
-                You are already a member — <Mono size={13}>{resolved.cspId}</Mono>. Verify to open
-                your record.
+                {fill(t.ph_join_already_member, { cspId: resolved.cspId })}
               </div>
             )}
             {resolved.status === 'declined' && (
               <div style={{ fontSize: 13.5, lineHeight: 1.5, color: C.mut, marginTop: 10, paddingTop: 10, borderTop: `1px solid ${C.line7}` }}>
-                You declined the invitation before. You can still join.
+                {t.ph_join_declined_before}
               </div>
             )}
           </div>
@@ -363,8 +340,7 @@ export function ResolveScreen() {
                 fontSize: 13.5, lineHeight: 1.55, color: C.ochreInk,
               }}
             >
-              There is no phone number on your record, so no code can reach you. Join with HR at
-              your MDA instead — they will verify you in person.
+              {t.ph_join_no_phone}
             </div>
           )}
 
@@ -376,7 +352,7 @@ export function ResolveScreen() {
             disabled={busy || !resolved.maskedPhone}
             onClick={() => void send()}
           >
-            {busy ? '…' : 'Yes — send me a code'}
+            {busy ? '…' : t.ph_join_send_code}
           </button>
           <button
             type="button"
@@ -384,7 +360,7 @@ export function ResolveScreen() {
             onClick={startAgain}
             style={{ alignSelf: 'center', marginTop: 4, height: 44, padding: '0 16px', fontSize: 15 }}
           >
-            This isn’t me
+            {t.ph_join_not_me}
           </button>
         </>
       )}
@@ -470,14 +446,14 @@ export function JoinOtpScreen() {
     return (
       <Screen pad="8px 24px 26px">
         <div style={{ marginTop: 22, fontSize: 27, fontWeight: 700, letterSpacing: '-.025em' }}>
-          Start again
+          {t.ph_join_start_again}
         </div>
         <div style={{ fontSize: 15, lineHeight: 1.5, color: C.mut, marginTop: 6 }}>
-          There is no record open on this phone. Find your record to begin.
+          {t.ph_join_no_record}
         </div>
         <div style={{ flex: 1 }} />
         <button type="button" className="btn btn-lg btn-primary" style={{ width: '100%' }} onClick={() => go('auth')}>
-          Find my record
+          {t.ph_join_find_btn}
         </button>
       </Screen>
     )
@@ -487,10 +463,10 @@ export function JoinOtpScreen() {
     <Screen pad="8px 24px 22px">
       <BackButton to="resolve" />
       <div style={{ fontSize: 27, fontWeight: 700, letterSpacing: '-.025em', marginTop: 10 }}>
-        Enter the code
+        {t.ph_join_code_title}
       </div>
       <div style={{ fontSize: 15, lineHeight: 1.5, color: C.mut, marginTop: 6 }}>
-        We sent a 6-digit code to <span style={{ color: C.ink, fontWeight: 600 }}>{resolved.maskedPhone ?? 'the number on your record'}</span>.
+        {fill(t.ph_join_code_sent, { phone: resolved.maskedPhone ?? t.ph_join_no_number })}.
       </div>
 
       <div style={{ display: 'flex', gap: 8, marginTop: 22 }}>
@@ -516,7 +492,7 @@ export function JoinOtpScreen() {
 
       {codeFromOutbox && (
         <div style={{ fontSize: 12.5, lineHeight: 1.45, color: C.faint, marginTop: 9 }}>
-          Filled in from the demo outbox — in the demo there is no real SMS.
+          {t.ph_join_outbox_note}
         </div>
       )}
 
@@ -547,7 +523,7 @@ export function JoinOtpScreen() {
             fontSize: 13.5, color: C.faint, minHeight: 20,
           }}
         >
-          <span>Code expires in 5 minutes</span>
+          <span>{t.ph_join_code_expiry_short}</span>
           <button
             type="button"
             onClick={() => void resend()}
@@ -557,7 +533,7 @@ export function JoinOtpScreen() {
               cursor: 'pointer', textDecoration: 'underline',
             }}
           >
-            Resend code
+            {t.ph_join_resend}
           </button>
         </div>
       </div>
@@ -576,7 +552,7 @@ export function JoinOtpScreen() {
             <button
               key={i}
               type="button"
-              aria-label={k === '⌫' ? EN_ONLY.otp_delete : k}
+              aria-label={k === '⌫' ? t.otp_delete : k}
               onClick={() => pressKey(k === '⌫' ? 'del' : k)}
               style={{
                 padding: '15px 0', border: `1px solid ${C.line}`, borderRadius: 10,
@@ -602,7 +578,7 @@ export function JoinOtpScreen() {
  * the payroll record, not a figure the member typed.
  */
 export function ConsentScreen() {
-  const { joiningId, preview, set, go } = usePhone()
+  const { t, joiningId, preview, set, go } = usePhone()
   const { fetchConsentPreview, consent, enrolJoining, declineJoining, signOut, error } = useAuth()
   const [tier, setTier] = useState<Tier | null>(null)
   const [busy, setBusy] = useState(false)
@@ -631,14 +607,14 @@ export function ConsentScreen() {
     return (
       <Screen pad="8px 24px 26px">
         <div style={{ marginTop: 22, fontSize: 27, fontWeight: 700, letterSpacing: '-.025em' }}>
-          Start again
+          {t.ph_join_start_again}
         </div>
         <div style={{ fontSize: 15, lineHeight: 1.5, color: C.mut, marginTop: 6 }}>
-          There is no record open on this phone. Find your record to begin.
+          {t.ph_join_no_record}
         </div>
         <div style={{ flex: 1 }} />
         <button type="button" className="btn btn-lg btn-primary" style={{ width: '100%' }} onClick={() => go('auth')}>
-          Find my record
+          {t.ph_join_find_btn}
         </button>
       </Screen>
     )
@@ -648,10 +624,9 @@ export function ConsentScreen() {
     return (
       <Screen pad="8px 24px 26px">
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 12 }}>
-          <div style={{ fontSize: 27, fontWeight: 700, letterSpacing: '-.025em' }}>Recorded</div>
+          <div style={{ fontSize: 27, fontWeight: 700, letterSpacing: '-.025em' }}>{t.ph_join_declined_title}</div>
           <div style={{ fontSize: 15, lineHeight: 1.55, color: C.mut }}>
-            You have declined the invitation. Nothing changes about your employment or your pay,
-            and nobody will chase you. You can join at the next enrolment window.
+            {t.ph_join_declined_body}
           </div>
         </div>
         <button
@@ -663,7 +638,7 @@ export function ConsentScreen() {
             go('auth')
           }}
         >
-          Done
+          {t.ph_join_done}
         </button>
       </Screen>
     )
@@ -701,12 +676,12 @@ export function ConsentScreen() {
     <Screen pad="8px 24px 26px">
       <BackButton to="otp" />
       <div style={{ fontSize: 27, fontWeight: 700, letterSpacing: '-.025em', marginTop: 12 }}>
-        Choose your plan
+        {t.ph_join_choose_title}
       </div>
       <div style={{ fontSize: 15, lineHeight: 1.5, color: C.mut, marginTop: 6 }}>
         {preview
           ? `${preview.fullName} · ${preview.mda}${preview.grade ? ` · ${preview.grade}` : ''}`
-          : 'Loading your record…'}
+          : t.sh_loading_record}
       </div>
 
       {preview && (
@@ -734,13 +709,16 @@ export function ConsentScreen() {
                     {o.name}
                     {o.recommended ? (
                       <span style={{ fontSize: 11.5, fontWeight: 600, color: C.g, marginLeft: 7 }}>
-                        RECOMMENDED
+                        {t.ph_join_recommended}
                       </span>
                     ) : null}
                   </span>
                   <span style={{ display: 'block', fontSize: 12.5, color: C.mut, marginTop: 2 }}>
-                    {naira(o.contributionMinor)} a month · family benefit {naira(o.benefitMinor)}
-                    {o.takeHomeMinor != null ? ` · take-home ${naira(o.takeHomeMinor)}` : ''}
+                    {fill(t.ph_join_tier_line, {
+                      amount: naira(o.contributionMinor),
+                      benefit: naira(o.benefitMinor),
+                    })}
+                    {o.takeHomeMinor != null ? fill(t.ph_join_tier_takehome, { amount: naira(o.takeHomeMinor) }) : ''}
                   </span>
                 </span>
               </button>
@@ -750,10 +728,9 @@ export function ConsentScreen() {
       )}
 
       <div style={{ fontSize: 13, lineHeight: 1.6, color: C.mut, marginTop: 18 }}>
-        By continuing you agree that the scheme may check your identity against NIMC and IPPIS,
-        deduct {chosen ? naira(chosen.contributionMinor) : 'the amount above'} a month from your
-        pay, and administer your benefit. You can leave at any time — deductions stop from the
-        next payroll.
+        {fill(t.ph_join_consent_body, {
+          amount: chosen ? naira(chosen.contributionMinor) : t.ph_join_consent_amount,
+        })}
       </div>
 
       {error && <JoinError message={error} />}
@@ -766,7 +743,7 @@ export function ConsentScreen() {
         disabled={busy || !preview || !tier}
         onClick={() => void confirm()}
       >
-        {busy ? '…' : 'Agree and enrol'}
+        {busy ? '…' : t.ph_join_agree}
       </button>
       <button
         type="button"
@@ -775,7 +752,7 @@ export function ConsentScreen() {
         disabled={busy}
         style={{ alignSelf: 'center', marginTop: 4, height: 44, padding: '0 16px', fontSize: 15 }}
       >
-        I don’t want to join
+        {t.ph_join_decline}
       </button>
     </Screen>
   )
@@ -783,20 +760,20 @@ export function ConsentScreen() {
 
 /** Step 5: enrolled. The CSP-ID is the thing to write down. */
 export function EnrolledScreen() {
-  const { enrolled, go } = usePhone()
+  const { t, enrolled, go } = usePhone()
 
   if (!enrolled) {
     return (
       <Screen pad="8px 24px 26px">
         <div style={{ marginTop: 22, fontSize: 27, fontWeight: 700, letterSpacing: '-.025em' }}>
-          Start again
+          {t.ph_join_start_again}
         </div>
         <div style={{ fontSize: 15, lineHeight: 1.5, color: C.mut, marginTop: 6 }}>
-          There is no enrolment open on this phone. Find your record to begin.
+          {t.ph_join_no_enrolment}
         </div>
         <div style={{ flex: 1 }} />
         <button type="button" className="btn btn-lg btn-primary" style={{ width: '100%' }} onClick={() => go('auth')}>
-          Find my record
+          {t.ph_join_find_btn}
         </button>
       </Screen>
     )
@@ -814,26 +791,27 @@ export function EnrolledScreen() {
           <Icon name="ph-fill ph-check-circle" size={29} color={C.g} />
         </div>
         <div style={{ fontSize: 27, fontWeight: 700, letterSpacing: '-.025em' }}>
-          You are enrolled
+          {t.ph_join_enrolled_title}
         </div>
         <div style={{ fontSize: 15, lineHeight: 1.55, color: C.mut }}>
-          {titleCase(enrolled.tier)} plan, {naira(enrolled.contributionMinor)} a month from{' '}
-          {dayFirst(enrolled.memberSince)}, collected by payroll deduction. Your first
-          contribution is deducted with next month’s pay.
+          {fill(t.ph_join_enrolled_sub, {
+            tier: titleCase(enrolled.tier),
+            amount: naira(enrolled.contributionMinor),
+            date: dayFirst(enrolled.memberSince),
+          })}
         </div>
         <div style={{ padding: '14px 15px', border: `1px solid ${C.line3}`, borderRadius: 11, background: C.white }}>
-          <Kicker>YOUR CSP-ID</Kicker>
+          <Kicker>{t.your_id}</Kicker>
           <Mono size={19} weight={500} style={{ display: 'block', marginTop: 4 }}>{enrolled.cspId}</Mono>
         </div>
         {!enrolled.beneficiariesNamed && (
           <div style={{ fontSize: 13.5, lineHeight: 1.55, color: C.mut }}>
-            Name who should be paid, on the Beneficiaries screen — a member paying with nobody
-            nominated is the one whose family waits.
+            {t.ph_join_name_benes_screen}
           </div>
         )}
       </div>
       <button type="button" className="btn btn-lg btn-primary" style={{ width: '100%' }} onClick={() => go('home')}>
-        Open my record
+        {t.ph_join_open_record}
       </button>
     </Screen>
   )

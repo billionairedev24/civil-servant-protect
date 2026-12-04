@@ -6,6 +6,7 @@ import { useAuth } from '../../api/auth'
 import { friendly } from '../../api/problems'
 import { useApi } from '../../api/provider'
 import { beginSignIn, completeSignIn, configFromEnv } from '../../api/oidc'
+import { useT } from '../../i18n'
 import { C } from '../../theme/tokens'
 
 /**
@@ -19,7 +20,9 @@ import { C } from '../../theme/tokens'
  * Shown when signed out. The console has no fixture mode: without a
  * session the front door is the sign-in.
  */
-export function ConsoleSignIn({ title = 'Sponsor console' }: { title?: string }) {
+export function ConsoleSignIn({ title }: { title?: string }) {
+  const t = useT()
+  const heading = title ?? t.con_signin_title
   const { live } = useApi()
   const { adoptConsoleToken } = useAuth()
   const nav = useNavigate()
@@ -51,7 +54,7 @@ export function ConsoleSignIn({ title = 'Sponsor console' }: { title?: string })
         nav('/console', { replace: true })
       })
       .catch((e: unknown) =>
-        setError(friendly(e, 'We could not complete your sign-in. Please try again.')))
+        setError(friendly(e, t.con_signin_err_complete)))
   }, [config, adoptConsoleToken, nav])
 
   const start = async () => {
@@ -67,14 +70,14 @@ export function ConsoleSignIn({ title = 'Sponsor console' }: { title?: string })
        */
       // eslint-disable-next-line no-console
       console.error('[csp] console sign-in is unconfigured: VITE_OIDC_ISSUER is unset')
-      setError('Sign-in is unavailable at the moment. Please tell your scheme administrator.')
+      setError(t.con_signin_err_unavailable)
       return
     }
     setBusy(true)
     try {
       await beginSignIn(config)
     } catch (e) {
-      setError(friendly(e, 'We could not start your sign-in. Please try again.'))
+      setError(friendly(e, t.con_signin_err_start))
       setBusy(false)
     }
   }
@@ -104,10 +107,10 @@ export function ConsoleSignIn({ title = 'Sponsor console' }: { title?: string })
         </div>
 
         <h1 style={{ fontSize: 23, fontWeight: 700, letterSpacing: '-.02em', margin: '20px 0 6px' }}>
-          {title}
+          {heading}
         </h1>
         <p style={{ fontSize: 14, lineHeight: 1.55, color: C.mut, margin: 0 }}>
-          Sign in with your ministry or scheme operations account.
+          {t.con_signin_sub}
         </p>
 
         {error && (
@@ -131,7 +134,7 @@ export function ConsoleSignIn({ title = 'Sponsor console' }: { title?: string })
           onClick={() => void start()}
         >
           <Icon name="ph ph-sign-in" size={18} />
-          {busy ? 'Taking you there…' : 'Continue to sign in'}
+          {busy ? t.con_signin_taking : t.con_signin_continue}
         </button>
 
         <div
@@ -144,10 +147,9 @@ export function ConsoleSignIn({ title = 'Sponsor console' }: { title?: string })
               administrators" is how this system names permissions internally;
               somebody arriving at the wrong door needs to know it is the wrong
               door and where the right one is. */}
-          This is for staff who run the scheme for an employer. If you are a member of
-          the scheme yourself, sign in at the member app with your phone number.
+          {t.con_signin_footer}
           <Mono size={10.5} color={C.faint} style={{ display: 'block', marginTop: 8 }}>
-            Sessions end after 20 minutes idle.
+            {t.con_signin_session}
           </Mono>
         </div>
       </div>

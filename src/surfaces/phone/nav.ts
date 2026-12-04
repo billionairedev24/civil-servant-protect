@@ -1,29 +1,53 @@
+import type { Strings } from '../../i18n'
+
 export type PhoneScreen =
   | 'splash' | 'auth' | 'resolve' | 'otp' | 'consent' | 'enrolled'
   | 'home' | 'pay' | 'contrib' | 'id' | 'benefits' | 'benes' | 'family' | 'more'
   | 'beneconf'
   | 'claim' | 'track'
 
-/** Left-rail index. Order and grouping are the design's. */
-export const NAV: readonly { id: PhoneScreen; label: string; group: string }[] = [
-  { id: 'splash', label: 'Splash + language', group: 'AUTH' },
-  { id: 'auth', label: 'Find your record', group: 'AUTH' },
-  { id: 'resolve', label: 'Your record', group: 'AUTH' },
-  { id: 'otp', label: 'SMS code', group: 'AUTH' },
-  { id: 'consent', label: 'Choose a plan + consent', group: 'AUTH' },
-  { id: 'enrolled', label: 'Enrolled', group: 'AUTH' },
-  { id: 'home', label: 'Home', group: 'APP' },
-  { id: 'pay', label: 'How you pay', group: 'APP' },
-  { id: 'contrib', label: 'Contributions', group: 'APP' },
-  { id: 'id', label: 'Protection card', group: 'APP' },
-  { id: 'benefits', label: 'Benefit + tiers', group: 'APP' },
-  { id: 'benes', label: 'Who gets paid', group: 'APP' },
-  { id: 'claim', label: 'Request a benefit', group: 'BENEFIT CASE' },
-  { id: 'track', label: 'Track request', group: 'BENEFIT CASE' },
-  { id: 'family', label: 'Family benefit', group: 'APP' },
-  { id: 'more', label: 'Profile', group: 'APP' },
-  { id: 'beneconf', label: 'Confirm beneficiaries', group: 'APP' },
+/** Keys of the string table whose value is a single string (not a list). */
+export type StringKey = {
+  [K in keyof Strings]: Strings[K] extends string ? K : never
+}[keyof Strings]
+
+export interface PhoneNavItem {
+  id: PhoneScreen
+  /** Key into the string table, resolved with useT() where it renders. */
+  label: StringKey
+  /** Group key into the string table. */
+  group: 'ph_nav_group_auth' | 'ph_nav_group_app' | 'ph_nav_group_benefit'
+}
+
+/**
+ * Left-rail index. Order and grouping are the design's. Labels and groups are
+ * keys into the string table, not English text — resolve them with
+ * `phoneNavText(t, item)` where they render.
+ */
+export const NAV: readonly PhoneNavItem[] = [
+  { id: 'splash', label: 'ph_nav_splash', group: 'ph_nav_group_auth' },
+  { id: 'auth', label: 'ph_join_find_title', group: 'ph_nav_group_auth' },
+  { id: 'resolve', label: 'ph_nav_resolve', group: 'ph_nav_group_auth' },
+  { id: 'otp', label: 'ph_nav_otp', group: 'ph_nav_group_auth' },
+  { id: 'consent', label: 'ph_nav_consent', group: 'ph_nav_group_auth' },
+  { id: 'enrolled', label: 'ph_nav_enrolled', group: 'ph_nav_group_auth' },
+  { id: 'home', label: 'ph_nav_home', group: 'ph_nav_group_app' },
+  { id: 'pay', label: 'pay_title', group: 'ph_nav_group_app' },
+  { id: 'contrib', label: 'ph_nav_contrib', group: 'ph_nav_group_app' },
+  { id: 'id', label: 'ph_nav_id', group: 'ph_nav_group_app' },
+  { id: 'benefits', label: 'ph_nav_benefits', group: 'ph_nav_group_app' },
+  { id: 'benes', label: 'benes_title', group: 'ph_nav_group_app' },
+  { id: 'claim', label: 'make_claim', group: 'ph_nav_group_benefit' },
+  { id: 'track', label: 'ph_nav_track', group: 'ph_nav_group_benefit' },
+  { id: 'family', label: 'fam_title', group: 'ph_nav_group_app' },
+  { id: 'more', label: 'ph_nav_more', group: 'ph_nav_group_app' },
+  { id: 'beneconf', label: 'ph_nav_beneconf', group: 'ph_nav_group_app' },
 ]
+
+/** Resolve one entry's label and group through the active language. */
+export function phoneNavText(t: Strings, item: PhoneNavItem): { label: string; group: string } {
+  return { label: t[item.label], group: t[item.group] }
+}
 
 /**
  * Screens reachable without a session: joining, and nothing else.

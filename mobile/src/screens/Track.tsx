@@ -4,7 +4,7 @@ import { useLive } from '../../../src/api/live'
 import { dayFirst, naira } from '../../../src/api/format'
 import { docName } from '../../../src/components/docs'
 import { C } from '../../../src/theme/tokens'
-import { useT } from '../../../src/i18n'
+import { fill, useT } from '../../../src/i18n'
 import { Card, Kicker, Screen, Sub, Title } from '../ui'
 
 /**
@@ -32,14 +32,14 @@ export function BenefitCaseTrackScreen() {
       return (
         <Screen>
           <Title>{t.claim_status}</Title>
-          <Sub>No benefit case has been reported.</Sub>
+          <Sub>{t.ph_track_none}</Sub>
         </Screen>
       )
     }
     return (
       <Screen>
         <Title>{t.claim_status}</Title>
-        <Sub>{failed ? 'This benefit request could not be loaded.' : 'Loading…'}</Sub>
+        <Sub>{failed ? fill(t.sh_notlive_template, { what: t.sh_notlive_what_benefit_request }) : t.loading}</Sub>
       </Screen>
     )
   }
@@ -53,12 +53,12 @@ export function BenefitCaseTrackScreen() {
       {failed && (
         <Card tone="ochre">
           <Text style={{ color: C.ochreInk, fontSize: 13.5, lineHeight: 20 }}>
-            This benefit request could not be loaded, so what is shown is not live. Nothing here has changed.
+            {fill(t.sh_notlive_template, { what: t.sh_notlive_what_benefit_request })}
           </Text>
         </Card>
       )}
 
-      <Kicker>WHAT HAS HAPPENED</Kicker>
+      <Kicker>{t.ph_track_happened_kicker}</Kicker>
       <View style={{ marginTop: 10 }}>
         {benefitCase.stages.map((stage, i) => (
           <View key={`${stage.key}-${i}`} style={s.stage}>
@@ -67,7 +67,7 @@ export function BenefitCaseTrackScreen() {
               {/* The translated stage titles stay — a bereaved family should
                   read "We are checking them", not `verifying` — but which one
                   is current, and when each happened, comes from the record. */}
-              <Text style={s.stageTitle}>{t.stages[i] ?? stage.key.replace(/_/g, ' ')}</Text>
+              <Text style={s.stageTitle}>{t.stages[i] ?? t.sh_unknown_stage}</Text>
               <Text style={s.stageWhen}>
                 {stage.at ? dayFirst(stage.at) : (t.stage_when[i] ?? '')}
                 {stage.note ? ` · ${stage.note}` : ''}
@@ -77,13 +77,13 @@ export function BenefitCaseTrackScreen() {
         ))}
       </View>
 
-      <Kicker>THE PAPERS</Kicker>
+      <Kicker>{t.ph_track_papers_kicker}</Kicker>
       <Card style={{ paddingVertical: 4 }}>
         {benefitCase.documents.map((doc) => (
           <View key={doc.key} style={s.docRow}>
-            <Text style={s.docName}>{docName(doc.key)}</Text>
+            <Text style={s.docName}>{docName(doc.key, t)}</Text>
             <Text style={[s.docState, { color: doc.state === 'received' ? C.g : C.ochre }]}>
-              {doc.state === 'received' ? 'RECEIVED' : 'WAITING'}
+              {doc.state === 'received' ? t.ph_track_doc_received : t.ph_track_doc_waiting}
             </Text>
           </View>
         ))}

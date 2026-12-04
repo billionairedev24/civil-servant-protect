@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { Navigate, Route, Routes, useSearchParams } from 'react-router-dom'
 import { AuthProvider } from './api/auth'
 import { ApiProvider } from './api/provider'
@@ -11,6 +11,27 @@ import { DemoOutboxPage } from './surfaces/console/screens/Outbox'
 import { SchemeAdminApp } from './surfaces/admin/SchemeAdminApp'
 
 const LANGS: Lang[] = ['en', 'ha', 'yo', 'ig', 'pcm']
+
+/**
+ * The member's language, kept across loads.
+ *
+ * The `?lang=` query parameter still wins when it is present — a link in a
+ * language is a choice — but a bare `/` load used to reset to English. The
+ * last language is now also kept in localStorage, so a reload, a new tab or
+ * a return visit keeps it; the parameter is written back to storage whenever
+ * it changes the language, so a shared `?lang=ha` link sticks too.
+ */
+const LANG_STORAGE_KEY = 'csp-lang'
+
+function readStoredLang(): Lang | null {
+  try {
+    const stored = localStorage.getItem(LANG_STORAGE_KEY)
+    return stored !== null && (LANGS as readonly string[]).includes(stored) ? (stored as Lang) : null
+  } catch {
+    // Private mode and blocked storage are not a reason to fail the load.
+    return null
+  }
+}
 /**
  * The sponsor is fixed: federal, from the member's source record (§1 —
  * federal first). There is no rail switcher and no rail query parameter; the
@@ -28,12 +49,23 @@ const SPONSOR_ID: SponsorId = 'federal'
  *   /admin    scheme admin console (§8.8) — the whole scheme, all MDAs
  *
  * Until there is a backend, the member's language comes from the query
- * string rather than a session: `/?lang=ha`.
+ * string (`/?lang=ha`) with localStorage as the fallback for a bare load,
+ * rather than a session.
  */
 export function App() {
   const [params, setParams] = useSearchParams()
 
-  const lang = (LANGS.includes(params.get('lang') as Lang) ? params.get('lang') : 'en') as Lang
+  const lang = (LANGS.includes(params.get('lang') as Lang)
+    ? params.get('lang')
+    : (readStoredLang() ?? 'en')) as Lang
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LANG_STORAGE_KEY, lang)
+    } catch {
+      // See readStoredLang.
+    }
+  }, [lang])
 
   const setParam = useCallback(
     (key: string, value: string) => {
@@ -61,7 +93,7 @@ export function App() {
           <Routes>
           <Route path="/m" element={<MemberMobileApp {...shared} />} />
           <Route path="/m/:screen" element={<MemberMobileApp {...shared} />} />
-          <Route path="/console/*" element={<SponsorConsoleApp sponsorId={SPONSOR_ID} demo={demo} />} />
+          <Route path="/console/*" element={<SponsorConsoleApp sponsorId={SPONSOR_ID} demo={demo} lang={lang} setLang={setLang} />} />
           <Route path="/admin/*" element={<SchemeAdminApp demo={demo} />} />
           {/*
            * The designed demo outbox (§4.6): a separate demo route, opened in a

@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { ApiError, type UploadFile } from './client'
 import { keys } from './queries'
 import { useApi } from './provider'
+import { useT } from '../i18n'
 
 /**
  * Reporting a death, shared by both member surfaces.
@@ -42,6 +43,7 @@ export interface BenefitCaseWizard {
 
 export function useBenefitCaseWizard(): BenefitCaseWizard {
   const { api, live } = useApi()
+  const t = useT()
   const queryClient = useQueryClient()
 
   const [ref, setRef] = useState<string | null>(null)
@@ -62,7 +64,7 @@ export function useBenefitCaseWizard(): BenefitCaseWizard {
       // API-only: with no API there is nothing to open, and the wizard must
       // say so rather than walk through as if a case had been opened.
       if (!live || !api) {
-        setError('The service is not reachable. Check your connection and try again.')
+        setError(t.sh_err_service_unreachable)
         return null
       }
       if (ref) return ref
@@ -92,7 +94,7 @@ export function useBenefitCaseWizard(): BenefitCaseWizard {
   const send = useCallback(
     async (docKey: string, file: UploadFile) => {
       if (!live || !api || !ref) {
-        setError('The service is not reachable. Check your connection and try again.')
+        setError(t.sh_err_service_unreachable)
         return
       }
 

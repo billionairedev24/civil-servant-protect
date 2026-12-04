@@ -5,6 +5,7 @@ import { ConsoleSignIn } from './SignIn'
 import { Icon } from '../../components/Icon'
 import { Mono } from '../../components/primitives'
 import { initialsOf } from '../../api/format'
+import { fill, LANGS, useT, type Lang } from '../../i18n'
 import { useSponsorBenefitCases, useAttention, useSponsorDashboard } from '../../api/queries'
 import { reviewsBadgeCount, scheduleBadgeCount } from './attention'
 import { useLive } from '../../api/live'
@@ -12,8 +13,8 @@ import { BP, useMediaQuery } from '../../components/useMediaQuery'
 import type { SponsorId } from '../../api/sponsor'
 import { C } from '../../theme/tokens'
 import {
-  CONSOLE_GROUPS, CONSOLE_NAV, CONSOLE_SCREEN_NEEDS, CONSOLE_TABS, CONSOLE_URLS, consoleScreenForPath,
-  firstAvailableScreen, type ConsoleScreen,
+  CONSOLE_GROUPS, CONSOLE_GROUP_KEYS, CONSOLE_NAV, CONSOLE_SCREEN_NEEDS, CONSOLE_TABS, CONSOLE_URLS, consoleScreenForPath,
+  firstAvailableScreen, navLabel, type ConsoleScreen,
 } from './nav'
 import { ADMIN_URLS } from '../admin/nav'
 import { ConsoleLoading, RoleNotAvailable } from './RoleGate'
@@ -53,9 +54,13 @@ const SCREENS: Record<ConsoleScreen, () => JSX.Element> = {
 export function SponsorConsoleApp({
   sponsorId,
   demo,
+  lang,
+  setLang,
 }: {
   sponsorId: SponsorId
   demo: { late: boolean; offline: boolean; sun: boolean }
+  lang: Lang
+  setLang: (l: Lang) => void
 }) {
   // A finance officer forwards "the November exception on CSP-114-88214" to a
   // colleague by pasting the address bar, so the record id lives in the URL.
@@ -76,12 +81,13 @@ export function SponsorConsoleApp({
       navigate={navigate}
       demo={demo}
     >
-      <Shell />
+      <Shell lang={lang} setLang={setLang} />
     </ConsoleStateProvider>
   )
 }
 
-function Shell() {
+function Shell({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void }) {
+  const t = useT()
   const { screen, go } = useConsole()
   const { session, loading, can } = useAuth()
   const nav = useNavigate()
@@ -133,7 +139,8 @@ function Shell() {
   // no nav, no screen, nothing that flashes into something else a beat later.
   if (loading || !session || (!scopeOk && isConsoleOfficer)) return <ConsoleLoading />
 
-  const label = CONSOLE_NAV.find((n) => n.id === screen)?.label ?? 'This screen'
+  const navItem = CONSOLE_NAV.find((n) => n.id === screen)
+  const label = navItem ? navLabel(t, navItem) : t.con_shell_fallback_screen
 
   // A member who opened a console URL: no console screen is theirs, and the
   // chrome would be an empty nav — the refusal on its own, with the way back.
@@ -145,13 +152,13 @@ function Shell() {
           padding: '26px clamp(20px, 2.5vw, 30px) 40px',
         }}
       >
-        <RoleNotAvailable screenLabel={label} homeLabel="Member app" homeTo="/" />
+        <RoleNotAvailable screenLabel={label} homeLabel={t.con_shell_member_app} homeTo="/" />
       </div>
     )
   }
 
   const content = !allowed ? (
-    <RoleNotAvailable screenLabel={label} homeLabel="Dashboard" homeTo="/console" />
+    <RoleNotAvailable screenLabel={label} homeLabel={t.con_nav_dashboard} homeTo="/console" />
   ) : (
     <Body />
   )
@@ -166,9 +173,9 @@ function Shell() {
         background: C.surface,
       }}
     >
-      {wide && <SideNav />}
+      {wide && <SideNav lang={lang} setLang={setLang} />}
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-        {!wide && <MobileHeader />}
+        {!wide && <MobileHeader lang={lang} setLang={setLang} />}
         <main
           style={{
             flex: 1, minWidth: 0,
@@ -186,7 +193,7 @@ function Shell() {
               }}
             >
               <span style={{ flex: 1, minWidth: 200, fontSize: 13.5, lineHeight: 1.45, color: C.gInk }}>
-                This screen is not for your role — here is your home screen.
+                {t.con_shell_redirect}
               </span>
               <button
                 type="button"
@@ -194,7 +201,7 @@ function Shell() {
                 style={{ height: 36, padding: '0 14px' }}
                 onClick={() => setRoleRedirect(null)}
               >
-                Dismiss
+                {t.con_dismiss}
               </button>
             </div>
           )}
@@ -206,7 +213,8 @@ function Shell() {
   )
 }
 
-function SideNav() {
+function SideNav({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void }) {
+  const t = useT()
   const { screen, sponsor, activeSponsorId, sponsors, isBackOffice, selectSponsor, go } = useConsole()
   const { can } = useAuth()
   const officer = useOfficer()
@@ -234,7 +242,7 @@ function SideNav() {
 
   return (
     <nav
-      aria-label="Main"
+      aria-label={t.con_shell_nav_main}
       style={{
         flex: 'none', width: 236, display: 'flex', flexDirection: 'column',
         background: C.white, borderRight: `1px solid ${C.line}`,
@@ -261,7 +269,7 @@ function SideNav() {
               {isBackOffice ? 'Civil Servant Protect' : (sponsor?.org ?? 'Civil Servant Protect')}
             </div>
             <Mono size={9} color={C.g} style={{ letterSpacing: '.1em' }}>
-              {isBackOffice ? 'CSP BACK OFFICE' : `${sponsor?.tag ?? ''} SPONSOR`}
+              {isBackOffice ? t.con_shell_back_office : fill(t.con_shell_sponsor_suffix, { tag: sponsor?.tag ?? '' })}
             </Mono>
           </div>
         </div>
@@ -271,11 +279,11 @@ function SideNav() {
               htmlFor="console-mda-select"
               style={{ display: 'block', fontSize: 9.5, fontWeight: 600, letterSpacing: '.1em', color: C.faint, marginBottom: 4 }}
             >
-              WORKING MDA ({sponsors.length})
+              {fill(t.con_shell_working_mda, { n: String(sponsors.length) })}
             </label>
             <select
               id="console-mda-select"
-              aria-label="Select working MDA"
+              aria-label={t.con_shell_select_mda}
               value={activeSponsorId}
               onChange={(e) => selectSponsor(e.target.value)}
               style={{
@@ -298,7 +306,7 @@ function SideNav() {
         {CONSOLE_GROUPS.map((group) => (
           <div key={group} style={{ marginBottom: 16 }}>
             <Mono size={9} color={C.faint} style={{ letterSpacing: '.12em', padding: '0 8px 6px', display: 'block' }}>
-              {group}
+              {t[CONSOLE_GROUP_KEYS[group]]}
             </Mono>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               {CONSOLE_NAV.filter((n) => n.group === group && (!n.needs || can(n.needs))).map((it) => {
@@ -320,7 +328,7 @@ function SideNav() {
                   >
                     <Icon name={it.icon} size={16} color={on ? C.g : C.faint} />
                     <span style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {it.label}
+                      {navLabel(t, it)}
                     </span>
                     {badge && (
                       <Mono
@@ -358,19 +366,20 @@ function SideNav() {
           }}
         >
           <Icon name="ph ph-envelope" size={16} color={C.faint} />
-          <span style={{ flex: 1 }}>Demo outbox</span>
+          <span style={{ flex: 1 }}>{t.con_shell_outbox}</span>
           <Mono size={9} color={C.ochreInk} style={{ background: C.ochreBg, borderRadius: 99, padding: '2px 7px', letterSpacing: '.08em' }}>
-            DEMO
+            {t.con_shell_demo}
           </Mono>
         </a>
       </div>
 
-      {officer && <OfficerMenu officer={officer} variant="sidebar" />}
+      {officer && <OfficerMenu officer={officer} variant="sidebar" lang={lang} setLang={setLang} />}
     </nav>
   )
 }
 
-function MobileHeader() {
+function MobileHeader({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void }) {
+  const t = useT()
   const { sponsor, activeSponsorId, sponsors, isBackOffice, selectSponsor } = useConsole()
   const officer = useOfficer()
   return (
@@ -394,10 +403,10 @@ function MobileHeader() {
             {isBackOffice ? 'Civil Servant Protect' : (sponsor?.org ?? '')}
           </div>
           <Mono size={9} color={C.g} style={{ letterSpacing: '.1em' }}>
-            {isBackOffice ? 'CSP BACK OFFICE' : `${sponsor?.tag ?? ''} SPONSOR`}
+            {isBackOffice ? t.con_shell_back_office : fill(t.con_shell_sponsor_suffix, { tag: sponsor?.tag ?? '' })}
           </Mono>
         </div>
-        {officer && <OfficerMenu officer={officer} variant="mobile" />}
+        {officer && <OfficerMenu officer={officer} variant="mobile" lang={lang} setLang={setLang} />}
       </div>
       {/*
         * The designed demo outbox (§4.6), on a phone: the same second-tab link
@@ -415,15 +424,15 @@ function MobileHeader() {
           }}
         >
           <Icon name="ph ph-envelope" size={14} color={C.g} />
-          Demo outbox
+          {t.con_shell_outbox}
           <Mono size={9} color={C.ochreInk} style={{ background: C.ochreBg, borderRadius: 99, padding: '2px 7px', letterSpacing: '.08em' }}>
-            DEMO
+            {t.con_shell_demo}
           </Mono>
         </a>
       </div>
       {isBackOffice && sponsors.length > 0 && (
         <select
-          aria-label="Select working MDA"
+          aria-label={t.con_shell_select_mda}
           value={activeSponsorId}
           onChange={(e) => selectSponsor(e.target.value)}
           style={{
@@ -454,14 +463,15 @@ function MobileHeader() {
  * the D19 flip that lets a read-only officer open Settings) with no second
  * edit. More reads as the current tab while one of its screens is open.
  */
-const MORE_ITEMS: readonly { id: ConsoleScreen; label: string; icon: string }[] = [
-  { id: 'upload', label: 'Monthly schedule', icon: 'ph ph-upload-simple' },
-  { id: 'reviews', label: 'Joining review', icon: 'ph ph-user-check' },
-  { id: 'settings', label: 'Users and audit trail — read-only', icon: 'ph ph-sliders-horizontal' },
-  { id: 'reports', label: 'Reports', icon: 'ph ph-chart-bar' },
+const MORE_ITEMS: readonly { id: ConsoleScreen; icon: string }[] = [
+  { id: 'upload', icon: 'ph ph-upload-simple' },
+  { id: 'reviews', icon: 'ph ph-user-check' },
+  { id: 'settings', icon: 'ph ph-sliders-horizontal' },
+  { id: 'reports', icon: 'ph ph-chart-bar' },
 ]
 
 function MobileTabs() {
+  const t = useT()
   const { screen, go } = useConsole()
   const { can } = useAuth()
   const [moreOpen, setMoreOpen] = useState(false)
@@ -492,7 +502,7 @@ function MobileTabs() {
 
   return (
     <nav
-      aria-label="Main"
+      aria-label={t.con_shell_nav_main}
       style={{
         flex: 'none', display: 'flex', justifyContent: 'space-around', gap: 2,
         padding: '9px 10px calc(9px + env(safe-area-inset-bottom, 15px))',
@@ -500,7 +510,7 @@ function MobileTabs() {
         borderTop: `1px solid ${C.line}`,
       }}
     >
-      {CONSOLE_TABS.filter((tb) => tb.label !== 'More' && (!tb.needs || can(tb.needs))).map((tb) => {
+      {CONSOLE_TABS.filter((tb) => tb.label !== 'con_nav_tab_more' && (!tb.needs || can(tb.needs))).map((tb) => {
         const on = screen === tb.to
         return (
           <button
@@ -514,7 +524,7 @@ function MobileTabs() {
             }}
           >
             <Icon name={`${on ? 'ph-fill ph-' : 'ph ph-'}${tb.icon}`} size={22} color={on ? C.g : C.faint} />
-            <span style={{ fontSize: 10.5, fontWeight: on ? 600 : 500, color: on ? C.g : C.faint }}>{tb.label}</span>
+            <span style={{ fontSize: 10.5, fontWeight: on ? 600 : 500, color: on ? C.g : C.faint }}>{navLabel(t, tb)}</span>
           </button>
         )
       })}
@@ -532,12 +542,12 @@ function MobileTabs() {
             }}
           >
             <Icon name={`${moreOn ? 'ph-fill ph-' : 'ph ph-'}dots-three-circle`} size={22} color={moreOn ? C.g : C.faint} />
-            <span style={{ fontSize: 10.5, fontWeight: moreOn ? 600 : 500, color: moreOn ? C.g : C.faint }}>More</span>
+            <span style={{ fontSize: 10.5, fontWeight: moreOn ? 600 : 500, color: moreOn ? C.g : C.faint }}>{t.con_nav_tab_more}</span>
           </button>
           {moreOpen && (
             <div
               role="menu"
-              aria-label="More screens"
+              aria-label={t.con_shell_more_screens}
               style={{
                 position: 'absolute', bottom: 'calc(100% + 8px)', left: 2, right: 2,
                 background: C.white, border: `1px solid ${C.line}`, borderRadius: 12,
@@ -562,7 +572,7 @@ function MobileTabs() {
                   }}
                 >
                   <Icon name={it.icon} size={16} color={screen === it.id ? C.g : C.faint} />
-                  {it.label}
+                  {navLabel(t, CONSOLE_NAV.find((n) => n.id === it.id) ?? { label: it.id })}
                 </button>
               ))}
             </div>
@@ -599,10 +609,17 @@ function MobileTabs() {
 export function OfficerMenu({
   officer,
   variant,
+  lang,
+  setLang,
 }: {
   officer: { name: string; role: string; initials: string }
   variant: 'sidebar' | 'mobile'
+  /** The console passes these so the officer can switch language; other
+      callers (scheme admin) omit them and get no switcher. */
+  lang?: Lang
+  setLang?: (l: Lang) => void
 }) {
+  const t = useT()
   const { signOut } = useAuth()
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -645,7 +662,7 @@ export function OfficerMenu({
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`Account menu for ${officer.name}, ${officer.role}`}
+        aria-label={fill(t.con_shell_account_menu, { name: officer.name, role: officer.role })}
         onClick={() => setOpen((o) => !o)}
         style={
           sidebar
@@ -688,7 +705,7 @@ export function OfficerMenu({
       {open && (
         <div
           role="menu"
-          aria-label="Account"
+          aria-label={t.con_shell_account}
           style={{
             position: 'absolute',
             // The sidebar footer sits at the bottom of a full-height nav, so
@@ -706,6 +723,30 @@ export function OfficerMenu({
             <div style={{ fontSize: 11.5, color: C.faint, marginTop: 1 }}>{officer.role}</div>
           </div>
           <div style={{ borderTop: `1px solid ${C.line}` }} />
+          {lang != null && setLang != null && (
+            <label
+              style={{
+                display: 'flex', alignItems: 'center', gap: 9, width: '100%',
+                padding: '10px', color: C.ink, fontSize: 13.5, fontWeight: 600,
+              }}
+            >
+              <Icon name="ph ph-translate" size={16} color={C.faint} />
+              <span style={{ flex: 1 }}>{t.language}</span>
+              <select
+                value={lang}
+                onChange={(e) => setLang(e.target.value as Lang)}
+                aria-label={t.language}
+                style={{
+                  minHeight: 32, border: `1px solid ${C.line3}`, borderRadius: 8, background: C.white,
+                  color: C.ink, fontSize: 12.5, fontWeight: 600, padding: '4px 8px', cursor: 'pointer',
+                }}
+              >
+                {LANGS.map(([code, name]) => (
+                  <option key={code} value={code}>{name}</option>
+                ))}
+              </select>
+            </label>
+          )}
           <button
             type="button"
             role="menuitem"
@@ -717,7 +758,7 @@ export function OfficerMenu({
             }}
           >
             <Icon name="ph ph-sign-out" size={16} color={C.clay} />
-            Sign out
+            {t.con_shell_sign_out}
           </button>
         </div>
       )}

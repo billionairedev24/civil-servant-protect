@@ -156,8 +156,15 @@ export function FeatureRow({
   )
 }
 
-/** Status pill on a ledger row. */
-export function StatusPill({ status }: { status: 'Received' | 'Pending' | 'Retried' }) {
+/**
+ * Status pill on a ledger row.
+ *
+ * `status` is the state, which picks the skin. `label` is what the member
+ * reads — a translated label from the call site; without one the state itself
+ * is shown, which is English-only. The CSV download keeps the English state
+ * values, so the label never leaks into the file.
+ */
+export function StatusPill({ status, label }: { status: 'Received' | 'Pending' | 'Retried'; label?: string }) {
   const skin =
     status === 'Received'
       ? { bg: C.gTint, fg: C.gd }
@@ -172,7 +179,7 @@ export function StatusPill({ status }: { status: 'Received' | 'Pending' | 'Retri
         fontFamily: MONO, fontSize: 10, fontWeight: 600,
       }}
     >
-      {status}
+      {label ?? status}
     </span>
   )
 }

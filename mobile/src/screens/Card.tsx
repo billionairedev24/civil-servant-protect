@@ -60,9 +60,9 @@ export function CardScreen() {
       <Screen>
         <Title>{t.card_title}</Title>
         {failed ? (
-          <Sub>Your card could not be loaded. Check your connection and try again.</Sub>
+          <Sub>{t.ph_card_load_failed}</Sub>
         ) : (
-          <Sub>Loading…</Sub>
+          <Sub>{t.loading}</Sub>
         )}
       </Screen>
     )
@@ -84,7 +84,7 @@ export function CardScreen() {
           {qr ? (
             <Image source={{ uri: qr }} style={s.qr} resizeMode="contain" fadeDuration={0} />
           ) : (
-            <Text style={{ fontSize: 13, color: C.mut }}>No code yet — connect once to fetch your card.</Text>
+            <Text style={{ fontSize: 13, color: C.mut }}>{t.ph_card_no_code}</Text>
           )}
         </View>
 
@@ -92,29 +92,28 @@ export function CardScreen() {
 
         <View style={s.pair}>
           <View>
-            <Text style={s.smallKey}>FAMILY BENEFIT</Text>
+            <Text style={s.smallKey}>{t.ph_card_family_benefit}</Text>
             <Text style={s.smallValue}>{naira(summary.benefit.benefitAmountMinor)}</Text>
           </View>
           <View>
-            <Text style={s.smallKey}>MEMBER SINCE</Text>
+            <Text style={s.smallKey}>{t.in_force}</Text>
             <Text style={s.smallValue}>{dayFirst(summary.benefit.memberSince)}</Text>
           </View>
         </View>
       </View>
 
-      <Kicker>THE DETAIL</Kicker>
+      <Kicker>{t.ph_card_detail_kicker}</Kicker>
       <Card style={{ paddingVertical: 2 }}>
-        <RecordRow k="Plan" v={titleCase(summary.benefit.tier)} />
-        <RecordRow k="Employer" v={summary.sponsor.shortName} />
-        <RecordRow k="Collected by" v={summary.sponsor.rail} />
-        <RecordRow k="Monthly" v={naira(summary.benefit.contributionMinor)} last />
+        <RecordRow k={t.ph_card_row_plan} v={titleCase(summary.benefit.tier)} />
+        <RecordRow k={t.ph_card_row_employer} v={summary.sponsor.shortName} />
+        <RecordRow k={t.ph_card_row_collected} v={summary.sponsor.rail} />
+        <RecordRow k={t.ph_card_row_monthly} v={naira(summary.benefit.contributionMinor)} last />
       </Card>
 
       {stale && (
         <Card tone="ochre" style={{ marginTop: 14 }}>
           <Text style={{ color: C.ochreInk, fontSize: 13.5, lineHeight: 20 }}>
-            No connection, so this is what your phone last saw. Your membership has not changed because
-            this screen could not reach us.
+            {t.ph_card_stale}
           </Text>
         </Card>
       )}

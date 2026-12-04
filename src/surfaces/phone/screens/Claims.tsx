@@ -4,7 +4,7 @@ import { useBenefitCase, useMyBenefitCases, useSummary } from '../../../api/quer
 import { useBenefitCaseWizard } from '../../../api/benefit-case'
 import { webFile } from '../../../api/client'
 import { DocumentPicker, docName } from '../../../components/DocumentPicker'
-import { EN_ONLY, fill } from '../../../i18n'
+import { fill } from '../../../i18n'
 import { NotLive, dayFirst, naira, useLive } from '../../../api/live'
 import { C, MONO } from '../../../theme/tokens'
 import { Screen, BackButton } from '../Screen'
@@ -139,15 +139,15 @@ export function BenefitCaseScreen() {
                             color={done ? C.g : failed ? C.clay : C.faint}
                           />
                           <div style={{ minWidth: 0 }}>
-                            <div style={{ fontSize: 15.5, fontWeight: 600 }}>{docName(key)}</div>
+                            <div style={{ fontSize: 15.5, fontWeight: 600 }}>{docName(key, t)}</div>
                             <div style={{ fontSize: 12.5, color: failed ? C.clayInk : C.faint, marginTop: 1 }}>
                               {done
-                                ? EN_ONLY.doc_received
+                                ? t.doc_received
                                 : failed
-                                  ? EN_ONLY.doc_failed
+                                  ? t.doc_failed
                                   : state === 'sending'
-                                    ? EN_ONLY.doc_sending
-                                    : EN_ONLY.doc_add}
+                                    ? t.doc_sending
+                                    : t.doc_add}
                             </div>
                           </div>
                         </div>
@@ -185,10 +185,10 @@ export function BenefitCaseScreen() {
                 }}
               >
                 {benefitCase.outstanding === 0
-                  ? EN_ONLY.doc_all_in
+                  ? t.doc_all_in
                   : benefitCase.outstanding === 1
-                    ? EN_ONLY.doc_outstanding_one
-                    : fill(EN_ONLY.doc_outstanding_many, { n: String(benefitCase.outstanding) })}
+                    ? t.doc_outstanding_one
+                    : fill(t.doc_outstanding_many, { n: String(benefitCase.outstanding) })}
               </div>
             )}
 
@@ -198,7 +198,7 @@ export function BenefitCaseScreen() {
                 background: C.white, fontSize: 13, lineHeight: 1.5, color: C.mut,
               }}
             >
-              {docs.length > 0 ? EN_ONLY.doc_photograph_note : t.docs_note}
+              {docs.length > 0 ? t.doc_photograph_note : t.docs_note}
             </div>
           </>
         )}
@@ -271,7 +271,7 @@ export function BenefitCaseScreen() {
           disabled={busy || (clStep === 2 && docs.length > 0 && benefitCase.outstanding > 0)}
           onClick={() => void next()}
         >
-          {benefitCase.opening ? EN_ONLY.benefit_case_opening : t.cl_cta[clStep]}
+          {benefitCase.opening ? t.benefit_case_opening : t.cl_cta[clStep]}
         </button>
       </div>
     </Screen>
@@ -306,7 +306,7 @@ export function BenefitCaseTrackScreen() {
     }
     return (
       <Screen scroll>
-        {failed ? <NotLive what="This benefit request" /> : <div style={{ fontSize: 13.5, color: C.mut, paddingTop: 14 }}>Loading…</div>}
+        {failed ? <NotLive what={t.sh_notlive_what_benefit_request} /> : <div style={{ fontSize: 13.5, color: C.mut, paddingTop: 14 }}>{t.loading}</div>}
       </Screen>
     )
   }
@@ -325,7 +325,7 @@ export function BenefitCaseTrackScreen() {
       <div style={{ fontSize: 36, fontWeight: 700, letterSpacing: '-.035em', marginTop: 2 }}>
         {naira(benefitCase.amountMinor)}
       </div>
-      {failed && <NotLive what="This benefit request" />}
+      {failed && <NotLive what={t.sh_notlive_what_benefit_request} />}
 
       <div style={{ marginTop: 18, padding: 16, borderRadius: 14, background: C.gTint2 }}>
         <Mono size={9.5} color={C.gInk} style={{ display: 'block', letterSpacing: '.12em' }}>{t.now_title}</Mono>

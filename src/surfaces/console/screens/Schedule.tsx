@@ -5,7 +5,7 @@ import { BatchStatusChart } from '../../../components/charts'
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
 import { C } from '../../../theme/tokens'
-import { FORMAT_NOTES } from '../data'
+import { formatNotes } from '../data'
 import { useConsole } from '../state'
 import { useAuth } from '../../../api/auth'
 import {
@@ -14,7 +14,7 @@ import {
   useRollFile, useScheduleBatch, useScheduleLoads, useSchemeDashboard,
   useSponsorDashboard, useSubmitBatch, useUploadSchedule,
 } from '../../../api/queries'
-import { dayFirst, monthName, naira, NotLive, periodLabel, titleCase, useLive } from '../../../api/live'
+import { dayFirst, monthName, naira, NotLive, periodLabel, useLive } from '../../../api/live'
 import { downloadCsv, parseSchedule, type ParseResult } from '../../../api/csv'
 import type {
   BatchDetail, BatchLineView, BatchView, DataExchange, IngestResult,
@@ -22,31 +22,9 @@ import type {
   SponsorDashboard,
 } from '../../../api/types'
 import { useApi } from '../../../api/provider'
-
-/**
- * The cycle's state, in plain words.
- *
- * The state comes from the record — the app sets it as the month moves
- * (schedule sent → instruction sent → return received → closed) — never from
- * a label written into the screen. (The same mapping lives in Recon.tsx for
- * the reconciliation screen.)
- */
-function cycleStateWords(state: string | undefined): string {
-  switch (state) {
-    case 'draft':
-      return 'Batch built — schedule not sent yet'
-    case 'sent':
-      return 'Schedule sent — waiting for the payroll batch'
-    case 'awaiting_return':
-      return 'Waiting for the return file'
-    case 'reconciling':
-      return 'Return file received — ready to reconcile'
-    case 'closed':
-      return 'Closed'
-    default:
-      return state ? titleCase(state) : 'No cycle yet'
-  }
-}
+import { fill, useT } from '../../../i18n'
+import type { Strings } from '../../../i18n/strings'
+import { batchStatusLabel, cycleStateWords, exceptionKindLabel } from '../cycleWords'
 
 /**
  * The upload result, in the one meaning of "matched" the console uses: the
@@ -56,10 +34,10 @@ function cycleStateWords(state: string | undefined): string {
  * a match as well. (The same wording lives in Money.tsx for the Remittances
  * page.)
  */
-export function ingestResultBanner(result: IngestResult): string {
+export function ingestResultBanner(result: IngestResult, t: Strings): string {
   const matchedInFull = Math.max(0, result.posted - result.partial)
-  const lines = result.posted === 1 ? '1 line received money' : `${result.posted} lines received money`
-  return `Return file received — ${lines}: ${matchedInFull} matched in full, ${result.partial} partial, ${result.rejected} rejected, ${result.exceptions} exception(s).`
+  const lines = result.posted === 1 ? t.con_sched_ingest_one : fill(t.con_sched_ingest_lines, {posted: String(result.posted)})
+  return fill(t.con_sched_ingest_summary, {lines, matched: String(matchedInFull), partial: String(result.partial), rejected: String(result.rejected), exceptions: String(result.exceptions)})
 }
 
 /**
@@ -69,6 +47,7 @@ export function ingestResultBanner(result: IngestResult): string {
  * anywhere in this rail, and that single fact shapes every timeline in the app.
  */
 export function ConsoleSchedule() {
+  const t = useT()
   const { profile, format, activeSponsorId, set } = useConsole()
   const { can, session } = useAuth()
   const { data: dash } = useLive(useSponsorDashboard(activeSponsorId || undefined))
@@ -124,17 +103,17 @@ export function ConsoleSchedule() {
   if (session == null) {
     return (
       <>
-        <PageTitle>Monthly deduction schedule</PageTitle>
-        <PageSub>Loading…</PageSub>
+        <PageTitle>{t.con_sched_title}</PageTitle>
+        <PageSub>{t.loading}</PageSub>
       </>
     )
   }
   if (session.role === 'assessor') {
     return (
       <>
-        <PageTitle>Monthly deduction schedule</PageTitle>
+        <PageTitle>{t.con_sched_title}</PageTitle>
         <PageSub style={{ lineHeight: 1.55, maxWidth: 640 }}>
-          Schedules belong to the sponsors and to operations — a schedule is built, authorised and sent by a sponsor's officers, and watched by operations. Your work is the benefit cases: deciding them.
+          {t.con_sched_assessor_refusal}
         </PageSub>
       </>
     )
@@ -143,8 +122,8 @@ export function ConsoleSchedule() {
     if (!scheme) {
       return (
         <>
-          <PageTitle>Monthly deduction schedule</PageTitle>
-          {schemeFailed ? <NotLive what="This overview" /> : <PageSub>Loading…</PageSub>}
+          <PageTitle>{t.con_sched_title}</PageTitle>
+          {schemeFailed ? <NotLive what={t.sh_notlive_what_overview} /> : <PageSub>{t.loading}</PageSub>}
         </>
       )
     }
@@ -164,8 +143,8 @@ export function ConsoleSchedule() {
   if (!dash) {
     return (
       <>
-        <PageTitle>Monthly deduction schedule</PageTitle>
-        <PageSub>Loading…</PageSub>
+        <PageTitle>{t.con_sched_title}</PageTitle>
+        <PageSub>{t.loading}</PageSub>
       </>
     )
   }
@@ -207,7 +186,7 @@ export function ConsoleSchedule() {
     try {
       setParsed(parseSchedule(await chosen.text()))
     } catch (e) {
-      setProblem(friendly(e, 'That file could not be read.'))
+      setProblem(friendly(e, t.con_sched_file_unreadable))
     }
   }
 
@@ -231,7 +210,7 @@ export function ConsoleSchedule() {
           setSentPeriod(period)
           const totalMinor = parsed.rows.reduce((sum, r) => sum + r.amountMinor, 0)
           setSendResult(
-            `${periodLabel(`${period}-01`)} schedule sent — ${result.rowCount.toLocaleString('en-NG')} members, ${naira(totalMinor)}.`,
+            fill(t.con_sched_sent, {period: periodLabel(`${period}-01`), members: result.rowCount.toLocaleString('en-NG'), amount: naira(totalMinor)}),
           )
         },
       },
@@ -240,9 +219,9 @@ export function ConsoleSchedule() {
 
   return (
     <>
-      <PageTitle>Monthly deduction schedule</PageTitle>
+      <PageTitle>{t.con_sched_title}</PageTitle>
       <PageSub style={{ lineHeight: 1.55, maxWidth: 640 }}>
-        One row per member: service number, NIN, name, amount and the deduction code. It goes out before the payroll cut-off, and the money follows weeks later as a single credit.
+        {t.con_sched_sub}
       </PageSub>
 
       <div
@@ -252,12 +231,12 @@ export function ConsoleSchedule() {
         }}
       >
         <Panel pad={18}>
-          <Kicker size={9.5}>STEP 1 · WHAT GOES OUT</Kicker>
-          <div style={{ fontSize: 16, fontWeight: 700, marginTop: 8 }}>Next schedule</div>
+          <Kicker size={9.5}>{t.con_sched_step1_what}</Kicker>
+          <div style={{ fontSize: 16, fontWeight: 700, marginTop: 8 }}>{t.con_sched_next_schedule}</div>
           <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 6 }}>
             {maySend
-              ? 'Choose the schedule file for next month\'s payroll run. What it holds — members, totals, changes — is read from the file itself, before anything is sent.'
-              : 'What goes out next month — members, totals, changes — is read from the schedule file itself, before anything is sent.'}
+              ? t.con_sched_choose_next
+              : t.con_sched_choose_readonly}
           </div>
 
           {/* The upload flow — format, file, send — is one permission. A role
@@ -266,7 +245,7 @@ export function ConsoleSchedule() {
               is a dead end, not a gate. */}
           {maySend && (
             <>
-          <Kicker size={9.5} style={{ marginTop: 18 }}>FILE FORMAT</Kicker>
+          <Kicker size={9.5} style={{ marginTop: 18 }}>{t.con_sched_file_format}</Kicker>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
             {profile.formats.map((name, i) => {
               const on = format === i
@@ -290,7 +269,7 @@ export function ConsoleSchedule() {
             })}
           </div>
           <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 9 }}>
-            {FORMAT_NOTES[Math.min(format, FORMAT_NOTES.length - 1)]}
+            {formatNotes(t)[Math.min(format, formatNotes(t).length - 1)]}
           </div>
             </>
           )}
@@ -303,10 +282,10 @@ export function ConsoleSchedule() {
         </Panel>
 
         <Panel pad={18}>
-          <Kicker size={9.5}>STEP 2 · WHERE IT GOES</Kicker>
+          <Kicker size={9.5}>{t.con_sched_step2_where}</Kicker>
           <div style={{ fontSize: 16, fontWeight: 700, marginTop: 8 }}>{profile.dest}</div>
           <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 6 }}>
-            The schedule leaves our system as a file and arrives on someone’s desk. There is no live endpoint anywhere in this rail — that single fact shapes every timeline in the app.
+            {t.con_sched_where_note}
           </div>
 
           <div
@@ -315,7 +294,7 @@ export function ConsoleSchedule() {
               borderRadius: 11, background: C.gTint,
             }}
           >
-            <Mono size={10} color={C.g} style={{ display: 'block', letterSpacing: '.1em' }}>DEDUCTION CODE</Mono>
+            <Mono size={10} color={C.g} style={{ display: 'block', letterSpacing: '.1em' }}>{t.con_sched_deduction_code}</Mono>
             <Mono size={17} weight={500} style={{ display: 'block', marginTop: 3 }}>{profile.code}</Mono>
             <div style={{ fontSize: 12, lineHeight: 1.5, color: C.mut, marginTop: 5 }}>{profile.codeNote}</div>
           </div>
@@ -326,7 +305,7 @@ export function ConsoleSchedule() {
                 ref={file}
                 type="file"
                 accept=".csv,text/csv"
-                aria-label="Choose a schedule file"
+                aria-label={t.con_sched_choose_file}
                 onChange={(e) => {
                   const chosen = e.target.files?.[0]
                   if (chosen) void choose(chosen)
@@ -340,7 +319,7 @@ export function ConsoleSchedule() {
                 onClick={() => file.current?.click()}
               >
                 <Icon name="ph ph-upload-simple" size={16} />
-                {filename || 'Choose the schedule file'}
+                {filename || t.con_sched_choose_file}
               </button>
               {problem && <Problem message={problem} />}
               {parsed && <ParsedSummary parsed={parsed} />}
@@ -357,7 +336,7 @@ export function ConsoleSchedule() {
               onClick={send}
             >
               <Icon name="ph ph-paper-plane-tilt" size={17} />
-              {upload.isPending ? 'Sending…' : `Send the schedule to ${profile.destShort}`}
+              {upload.isPending ? t.con_sched_sending : fill(t.con_sched_send_to, {dest: profile.destShort})}
             </button>
             <button
               type="button"
@@ -368,7 +347,7 @@ export function ConsoleSchedule() {
                  over in a spreadsheet before sending. Nothing to download
                  until a file has been chosen and read. */
               disabled={!parsed}
-              title={parsed ? undefined : 'Choose a schedule file first — this downloads what was read, for checking before sending.'}
+              title={parsed ? undefined : t.con_sched_choose_first}
               onClick={() =>
                 parsed &&
                 downloadCsv(
@@ -379,7 +358,7 @@ export function ConsoleSchedule() {
               }
             >
               <Icon name="ph ph-download-simple" size={16} />
-              Download to check first
+              {t.con_sched_download_check}
             </button>
           </div>
           )}
@@ -397,8 +376,8 @@ export function ConsoleSchedule() {
               <div style={{ fontSize: 13.5, fontWeight: 600, color: C.gd }}>{sendResult}</div>
               <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.mut, marginTop: 4 }}>
                 {sentBatch
-                  ? `The ${periodLabel(`${sentPeriod}-01`)} batch is already built — ${sentBatch.status}.`
-                  : `Next: build the ${periodLabel(`${sentPeriod}-01`)} payroll batch.`}
+                  ? fill(t.con_sched_batch_built, {period: periodLabel(`${sentPeriod}-01`), status: batchStatusLabel(sentBatch.status, t)})
+                  : fill(t.con_sched_next_build, {period: periodLabel(`${sentPeriod}-01`)})}
               </div>
               {sentBatch ? (
                 <button
@@ -407,7 +386,7 @@ export function ConsoleSchedule() {
                   style={{ height: 42, gap: 8, marginTop: 10 }}
                   onClick={() => openBatch(sentBatch.batchId)}
                 >
-                  Open the {periodLabel(`${sentPeriod}-01`)} batch
+                  {fill(t.con_sched_open_batch, {period: periodLabel(`${sentPeriod}-01`)})}
                 </button>
               ) : mayBuild ? (
                 <button
@@ -416,11 +395,11 @@ export function ConsoleSchedule() {
                   style={{ height: 42, gap: 8, marginTop: 10 }}
                   onClick={() => buildForMonth(sentPeriod)}
                 >
-                  Build the {periodLabel(`${sentPeriod}-01`)} payroll batch
+                  {fill(t.con_sched_build_batch, {period: periodLabel(`${sentPeriod}-01`)})}
                 </button>
               ) : (
                 <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint, marginTop: 8 }}>
-                  Building the batch is a preparer&apos;s job — an approver picks it up from there.
+                  {t.con_sched_build_preparer}
                 </div>
               )}
             </div>
@@ -429,7 +408,7 @@ export function ConsoleSchedule() {
           {upload.isError && (
             <Problem
               message={
-                friendly(upload.error, 'That schedule was refused.')
+                friendly(upload.error, t.con_sched_refused)
               }
             />
           )}
@@ -442,7 +421,7 @@ export function ConsoleSchedule() {
               by a maker and authorised by a different checker before it is
               submitted. An internal auditor asks about that control first. */}
           <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 10 }}>
-            Sending the schedule file is one officer's job — the two-person control is on the payroll batch below: a maker builds it, a different checker authorises it.
+            {t.con_sched_send_note}
           </div>
         </Panel>
       </div>
@@ -510,6 +489,7 @@ function MonthTimeline(props: {
   onSelectBatch: (batchId: string) => void
   onBuildBatchForMonth?: (period: string) => void
 }) {
+  const t = useT()
   const { sponsorId, latestCycle, batches, selectedBatchId, onSelectBatch, onBuildBatchForMonth } = props
   const { data: loads, failed: loadsFailed } = useLive(useScheduleLoads(sponsorId))
   const { data: cycleList } = useLive(useCycles(sponsorId))
@@ -535,20 +515,17 @@ function MonthTimeline(props: {
 
   return (
     <Panel pad={18} style={{ marginTop: 14 }}>
-      <Kicker size={9.5}>MONTH TIMELINE · ONE LIST PER MONTH</Kicker>
+      <Kicker size={9.5}>{t.con_sched_timeline_kicker}</Kicker>
       <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 6, maxWidth: 640 }}>
-        One month, one list: the schedule that went out, the batch that was built from it, the instruction that was
-        sent, the return that came back, and whether the month is finished. The latest month is open; earlier months
-        open on click.
+        {t.con_sched_timeline_explainer}
       </div>
       {loads === undefined && !loadsFailed && (
-        <div style={{ fontSize: 13, color: C.mut, marginTop: 8 }}>Loading the months…</div>
+        <div style={{ fontSize: 13, color: C.mut, marginTop: 8 }}>{t.con_sched_loading_months}</div>
       )}
-      {loadsFailed && <NotLive what="This timeline" />}
+      {loadsFailed && <NotLive what={t.sh_notlive_what_timeline} />}
       {loads !== undefined && months.length === 0 && (
         <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>
-          No months yet. Send a schedule from the top of this screen and the month appears here — and stays here for
-          every officer who may read this sponsor.
+          {t.con_sched_no_months}
         </div>
       )}
       {months.map((monthKey) => {
@@ -560,7 +537,7 @@ function MonthTimeline(props: {
           (e) => e.direction === 'inbound' && e.period.slice(0, 7) === monthKey,
         )
         const isOpen = openMonth === monthKey
-        const stateWords = cycleStateWords(cycle?.state)
+        const stateWords = cycleStateWords(cycle?.state, t)
         const steps = monthSteps({ monthKey, period, load, batch, cycle, inbound, latestCycle })
         const nextStep = steps.find((s) => s.state === 'current')
         return (
@@ -581,11 +558,11 @@ function MonthTimeline(props: {
                 </div>
                 <div style={{ fontSize: 12, color: C.faint, marginTop: 2 }}>
                   {batch
-                    ? `${batch.lineCount.toLocaleString('en-NG')} members · ${naira(batch.totalAmountMinor)} · batch ${batch.status}`
+                    ? fill(t.con_sched_month_batch, {members: batch.lineCount.toLocaleString('en-NG'), amount: naira(batch.totalAmountMinor), status: batchStatusLabel(batch.status, t)})
                     : load
-                      ? `${load.rowCount.toLocaleString('en-NG')} rows scheduled · no batch yet`
-                      : 'Nothing sent yet for this month.'}
-                  {nextStep ? ` · Next: ${nextStep.title.toLowerCase()}` : ''}
+                      ? fill(t.con_sched_month_nobatch, {rows: load.rowCount.toLocaleString('en-NG')})
+                      : t.con_sched_nothing_sent}
+                  {nextStep ? fill(t.con_sched_next_step, {step: nextStep.title.toLowerCase()}) : ''}
                 </div>
               </div>
               <Icon name={isOpen ? 'ph ph-caret-up' : 'ph ph-caret-down'} size={16} color={C.mut} />
@@ -630,7 +607,7 @@ function MonthTimeline(props: {
                 {pickedScheduleId !== null && load?.batchId === pickedScheduleId && (
                   <>
                     {pickedLoad === undefined && (
-                      <div style={{ fontSize: 13, color: C.mut, marginTop: 12 }}>Loading the schedule…</div>
+                      <div style={{ fontSize: 13, color: C.mut, marginTop: 12 }}>{t.con_sched_loading_schedule}</div>
                     )}
                     {pickedLoad && <BatchProgress batch={pickedLoad} />}
                     {pickedLoad?.state === 'complete' && (
@@ -669,77 +646,77 @@ function MonthTimeline(props: {
 
     const steps: { title: string; detail: string; state: 'done' | 'current' | 'todo'; action?: { label: string; onClick: () => void } }[] = [
       {
-        title: 'Schedule sent',
+        title: t.con_cycle_sent,
         detail: load
-          ? `${load.filename ?? 'schedule.csv'} · sent by ${load.uploadedBy ?? 'an officer'} · ${dayFirst(load.createdAt)} · ${load.rowCount.toLocaleString('en-NG')} rows · ${load.loadedCount.toLocaleString('en-NG')} loaded`
-          : 'No schedule sent yet — send it from the top of this screen.',
+          ? fill(t.con_sched_load_line, {file: load.filename ?? 'schedule.csv', by: load.uploadedBy ?? t.con_sched_officer, date: dayFirst(load.createdAt), rows: load.rowCount.toLocaleString('en-NG'), loaded: load.loadedCount.toLocaleString('en-NG')})
+          : t.con_sched_no_schedule_yet,
         state: load ? 'done' : 'todo',
         action: load
           ? {
-              label: pickedScheduleId === load.batchId ? 'Hide the load' : 'Open the load and signed record',
+              label: pickedScheduleId === load.batchId ? t.con_sched_hide_load : t.con_sched_open_load,
               onClick: () => setPickedScheduleId(pickedScheduleId === load.batchId ? null : load.batchId),
             }
           : undefined,
       },
       {
-        title: 'Payroll batch built',
+        title: t.con_sched_batch_built_title,
         detail: batch
-          ? `${batch.lineCount.toLocaleString('en-NG')} members · ${naira(batch.totalAmountMinor)} · built ${dayFirst(batch.createdAt)}${batch.batchId === selectedBatchId ? ' · open in the panel below' : ''}`
+          ? fill(t.con_sched_batch_line, {members: batch.lineCount.toLocaleString('en-NG'), amount: naira(batch.totalAmountMinor), date: dayFirst(batch.createdAt), open: batch.batchId === selectedBatchId ? t.con_sched_open_panel_suffix : ''})
           : load
-            ? 'Not built yet.'
-            : 'Not built yet — the batch is built from the mandate register, once the schedule is sent.',
+            ? t.con_sched_not_built
+            : t.con_sched_not_built_long,
         state: batch ? 'done' : 'todo',
         action: batch
-          ? { label: 'Open the batch in the panel below', onClick: () => onSelectBatch(batch.batchId) }
+          ? { label: t.con_sched_open_batch_panel, onClick: () => onSelectBatch(batch.batchId) }
           : onBuildBatchForMonth
-            ? { label: `Build the ${monthLabel} payroll batch`, onClick: () => onBuildBatchForMonth(monthKey) }
+            ? { label: fill(t.con_sched_build_month_batch, {period: monthLabel}), onClick: () => onBuildBatchForMonth(monthKey) }
             : undefined,
       },
       {
-        title: 'Batch authorised',
+        title: t.con_sched_batch_auth_title,
         detail: authorised
-          ? 'Authorised — ready to send.'
+          ? t.con_sched_auth_ready
           : batch
-            ? 'Waiting for authorisation.'
-            : 'Waiting for the batch to be built.',
+            ? t.con_sched_waiting_auth
+            : t.con_sched_waiting_build,
         state: authorised ? 'done' : 'todo',
       },
       {
-        title: 'Deduction instruction sent',
+        title: t.con_sched_instr_sent_title,
         detail: submitted
-          ? `Sent ${dayFirst(batch?.submittedAt ?? null)} — waiting for the return file.`
-          : 'Not sent yet.',
+          ? fill(t.con_sched_instr_sent, {date: dayFirst(batch?.submittedAt ?? null)})
+          : t.con_sched_not_sent,
         state: submitted ? 'done' : 'todo',
       },
       {
-        title: 'Return file received',
+        title: t.con_sched_return_title,
         detail: returnReceived
           ? [
-              returnedAt ? `Received ${dayFirst(returnedAt)}` : null,
-              inbound ? `${naira(inbound.totalMinor)} received · ${inbound.lineCount} lines` : null,
-              'Ready to reconcile.',
+              returnedAt ? fill(t.con_sched_return_received, {date: dayFirst(returnedAt)}) : null,
+              inbound ? fill(t.con_sched_return_lines, {amount: naira(inbound.totalMinor), n: String(inbound.lineCount)}) : null,
+              t.con_sched_ready_recon,
             ]
               .filter(Boolean)
               .join(' · ')
-          : 'Waiting for the return file.',
+          : t.con_sched_waiting_return,
         state: returnReceived ? 'done' : 'todo',
       },
       {
-        title: 'Batch reconciled',
+        title: t.con_sched_batch_recon_title,
         detail: reconciled
-          ? 'Reconciled — every line accounted for.'
+          ? t.con_sched_recon_done
           : returnReceived
-            ? 'Not reconciled yet.'
-            : 'Waiting for the return file.',
+            ? t.con_sched_not_recon
+            : t.con_sched_waiting_return,
         state: reconciled ? 'done' : 'todo',
       },
       {
-        title: 'Cycle closed',
+        title: t.con_sched_cycle_closed_title,
         detail: closed
-          ? 'Closed — every member was told their contribution cleared.'
+          ? t.con_sched_cycle_closed_done
           : reconciled
-            ? 'Ready to finish and close — see the Reconciliation screen.'
-            : 'Not closed yet.',
+            ? t.con_sched_ready_close
+            : t.con_sched_not_closed,
         state: closed ? 'done' : 'todo',
       },
     ]
@@ -774,6 +751,7 @@ function ScheduleOversight(props: {
   register: MandateRegister | undefined
   sponsorId: string
 }) {
+  const t = useT()
   const { api } = useApi()
   const { scheme, batches, batchesFailed, selectedBatchId, onSelectBatch, detail, register, sponsorId } = props
   const [instructionProblem, setInstructionProblem] = useState<string | null>(null)
@@ -798,22 +776,22 @@ function ScheduleOversight(props: {
       link.click()
       setTimeout(() => URL.revokeObjectURL(url), 0)
     } catch (e) {
-      setInstructionProblem(friendly(e, 'That instruction file could not be downloaded.'))
+      setInstructionProblem(friendly(e, t.con_sched_instr_dl_fail))
     }
   }
 
   const stats = [
-    { v: String(scheme.totals.sponsors), k: scheme.totals.sponsors === 1 ? 'Sponsor in the scheme' : 'Sponsors in the scheme', tag: 'SPONSORS' },
-    { v: scheme.totals.members.toLocaleString('en-NG'), k: 'Members across the scheme', tag: 'MEMBERS' },
-    { v: naira(scheme.totals.scheduledMinor), k: 'Scheduled this cycle', tag: 'SCHEDULED' },
-    { v: String(scheme.totals.openExceptions), k: 'Exceptions open, all sponsors', tag: 'EXCEPTIONS' },
+    { v: String(scheme.totals.sponsors), k: scheme.totals.sponsors === 1 ? t.con_sched_stat_sponsor_one : t.con_sched_stat_sponsor_many, tag: t.con_sched_tag_sponsors },
+    { v: scheme.totals.members.toLocaleString('en-NG'), k: t.con_sched_stat_members, tag: t.con_sched_tag_members },
+    { v: naira(scheme.totals.scheduledMinor), k: t.con_sched_stat_sched, tag: t.con_sched_tag_sched },
+    { v: String(scheme.totals.openExceptions), k: t.con_sched_stat_exc, tag: t.con_sched_tag_exc },
   ]
 
   return (
     <>
-      <PageTitle>Monthly deduction schedule</PageTitle>
+      <PageTitle>{t.con_sched_title}</PageTitle>
       <PageSub style={{ lineHeight: 1.55, maxWidth: 640 }}>
-        Scheme oversight — every sponsor's schedule state, read-only. Building, authorising, submitting and reconciling a batch is the sponsor officers' job; operations watches it here.
+        {t.con_sched_oversight_sub}
       </PageSub>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(158px,1fr))', gap: 10, marginTop: 20 }}>
@@ -826,7 +804,7 @@ function ScheduleOversight(props: {
         ))}
       </div>
 
-      <Kicker size={9.5} style={{ marginTop: 26 }}>SPONSORS · CYCLE STATE</Kicker>
+      <Kicker size={9.5} style={{ marginTop: 26 }}>{t.con_sched_sponsors_kicker}</Kicker>
       <div style={{ marginTop: 9, display: 'flex', flexDirection: 'column', gap: 8 }}>
         {scheme.sponsors.map((d) => (
           <div
@@ -839,47 +817,47 @@ function ScheduleOversight(props: {
             <div style={{ flex: 1, minWidth: 180 }}>
               <div style={{ fontSize: 14, fontWeight: 600 }}>{d.sponsor.name}</div>
               <div style={{ fontSize: 12, color: C.faint, marginTop: 2 }}>
-                {d.sponsor.tag} · {d.roster.members.toLocaleString('en-NG')} members
-                {d.cycle ? ` · ${monthName(d.cycle.period)} cycle, ${d.cycle.state}` : ' · no cycle yet'}
+                {d.sponsor.tag} · {d.roster.members.toLocaleString('en-NG')} {t.con_sched_latest_members}
+                {d.cycle ? fill(t.con_sched_sponsor_cycle, {month: monthName(d.cycle.period), state: cycleStateWords(d.cycle.state, t)}) : t.con_sched_no_cycle}
               </div>
             </div>
             <div style={{ flex: 'none', textAlign: 'right' }}>
-              <div style={{ fontSize: 14, fontWeight: 700 }}>{d.exceptions.open} open</div>
+              <div style={{ fontSize: 14, fontWeight: 700 }}>{fill(t.con_sched_open_count, {n: String(d.exceptions.open)})}</div>
               <div style={{ fontSize: 12, color: C.mut, marginTop: 1 }}>
-                {d.exceptions.total} exceptions · {naira(d.cycle?.scheduledMinor ?? 0)} scheduled
+                {fill(t.con_sched_sponsor_totals, {total: String(d.exceptions.total), amount: naira(d.cycle?.scheduledMinor ?? 0)})}
               </div>
             </div>
           </div>
         ))}
         {scheme.sponsors.length === 0 && (
           <div style={{ fontSize: 13.5, color: C.mut, padding: '14px 0' }}>
-            No sponsors in the scheme yet.
+            {t.con_sched_no_sponsors}
           </div>
         )}
       </div>
 
       <Panel pad={18} style={{ marginTop: 14 }}>
-        <Kicker size={9.5}>MDA · UNDER INSPECTION</Kicker>
-        <div style={{ fontSize: 16, fontWeight: 700, marginTop: 8 }}>{inspected?.sponsor.name ?? 'No MDA selected'}</div>
+        <Kicker size={9.5}>{t.con_sched_mda_kicker}</Kicker>
+        <div style={{ fontSize: 16, fontWeight: 700, marginTop: 8 }}>{inspected?.sponsor.name ?? t.con_sched_no_mda}</div>
         <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 6, maxWidth: 640 }}>
-          One MDA at a time — its batches, its mandate register, its instruction file. The MDA is the working MDA, picked in the sidebar; change it there to inspect another.
+          {t.con_sched_mda_explainer}
         </div>
 
         {inspected === null && (
           <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 12 }}>
-            No sponsors in the scheme yet.
+            {t.con_sched_no_sponsors}
           </div>
         )}
         {inspected !== null && (
           <>
             <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 12 }}>
               {inspected.cycle
-                ? `${periodLabel(inspected.cycle.period)} cycle, ${cycleStateWords(inspected.cycle.state)} · ${inspected.cycle.scheduledCount.toLocaleString('en-NG')} scheduled · ${naira(inspected.cycle.scheduledMinor)}${inspected.cycle.sentAt ? ` · sent ${dayFirst(inspected.cycle.sentAt)}` : ''}${inspected.cycle.returnedAt ? ` · return file received ${dayFirst(inspected.cycle.returnedAt)}` : ''}`
-                : 'No cycle has been sent yet for this MDA.'}
+                ? fill(t.con_sched_inspected_cycle, {period: periodLabel(inspected.cycle.period), state: cycleStateWords(inspected.cycle.state, t), n: inspected.cycle.scheduledCount.toLocaleString('en-NG'), amount: naira(inspected.cycle.scheduledMinor), sent: inspected.cycle.sentAt ? fill(t.con_sched_sent_suffix, {date: dayFirst(inspected.cycle.sentAt)}) : '', returned: inspected.cycle.returnedAt ? fill(t.con_sched_return_suffix, {date: dayFirst(inspected.cycle.returnedAt)}) : ''})
+                : t.con_sched_no_cycle_mda}
             </div>
             <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 4 }}>
-              {inspected.exceptions.open} exception(s) open of {inspected.exceptions.total}
-              {Object.entries(inspected.exceptions.byKind).map(([kind, count]) => ` · ${kind}: ${count}`).join('')}
+              {fill(t.con_sched_exc_open, {open: String(inspected.exceptions.open), total: String(inspected.exceptions.total)})}
+              {Object.entries(inspected.exceptions.byKind).map(([kind, count]) => fill(t.con_sched_kind_count, {kind: exceptionKindLabel(kind, t), count: String(count)})).join('')}
             </div>
 
             <div style={{ marginTop: 14 }}>
@@ -893,7 +871,7 @@ function ScheduleOversight(props: {
                 the status endpoint loads by batch id alone — remounting on
                 an MDA change drops the pick rather than opening the last
                 MDA's load under the new one. */}
-            {batchesFailed && <NotLive what="This sponsor's batches" />}
+            {batchesFailed && <NotLive what={t.sh_notlive_what_sponsor_batches} />}
             <MonthTimeline
               key={sponsorId}
               sponsorId={sponsorId}
@@ -904,14 +882,14 @@ function ScheduleOversight(props: {
             />
 
             {selectedBatchId !== null && batch === null && (
-              <div style={{ fontSize: 13, color: C.mut, marginTop: 16 }}>Loading the batch…</div>
+              <div style={{ fontSize: 13, color: C.mut, marginTop: 16 }}>{t.con_sched_loading_batch}</div>
             )}
             {batch !== null && (
               <div style={{ marginTop: 20, paddingTop: 16, borderTop: `1px solid ${C.line7}` }}>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
                   <div style={{ fontSize: 15, fontWeight: 700 }}>
                     {periodLabel(batch.payrollMonth)} · {batch.mda} · {naira(batch.totalAmountMinor)}
-                    {batch.batchType === 'reversal' ? ' · Reversal' : ''}
+                    {batch.batchType === 'reversal' ? t.con_sched_reversal_suffix : ''}
                   </div>
                   <span
                     style={{
@@ -919,7 +897,7 @@ function ScheduleOversight(props: {
                       border: `1px solid ${C.gBorder}`, borderRadius: 99, padding: '3px 10px',
                     }}
                   >
-                    {batch.status}
+                    {batchStatusLabel(batch.status, t)}
                   </span>
                 </div>
                 <div style={{ display: 'flex', gap: 6, marginTop: 12, flexWrap: 'wrap' }}>
@@ -934,18 +912,18 @@ function ScheduleOversight(props: {
                         borderRadius: 99, padding: '3px 9px',
                       }}
                     >
-                      {i + 1}. {step}
+                      {i + 1}. {batchStatusLabel(step, t)}
                     </span>
                   ))}
                 </div>
                 <div style={{ display: 'flex', gap: 18, marginTop: 12, flexWrap: 'wrap' }}>
                   <div>
                     <div style={{ fontSize: 17, fontWeight: 700 }}>{batch.lineCount.toLocaleString('en-NG')}</div>
-                    <div style={{ fontSize: 12, color: C.mut, marginTop: 1 }}>lines</div>
+                    <div style={{ fontSize: 12, color: C.mut, marginTop: 1 }}>{t.con_sched_lines_label}</div>
                   </div>
                   <div>
                     <div style={{ fontSize: 17, fontWeight: 700 }}>{naira(batch.totalAmountMinor)}</div>
-                    <div style={{ fontSize: 12, color: C.mut, marginTop: 1 }}>total instructed</div>
+                    <div style={{ fontSize: 12, color: C.mut, marginTop: 1 }}>{t.con_sched_total_instr}</div>
                   </div>
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <Mono size={11.5} color={C.mut} style={{ display: 'block', marginTop: 4, wordBreak: 'break-all' }}>
@@ -980,7 +958,7 @@ function ScheduleOversight(props: {
                   </div>
                 )}
                 <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 6 }}>
-                  Expected is what the instruction asked for; received fills in only when the remittance says so. A partial line posts what arrived and flags the shortfall; a rejected line posts nothing.
+                  {t.con_sched_line_note}
                 </div>
                 <button
                   type="button"
@@ -989,25 +967,25 @@ function ScheduleOversight(props: {
                   onClick={() => void downloadInstruction()}
                 >
                   <Icon name="ph ph-download-simple" size={16} />
-                  Instruction CSV
+                  {t.con_sched_instr_csv}
                 </button>
                 <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 8 }}>
-                  The instruction file is what was sent to IPPIS — the record of what payroll was asked to deduct. Operations may read it; changing it is the sponsor officers' job, through a new batch.
+                  {t.con_sched_instr_note}
                 </div>
                 {instructionProblem && <Problem message={instructionProblem} />}
               </div>
             )}
 
-            <Kicker size={9.5} style={{ marginTop: 20 }}>MANDATE REGISTER</Kicker>
+            <Kicker size={9.5} style={{ marginTop: 20 }}>{t.con_sched_mandate_kicker}</Kicker>
             <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.mut, marginTop: 6 }}>
-              What a batch is built from — members who opted in. Operations reads it; the sponsor's officers build from it.
+              {t.con_sched_mandate_sub}
             </div>
             {register === undefined && (
-              <div style={{ fontSize: 13, color: C.mut, marginTop: 8 }}>Loading the register…</div>
+              <div style={{ fontSize: 13, color: C.mut, marginTop: 8 }}>{t.con_sched_loading_register}</div>
             )}
             {register !== undefined && register.mandates.length === 0 && (
               <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>
-                No active mandates for this MDA yet — nobody has opted in, so there is nothing to deduct and no batch to build.
+                {t.con_sched_no_mandates}
               </div>
             )}
             {register !== undefined && register.mandates.length > 0 && (
@@ -1015,11 +993,11 @@ function ScheduleOversight(props: {
                 <div style={{ display: 'flex', gap: 18, marginTop: 9, flexWrap: 'wrap' }}>
                   <div>
                     <div style={{ fontSize: 17, fontWeight: 700 }}>{register.mandates.length.toLocaleString('en-NG')}</div>
-                    <div style={{ fontSize: 12, color: C.mut, marginTop: 1 }}>active mandates</div>
+                    <div style={{ fontSize: 12, color: C.mut, marginTop: 1 }}>{t.con_sched_active_mandates}</div>
                   </div>
                   <div>
                     <div style={{ fontSize: 17, fontWeight: 700 }}>{naira(registerTotal)}</div>
-                    <div style={{ fontSize: 12, color: C.mut, marginTop: 1 }}>a month, if all deduct</div>
+                    <div style={{ fontSize: 12, color: C.mut, marginTop: 1 }}>{t.con_sched_per_month}</div>
                   </div>
                 </div>
                 <div style={{ maxHeight: 240, overflowY: 'auto', marginTop: 10, border: `1px solid ${C.line7}`, borderRadius: 10 }}>
@@ -1076,6 +1054,7 @@ function PayrollBatchPanel(props: {
   batchProblem: string | null
   setBatchProblem: (problem: string | null) => void
 }) {
+  const t = useT()
   const { can, session } = useAuth()
   const { api } = useApi()
   const { go } = useConsole()
@@ -1117,10 +1096,10 @@ function PayrollBatchPanel(props: {
           onSelectBatch(built.batchId)
           setBatchResult({
             batchId: built.batchId,
-            text: `${periodLabel(built.payrollMonth)} batch built — ${built.lineCount.toLocaleString('en-NG')} members, ${naira(built.totalAmountMinor)}. Next: authorisation.`,
+            text: fill(t.con_sched_built_msg, {period: periodLabel(built.payrollMonth), members: built.lineCount.toLocaleString('en-NG'), amount: naira(built.totalAmountMinor)}),
           })
         },
-        onError: (e) => setBatchProblem(friendly(e, 'That batch could not be built.')),
+        onError: (e) => setBatchProblem(friendly(e, t.con_sched_build_fail)),
       },
     )
   }
@@ -1132,9 +1111,9 @@ function PayrollBatchPanel(props: {
     authorise.mutate(batch.batchId, {
       onSuccess: () => setBatchResult({
         batchId: batch.batchId,
-        text: `${periodLabel(batch.payrollMonth)} batch authorised. Next: send the deduction instruction to IPPIS.`,
+        text: fill(t.con_sched_auth_msg, {period: periodLabel(batch.payrollMonth)}),
       }),
-      onError: (e) => setBatchProblem(friendly(e, 'That batch could not be authorised.')),
+      onError: (e) => setBatchProblem(friendly(e, t.con_sched_auth_fail)),
     })
   }
 
@@ -1149,10 +1128,10 @@ function PayrollBatchPanel(props: {
           : null
         setBatchResult({
           batchId: batch.batchId,
-          text: `Sent to IPPIS${at ? ` at ${at}` : ''} — the batch is now waiting for the return file.`,
+          text: fill(t.con_sched_sent_msg, {at: at ? fill(t.con_sched_sent_at, {time: at}) : ''}),
         })
       },
-      onError: (e) => setBatchProblem(friendly(e, 'That batch could not be submitted.')),
+      onError: (e) => setBatchProblem(friendly(e, t.con_sched_submit_fail)),
     })
   }
 
@@ -1163,7 +1142,7 @@ function PayrollBatchPanel(props: {
     setIngestResult(null)
     exchangeReturn.mutate(batch.batchId, {
       onSuccess: (res) => setIngestResult({ batchId: batch.batchId, result: res }),
-      onError: (e) => setBatchProblem(friendly(e, 'Could not pull the IPPIS return extract.')),
+      onError: (e) => setBatchProblem(friendly(e, t.con_sched_pull_fail)),
     })
   }
 
@@ -1176,10 +1155,10 @@ function PayrollBatchPanel(props: {
         if (res.status === 'reconciled') setReconciledBatchId(batch.batchId)
         setBatchResult({
           batchId: batch.batchId,
-          text: `Reconciled — ${res.rejected} line(s) had no return row and ${res.exceptions} exception(s) were raised. The rows that need a decision are on the Reconciliation screen.`,
+          text: fill(t.con_sched_recon_msg, {rejected: String(res.rejected), exceptions: String(res.exceptions)}),
         })
       },
-      onError: (e) => setBatchProblem(friendly(e, 'That batch could not be reconciled.')),
+      onError: (e) => setBatchProblem(friendly(e, t.con_sched_recon_fail)),
     })
   }
 
@@ -1195,7 +1174,7 @@ function PayrollBatchPanel(props: {
       link.click()
       setTimeout(() => URL.revokeObjectURL(url), 0)
     } catch (e) {
-      setBatchProblem(friendly(e, 'That instruction file could not be downloaded.'))
+      setBatchProblem(friendly(e, t.con_sched_instr_dl_fail))
     }
   }
 
@@ -1211,45 +1190,45 @@ function PayrollBatchPanel(props: {
   // Why a button cannot run, in words on the screen — not only in a hover
   // tip. A button that silently does nothing reads as broken.
   const authoriseReason = builtByMe
-    ? 'You built this batch — the checker must be someone else.'
+    ? t.con_sched_gate_maker
     : status !== 'draft'
-      ? `Only a draft batch can be authorised — this one is ${status}.`
+      ? fill(t.con_sched_gate_draft, {status: batchStatusLabel(status, t)})
       : null
   const submitReason = isReversal
-    ? 'Reversal batches are corrections — they are not sent as a deduction instruction.'
+    ? t.con_sched_gate_reversal
     : status !== 'authorised'
       ? status === 'submitted' || status === 'remitted' || status === 'reconciled'
-        ? 'This batch is already submitted.'
-        : `Only an authorised batch can be sent — this one is ${status}.`
+        ? t.con_sched_gate_submitted
+        : fill(t.con_sched_gate_auth, {status: batchStatusLabel(status, t)})
       : null
   const reconcileReason =
     status !== 'remitted'
-      ? `Only a batch with a return file can be reconciled — this one is ${status}.`
+      ? fill(t.con_sched_gate_return, {status: batchStatusLabel(status, t)})
       : null
 
   return (
     <Panel pad={18} style={{ marginTop: 14 }}>
-      <Kicker size={9.5}>MONTHLY PAYROLL BATCH · MAKER–CHECKER</Kicker>
-      <div style={{ fontSize: 16, fontWeight: 700, marginTop: 8 }}>Build, authorise, submit, reconcile</div>
+      <Kicker size={9.5}>{t.con_sched_panel_kicker}</Kicker>
+      <div style={{ fontSize: 16, fontWeight: 700, marginTop: 8 }}>{t.con_sched_panel_steps}</div>
       <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 6, maxWidth: 640 }}>
-        One batch per MDA per month, built from the mandate register below. A maker builds it, a different checker authorises it, it is submitted to IPPIS, and the ledger is posted from the remittance file that comes back — never from the instruction. Re-posting the same remittance changes nothing.
+        {t.con_sched_panel_explainer}
       </div>
 
       {/* Step 1 — the register, for the working MDA. The MDA is picked in
           the sidebar (change 20): this panel keeps no dropdown of its own,
           so there is one picker and one working MDA everywhere. A role
           that cannot build still reads the register below. */}
-      <Kicker size={9.5} style={{ marginTop: 18 }}>STEP 1 · MANDATE REGISTER</Kicker>
-      <div style={{ fontSize: 14, fontWeight: 600, marginTop: 10 }}>{mda || 'Loading…'}</div>
+      <Kicker size={9.5} style={{ marginTop: 18 }}>{t.con_sched_step1}</Kicker>
+      <div style={{ fontSize: 14, fontWeight: 600, marginTop: 10 }}>{mda || t.loading}</div>
       <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 2 }}>
-        The working MDA, picked in the sidebar — change it there to look at another register.
+        {t.con_sched_working_mda_note}
       </div>
       {register === undefined && (
-        <div style={{ fontSize: 13, color: C.mut, marginTop: 8 }}>Loading the register…</div>
+        <div style={{ fontSize: 13, color: C.mut, marginTop: 8 }}>{t.con_sched_loading_register}</div>
       )}
       {register !== undefined && register.mandates.length === 0 && (
         <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>
-          No active mandates for this MDA yet — nobody has opted in, so there is nothing to deduct and no batch to build.
+          {t.con_sched_no_mandates}
         </div>
       )}
       {register !== undefined && register.mandates.length > 0 && (
@@ -1257,15 +1236,15 @@ function PayrollBatchPanel(props: {
           <div style={{ display: 'flex', gap: 18, marginTop: 9, flexWrap: 'wrap' }}>
             <div>
               <div style={{ fontSize: 17, fontWeight: 700 }}>{register.mandates.length.toLocaleString('en-NG')}</div>
-              <div style={{ fontSize: 12, color: C.mut, marginTop: 1 }}>active mandates</div>
+              <div style={{ fontSize: 12, color: C.mut, marginTop: 1 }}>{t.con_sched_active_mandates}</div>
             </div>
             <div>
               <div style={{ fontSize: 17, fontWeight: 700 }}>{naira(registerTotal)}</div>
-              <div style={{ fontSize: 12, color: C.mut, marginTop: 1 }}>a month, if all deduct</div>
+              <div style={{ fontSize: 12, color: C.mut, marginTop: 1 }}>{t.con_sched_per_month}</div>
             </div>
           </div>
           <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 6 }}>
-            Only members who opted in appear. A member who declined, or whose consent does not cover the payroll deduction, is not on this list and is never deducted.
+            {t.con_sched_optin_note}
           </div>
           <div style={{ maxHeight: 240, overflowY: 'auto', marginTop: 10, border: `1px solid ${C.line7}`, borderRadius: 10 }}>
             {register.mandates.map((m) => (
@@ -1288,10 +1267,10 @@ function PayrollBatchPanel(props: {
           it cannot press. */}
       {mayBuild && (
         <>
-      <Kicker size={9.5} style={{ marginTop: 20 }}>STEP 2 · BUILD THE BATCH</Kicker>
+      <Kicker size={9.5} style={{ marginTop: 20 }}>{t.con_sched_step2}</Kicker>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 10, alignItems: 'end' }}>
         <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 600, color: C.mut }}>
-          Payroll month
+          {t.con_sched_payroll_month}
           <input
             type="month"
             value={month}
@@ -1302,7 +1281,7 @@ function PayrollBatchPanel(props: {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 600, color: C.mut, flex: 1, minWidth: 220 }}>
           MDA
           <div style={{ height: 42, display: 'flex', alignItems: 'center', padding: '0 10px', borderRadius: 8, border: `1px solid ${C.line}`, fontSize: 14, background: '#FDFDFB', color: C.mut }}>
-            {mda || 'Loading…'}
+            {mda || t.loading}
           </div>
         </div>
         <button
@@ -1313,18 +1292,18 @@ function PayrollBatchPanel(props: {
           onClick={buildBatch}
         >
           <Icon name="ph ph-rows" size={16} />
-          {build.isPending ? 'Building…' : 'Build batch'}
+          {build.isPending ? t.con_sched_building : t.con_sched_build_batch_btn}
         </button>
       </div>
       <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 8 }}>
-        Built once per month and MDA — a second build for the same month is refused, so the same members are never deducted twice. If any active mandate lacks payroll-deduction consent, the whole build is refused rather than leaving that member out silently.
+        {t.con_sched_build_note}
       </div>
         </>
       )}
 
       {/* Steps 3–6 — the batch itself. */}
       {selectedBatchId !== null && batch === null && (
-        <div style={{ fontSize: 13, color: C.mut, marginTop: 16 }}>Loading the batch…</div>
+        <div style={{ fontSize: 13, color: C.mut, marginTop: 16 }}>{t.con_sched_loading_batch}</div>
       )}
       {batch !== null && (
         <div style={{ marginTop: 20, paddingTop: 16, borderTop: `1px solid ${C.line7}` }}>
@@ -1334,7 +1313,7 @@ function PayrollBatchPanel(props: {
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
             <div style={{ fontSize: 15, fontWeight: 700 }}>
               {periodLabel(batch.payrollMonth)} · {batch.mda} · {naira(batch.totalAmountMinor)}
-              {batch.batchType === 'reversal' ? ' · Reversal' : ''}
+              {batch.batchType === 'reversal' ? t.con_sched_reversal_suffix : ''}
             </div>
             <span
               style={{
@@ -1342,12 +1321,12 @@ function PayrollBatchPanel(props: {
                 border: `1px solid ${C.gBorder}`, borderRadius: 99, padding: '3px 10px',
               }}
             >
-              {badgeStatus}
+              {batchStatusLabel(badgeStatus, t)}
             </span>
           </div>
           <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.mut, marginTop: 4 }}>
-            Acting on this batch — {batch.lineCount.toLocaleString('en-NG')} members
-            {batch.reversalOf ? ` · reverses ${batch.reversalOf.slice(0, 8)}…` : ''}.
+            {fill(t.con_sched_acting, {n: batch.lineCount.toLocaleString('en-NG')})}
+            {batch.reversalOf ? fill(t.con_sched_reverses, {id: batch.reversalOf.slice(0, 8)}) : ''}.
           </div>
           <div style={{ display: 'flex', gap: 6, marginTop: 12, flexWrap: 'wrap' }}>
             {steps.map((step, i) => (
@@ -1361,7 +1340,7 @@ function PayrollBatchPanel(props: {
                   borderRadius: 99, padding: '3px 9px',
                 }}
               >
-                {i + 1}. {step}
+                {i + 1}. {batchStatusLabel(step, t)}
               </span>
             ))}
           </div>
@@ -1369,11 +1348,11 @@ function PayrollBatchPanel(props: {
           <div style={{ display: 'flex', gap: 18, marginTop: 12, flexWrap: 'wrap' }}>
             <div>
               <div style={{ fontSize: 17, fontWeight: 700 }}>{batch.lineCount.toLocaleString('en-NG')}</div>
-              <div style={{ fontSize: 12, color: C.mut, marginTop: 1 }}>lines</div>
+              <div style={{ fontSize: 12, color: C.mut, marginTop: 1 }}>{t.con_sched_lines_label}</div>
             </div>
             <div>
               <div style={{ fontSize: 17, fontWeight: 700 }}>{naira(batch.totalAmountMinor)}</div>
-              <div style={{ fontSize: 12, color: C.mut, marginTop: 1 }}>total instructed</div>
+              <div style={{ fontSize: 12, color: C.mut, marginTop: 1 }}>{t.con_sched_total_instr}</div>
             </div>
             <div style={{ minWidth: 0, flex: 1 }}>
               <Mono size={11.5} color={C.mut} style={{ display: 'block', marginTop: 4, wordBreak: 'break-all' }}>
@@ -1410,7 +1389,7 @@ function PayrollBatchPanel(props: {
             </div>
           )}
           <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 6 }}>
-            Expected is what the instruction asked for; received fills in only when the remittance says so. A partial line posts what arrived and flags the shortfall; a rejected line posts nothing.
+            {t.con_sched_line_note}
           </div>
 
           {/* Steps 3–6 — the actions. A role sees only the actions it may
@@ -1430,7 +1409,7 @@ function PayrollBatchPanel(props: {
               onClick={doAuthorise}
             >
               <Icon name="ph ph-check-circle" size={16} />
-              {authorise.isPending ? 'Authorising…' : 'Authorise'}
+              {authorise.isPending ? t.con_sched_authorising : t.con_sched_authorise}
             </button>
             )}
             {mayBuild && (
@@ -1443,7 +1422,7 @@ function PayrollBatchPanel(props: {
               onClick={doSubmit}
             >
               <Icon name="ph ph-paper-plane-tilt" size={16} />
-              {submit.isPending ? 'Sending…' : 'Send the deduction instruction to IPPIS'}
+              {submit.isPending ? t.con_sched_sending : t.con_sched_send_instr}
             </button>
             )}
             {mayBuild && (
@@ -1456,7 +1435,7 @@ function PayrollBatchPanel(props: {
               onClick={doReconcile}
             >
               <Icon name="ph ph-scales" size={16} />
-              {reconcile.isPending ? 'Reconciling…' : 'Reconcile'}
+              {reconcile.isPending ? t.con_sched_reconciling_btn : t.con_sched_reconcile}
             </button>
             )}
             <button
@@ -1466,14 +1445,14 @@ function PayrollBatchPanel(props: {
               onClick={() => void downloadInstruction()}
             >
               <Icon name="ph ph-download-simple" size={16} />
-              Instruction CSV
+              {t.con_sched_instr_csv}
             </button>
           </div>
           {(mayBuild || mayAuthorise) && (
             <div style={{ fontSize: 12.5, lineHeight: 1.6, color: C.mut, marginTop: 8 }}>
-              {mayAuthorise && authoriseReason && <div>Authorise — {authoriseReason}</div>}
-              {mayBuild && submitReason && <div>Send the deduction instruction — {submitReason}</div>}
-              {mayBuild && reconcileReason && <div>Reconcile — {reconcileReason}</div>}
+              {mayAuthorise && authoriseReason && <div>{t.con_sched_reason_auth} {authoriseReason}</div>}
+              {mayBuild && submitReason && <div>{t.con_sched_reason_send} {submitReason}</div>}
+              {mayBuild && reconcileReason && <div>{t.con_sched_reason_recon} {reconcileReason}</div>}
             </div>
           )}
           {batchResult !== null && batchResult.batchId === batch.batchId && (
@@ -1486,18 +1465,18 @@ function PayrollBatchPanel(props: {
           )}
           {(mayBuild || mayAuthorise) && (
           <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 8 }}>
-            Authorise is the checker's half — the officer who built this batch can never be the one who authorises it, whatever their role. Send the deduction instruction sends the instruction file to IPPIS; reconcile closes the batch and rejects any line the remittance never mentioned.
+            {t.con_sched_action_note}
           </div>
           )}
 
           {mayBuild && (
             <>
-          <Kicker size={9.5} style={{ marginTop: 18 }}>STEP 5 · INBOUND REMITTANCE RETURN (MDA / IPPIS → CSP)</Kicker>
+          <Kicker size={9.5} style={{ marginTop: 18 }}>{t.con_sched_step5}</Kicker>
           <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.mut, marginTop: 6 }}>
-            Once the batch is submitted to IPPIS, the return file arrives by itself in a couple of minutes — this is a demo simulator playing IPPIS, not a real transmission. The 'Receive from IPPIS exchange' button pulls the same simulated return now if you don't want to wait. Uploading a return CSV by hand is still available on the Remittances page, for when you want a specific return.
+            {t.con_sched_step5_explainer}
           </div>
           <Mono size={11.5} color={C.mut} style={{ display: 'block', marginTop: 6, wordBreak: 'break-all' }}>
-            batch UUID: {batch.batchId}
+            {t.con_sched_batch_uuid} {batch.batchId}
           </Mono>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
             <button
@@ -1507,13 +1486,13 @@ function PayrollBatchPanel(props: {
               disabled={status !== 'submitted' || exchangeReturn.isPending}
               title={
                 status !== 'submitted'
-                  ? `Available once the batch is submitted outbound — this one is ${status}.`
+                  ? fill(t.con_sched_step5_disabled, {status: batchStatusLabel(status, t)})
                   : undefined
               }
               onClick={doReceiveExchange}
             >
               <Icon name="ph ph-arrows-left-right" size={16} />
-              {exchangeReturn.isPending ? 'Loading…' : 'Load the return file from IPPIS'}
+              {exchangeReturn.isPending ? t.loading : t.con_sched_load_return}
             </button>
             <button
               type="button"
@@ -1522,16 +1501,12 @@ function PayrollBatchPanel(props: {
               onClick={() => go('remit')}
             >
               <Icon name="ph ph-upload-simple" size={16} />
-              Upload a return file on the Remittances page
+              {t.con_sched_upload_return}
             </button>
           </div>
           {status !== 'submitted' && (
             <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.mut, marginTop: 8 }}>
-              Load the return file — {status === 'draft' || status === 'authorised'
-                ? 'available once this batch is sent to IPPIS.'
-                : status === 'remitted' || status === 'reconciled'
-                  ? 'the return file is already in for this batch.'
-                  : `this batch is ${status}.`}
+              {fill(t.con_sched_load_return_line, {reason: status === 'draft' || status === 'authorised' ? t.con_sched_load_reason_sent : status === 'remitted' || status === 'reconciled' ? t.con_sched_load_reason_in : fill(t.con_sched_load_reason_status, {status: batchStatusLabel(status, t)})})}
             </div>
           )}
           {ingestResult !== null && ingestResult.batchId === batch.batchId && (
@@ -1540,11 +1515,10 @@ function PayrollBatchPanel(props: {
               style={{ marginTop: 12, padding: '12px 13px', borderRadius: 10, border: `1px solid ${C.gBorder}`, background: C.gTint }}
             >
               <div style={{ fontSize: 13.5, fontWeight: 600, color: C.gd }}>
-                {ingestResultBanner(ingestResult.result)}
+                {ingestResultBanner(ingestResult.result, t)}
               </div>
               <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.mut, marginTop: 4 }}>
-                Matched means the full amount arrived; partial means some money arrived; rejected means nothing
-                arrived. Posted from the remittance, never from the instruction. Re-uploading the same file changes nothing.
+                {t.con_sched_matched_note}
               </div>
             </div>
           )}
@@ -1566,6 +1540,7 @@ function PayrollBatchPanel(props: {
  * sending the next file, and the history is the only place that knows.
  */
 function LatestBatch({ batches }: { batches: BatchView[] }) {
+  const t = useT()
   const latest = batches[0]
   if (!latest) return null
   const previous = batches.find((b) => b.payrollMonth < latest.payrollMonth)
@@ -1573,7 +1548,7 @@ function LatestBatch({ batches }: { batches: BatchView[] }) {
   const totalDelta = previous ? latest.totalAmountMinor - previous.totalAmountMinor : null
   const delta = (n: number | null, noun: string) => {
     if (n === null || n === 0) return null
-    return `${n > 0 ? '+' : ''}${n.toLocaleString('en-NG')} ${noun} vs ${previous ? monthName(previous.payrollMonth) : ''}`
+    return fill(t.con_sched_latest_diff, {sign: n > 0 ? '+' : '', n: n.toLocaleString('en-NG'), noun, month: previous ? monthName(previous.payrollMonth) : ''})
   }
 
   return (
@@ -1583,27 +1558,27 @@ function LatestBatch({ batches }: { batches: BatchView[] }) {
         borderRadius: 11, background: C.white,
       }}
     >
-      <Kicker size={9.5}>LAST BATCH · {periodLabel(latest.payrollMonth)}</Kicker>
+      <Kicker size={9.5}>{fill(t.con_sched_last_batch, {period: periodLabel(latest.payrollMonth)})}</Kicker>
       <div style={{ display: 'flex', gap: 18, marginTop: 9, flexWrap: 'wrap' }}>
         <div>
           <div style={{ fontSize: 17, fontWeight: 700 }}>{latest.lineCount.toLocaleString('en-NG')}</div>
-          <div style={{ fontSize: 12, color: C.mut, marginTop: 1 }}>members</div>
+          <div style={{ fontSize: 12, color: C.mut, marginTop: 1 }}>{t.con_sched_latest_members}</div>
         </div>
         <div>
           <div style={{ fontSize: 17, fontWeight: 700 }}>{naira(latest.totalAmountMinor)}</div>
-          <div style={{ fontSize: 12, color: C.mut, marginTop: 1 }}>total</div>
+          <div style={{ fontSize: 12, color: C.mut, marginTop: 1 }}>{t.con_sched_latest_total}</div>
         </div>
       </div>
       {(memberDelta !== null || totalDelta !== null) && (
         <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.mut, marginTop: 8 }}>
-          {[delta(memberDelta, 'members'), delta(totalDelta === null ? null : Math.round(totalDelta / 100), 'naira')]
+          {[delta(memberDelta, t.con_sched_latest_members), delta(totalDelta === null ? null : Math.round(totalDelta / 100), t.con_sched_latest_naira)]
             .filter(Boolean)
             .join(' · ')}
         </div>
       )}
       <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 6 }}>
-        {latest.batchType === 'reversal' ? 'Reversal batch' : 'Deduction batch'} · {latest.status}
-        {latest.submittedAt ? ` · sent ${dayFirst(latest.submittedAt)}` : ''}
+        {latest.batchType === 'reversal' ? t.con_sched_reversal_batch : t.con_sched_deduction_batch} · {batchStatusLabel(latest.status, t)}
+        {latest.submittedAt ? fill(t.con_sched_latest_sent, {date: dayFirst(latest.submittedAt)}) : ''}
       </div>
     </div>
   )
@@ -1634,6 +1609,7 @@ function Problem({ message }: { message: string }) {
  * officer catch it reading the wrong column as the amount.
  */
 function ParsedSummary({ parsed }: { parsed: ParseResult }) {
+  const t = useT()
   return (
     <div
       style={{
@@ -1642,7 +1618,7 @@ function ParsedSummary({ parsed }: { parsed: ParseResult }) {
       }}
     >
       <div style={{ fontSize: 13.5, fontWeight: 600 }}>
-        {parsed.rows.length.toLocaleString('en-NG')} rows ready
+        {fill(t.con_sched_rows_ready, {n: parsed.rows.length.toLocaleString('en-NG')})}
       </div>
       <Mono size={11} color={C.faint} style={{ display: 'block', marginTop: 4, lineHeight: 1.6 }}>
         service no ← {parsed.usedColumns.serviceNo}
@@ -1653,9 +1629,7 @@ function ParsedSummary({ parsed }: { parsed: ParseResult }) {
       </Mono>
       {parsed.problems.length > 0 && (
         <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.ochre, marginTop: 8 }}>
-          {parsed.problems.length} line(s) could not be read and will not be sent — line{' '}
-          {parsed.problems[0].line}: {parsed.problems[0].reason}
-          {parsed.problems.length > 1 ? `, and ${parsed.problems.length - 1} more.` : '.'}
+          {fill(t.con_sched_unreadable, {n: String(parsed.problems.length), line: String(parsed.problems[0].line), reason: parsed.problems[0].reason, more: parsed.problems.length > 1 ? fill(t.con_sched_unreadable_more, {m: String(parsed.problems.length - 1)}) : '.'})}
         </div>
       )}
     </div>
@@ -1672,6 +1646,7 @@ function ParsedSummary({ parsed }: { parsed: ParseResult }) {
  * changed our mind about it afterwards.
  */
 function RollFilePanel({ sponsorId, batchId }: { sponsorId: string; batchId: string }) {
+  const t = useT()
   const { api } = useApi()
   const rollFile = useRollFile(sponsorId, batchId)
   const [problem, setProblem] = useState<string | null>(null)
@@ -1689,7 +1664,7 @@ function RollFilePanel({ sponsorId, batchId }: { sponsorId: string; batchId: str
       // Safari and the file arrives empty.
       setTimeout(() => URL.revokeObjectURL(url), 0)
     } catch (e) {
-      setProblem(friendly(e, 'That file could not be downloaded.'))
+      setProblem(friendly(e, t.con_sched_file_dl_fail))
     }
   }
 
@@ -1699,12 +1674,7 @@ function RollFilePanel({ sponsorId, batchId }: { sponsorId: string; batchId: str
   if (data.error) {
     return (
       <div style={{ marginTop: 10 }}>
-        <Problem
-          message={
-            'The schedule loaded correctly, but the signed record of it could not be written. ' +
-            'The deductions are unaffected. Someone should look at this before the cycle closes.'
-          }
-        />
+        <Problem message={t.con_sched_signed_fail} />
       </div>
     )
   }
@@ -1712,7 +1682,7 @@ function RollFilePanel({ sponsorId, batchId }: { sponsorId: string; batchId: str
   // Neither a key nor an error: the step has not run yet. The hook is polling.
   if (!data.objectKey) {
     return (
-      <div style={{ fontSize: 12.5, color: C.mut, marginTop: 10 }}>Writing the signed record…</div>
+      <div style={{ fontSize: 12.5, color: C.mut, marginTop: 10 }}>{t.con_sched_writing_signed}</div>
     )
   }
 
@@ -1723,17 +1693,16 @@ function RollFilePanel({ sponsorId, batchId }: { sponsorId: string; batchId: str
         border: `1px solid ${C.line}`, background: C.white,
       }}
     >
-      <div style={{ fontSize: 13.5, fontWeight: 600, color: C.ink }}>Signed record</div>
+      <div style={{ fontSize: 13.5, fontWeight: 600, color: C.ink }}>{t.con_sched_signed_record}</div>
       <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.mut, marginTop: 4 }}>
-        What this payroll sent and what was taken, as one file, signed. Keep it with the month's
-        paperwork — it is what answers a query about this schedule in a year's time.
+        {t.con_sched_signed_note}
       </div>
       <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
         <button type="button" onClick={() => save('download')} style={saveButton}>
-          <Icon name="ph ph-download-simple" size={14} /> Download
+          <Icon name="ph ph-download-simple" size={14} /> {t.con_sched_download}
         </button>
         <button type="button" onClick={() => save('signature')} style={saveButton}>
-          Signature
+          {t.con_sched_signature}
         </button>
       </div>
       <Mono size={11} color={C.faint}>
@@ -1757,6 +1726,7 @@ const saveButton = {
  * first and then loaded follows, so a single bar would appear to finish twice.
  */
 function BatchProgress({ batch }: { batch: ScheduleBatch }) {
+  const t = useT()
   const done = batch.state === 'complete'
   const rejected = batch.stagedCount - batch.loadedCount
   const pct = batch.stagedCount === 0 ? 0 : Math.round((batch.loadedCount / batch.stagedCount) * 100)
@@ -1772,10 +1742,10 @@ function BatchProgress({ batch }: { batch: ScheduleBatch }) {
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'baseline' }}>
         <span style={{ fontSize: 13.5, fontWeight: 600, color: done ? C.gd : C.ink }}>
-          {done ? 'Loaded' : 'Loading…'}
+          {done ? t.con_sched_loaded : t.loading}
         </span>
         <Mono size={12} color={C.mut}>
-          {batch.loadedCount.toLocaleString('en-NG')} of {batch.stagedCount.toLocaleString('en-NG')}
+          {fill(t.con_sched_progress_of, {loaded: batch.loadedCount.toLocaleString('en-NG'), staged: batch.stagedCount.toLocaleString('en-NG')})}
         </Mono>
       </div>
       <div style={{ height: 6, borderRadius: 3, background: C.line8, marginTop: 9, overflow: 'hidden' }}>
@@ -1783,8 +1753,7 @@ function BatchProgress({ batch }: { batch: ScheduleBatch }) {
       </div>
       {done && rejected > 0 && (
         <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.ochre, marginTop: 8 }}>
-          {rejected.toLocaleString('en-NG')} row(s) matched no member on this sponsor and were not
-          loaded. They are listed against the batch with their line numbers.
+          {fill(t.con_sched_unmatched_rows, {n: rejected.toLocaleString('en-NG')})}
         </div>
       )}
       {batch.failure && <Problem message={batch.failure} />}

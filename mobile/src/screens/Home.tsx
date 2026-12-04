@@ -45,7 +45,7 @@ export function HomeScreen({
     return (
       <Screen>
         <Text style={s.greeting}>{t.greeting}</Text>
-        <Sub>Loading…</Sub>
+        <Sub>{t.loading}</Sub>
       </Screen>
     )
   }

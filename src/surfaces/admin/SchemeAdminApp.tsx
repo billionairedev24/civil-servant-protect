@@ -10,8 +10,10 @@ import { assessingBadgeCount } from '../console/attention'
 import { useLive } from '../../api/live'
 import { BP, useMediaQuery } from '../../components/useMediaQuery'
 import { C } from '../../theme/tokens'
+import { fill, useT } from '../../i18n'
 import {
-  ADMIN_GROUPS, ADMIN_NAV, ADMIN_SCREEN_NEEDS, ADMIN_TABS, ADMIN_URLS, adminScreenForPath,
+  ADMIN_GROUPS, ADMIN_GROUP_KEYS, ADMIN_NAV, ADMIN_SCREEN_NEEDS, ADMIN_TABS, ADMIN_URLS, adminScreenForPath,
+  type AdminLabelKey,
 } from './nav'
 import { firstAvailableScreen } from '../console/nav'
 import { ConsoleLoading, RoleNotAvailable } from '../console/RoleGate'
@@ -62,13 +64,14 @@ export function SchemeAdminApp({
 }) {
   const { pathname } = useLocation()
   const nav = useNavigate()
+  const t = useT()
   const navigate = (to: ConsoleScreen) =>
     nav({ pathname: ADMIN_URLS[to], search: window.location.search })
 
   // Live and signed out: the front door, not a dashboard full of empty panels.
   // On fixtures `signedIn` is always true, so the demo is unchanged.
   const { signedIn } = useAuth()
-  if (!signedIn) return <ConsoleSignIn title="Scheme admin" />
+  if (!signedIn) return <ConsoleSignIn title={t.adm_signin_title} />
 
   return (
     <ConsoleStateProvider
@@ -85,6 +88,7 @@ export function SchemeAdminApp({
 function Shell() {
   const { screen, go } = useConsole()
   const { session, loading, can } = useAuth()
+  const t = useT()
   const Body = SCREENS[screen]
   const wide = useMediaQuery(BP.smallDesktop)
 
@@ -110,13 +114,15 @@ function Shell() {
 
   if (loading || !session) return <ConsoleLoading />
 
-  const label = ADMIN_NAV.find((n) => n.id === screen)?.label ?? 'This screen'
+  const navItem = ADMIN_NAV.find((n) => n.id === screen)
+  const label = navItem ? t[navItem.labelKey] : t.adm_screen_fallback
+  const firstItem = first ? ADMIN_NAV.find((n) => n.id === first) : undefined
   const home = first
     ? {
-        label: ADMIN_NAV.find((n) => n.id === first)?.label ?? 'Dashboard',
+        label: firstItem ? t[firstItem.labelKey] : t.adm_home_fallback_dashboard,
         to: ADMIN_URLS[first],
       }
-    : { label: 'Sponsor console', to: '/console' }
+    : { label: t.adm_home_fallback_console, to: '/console' }
   const content = !allowed ? (
     <RoleNotAvailable screenLabel={label} homeLabel={home.label} homeTo={home.to} />
   ) : (
@@ -154,6 +160,7 @@ function Shell() {
 function SideNav() {
   const { screen, activeSponsorId, sponsors, isBackOffice, selectSponsor, go } = useConsole()
   const { can, session } = useAuth()
+  const t = useT()
   const officer = useOfficer()
   const { data: dash } = useLive(useSponsorDashboard(activeSponsorId || undefined))
   const { data: claims } = useLive(useSponsorBenefitCases(dash?.sponsor.id ?? ''))
@@ -173,7 +180,7 @@ function SideNav() {
 
   return (
     <nav
-      aria-label="Main"
+      aria-label={t.adm_nav_main}
       style={{
         flex: 'none', width: 236, display: 'flex', flexDirection: 'column',
         background: C.white, borderRight: `1px solid ${C.line}`,
@@ -199,7 +206,7 @@ function SideNav() {
             >
               Civil Servant Protect
             </div>
-            <Mono size={9} color={C.g} style={{ letterSpacing: '.1em' }}>SCHEME ADMIN</Mono>
+            <Mono size={9} color={C.g} style={{ letterSpacing: '.1em' }}>{t.adm_eyebrow}</Mono>
           </div>
         </div>
         {isBackOffice && sponsors.length > 0 && can('SPONSOR_READ') && (
@@ -208,11 +215,11 @@ function SideNav() {
               htmlFor="admin-mda-select"
               style={{ display: 'block', fontSize: 9.5, fontWeight: 600, letterSpacing: '.1em', color: C.faint, marginBottom: 4 }}
             >
-              OVERSIGHT MDA ({sponsors.length})
+              {fill(t.adm_oversight_mda, { n: String(sponsors.length) })}
             </label>
             <select
               id="admin-mda-select"
-              aria-label="Select oversight MDA"
+              aria-label={t.adm_select_mda}
               value={activeSponsorId}
               onChange={(e) => selectSponsor(e.target.value)}
               style={{
@@ -235,7 +242,7 @@ function SideNav() {
         {ADMIN_GROUPS.map((group) => (
           <div key={group} style={{ marginBottom: 16 }}>
             <Mono size={9} color={C.faint} style={{ letterSpacing: '.12em', padding: '0 8px 6px', display: 'block' }}>
-              {group}
+              {t[ADMIN_GROUP_KEYS[group]]}
             </Mono>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               {ADMIN_NAV.filter((n) => n.group === group && (!n.needs || can(n.needs)) && (!n.role || session?.role === n.role)).map((it) => {
@@ -257,7 +264,7 @@ function SideNav() {
                   >
                     <Icon name={it.icon} size={16} color={on ? C.g : C.faint} />
                     <span style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {it.label}
+                      {t[it.labelKey]}
                     </span>
                     {badge && (
                       <Mono
@@ -284,6 +291,7 @@ function SideNav() {
 
 function MobileHeader() {
   const officer = useOfficer()
+  const t = useT()
   return (
     <header
       style={{
@@ -303,7 +311,7 @@ function MobileHeader() {
         <div style={{ fontSize: 13.5, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
           Civil Servant Protect
         </div>
-        <Mono size={9} color={C.g} style={{ letterSpacing: '.1em' }}>SCHEME ADMIN</Mono>
+        <Mono size={9} color={C.g} style={{ letterSpacing: '.1em' }}>{t.adm_eyebrow}</Mono>
       </div>
       {officer && <OfficerMenu officer={officer} variant="mobile" />}
     </header>
@@ -317,17 +325,18 @@ function MobileHeader() {
  * which More used to open directly). An item is only listed when the session
  * may open that screen, read from the same map as the route guard.
  */
-const ADMIN_MORE_ITEMS: readonly { id: ConsoleScreen; label: string; icon: string; role?: string }[] = [
-  { id: 'upload', label: 'Schedule oversight', icon: 'ph ph-upload-simple' },
-  { id: 'reviews', label: 'Joining review', icon: 'ph ph-user-check' },
-  { id: 'settings', label: 'Users and audit trail — read-only', icon: 'ph ph-sliders-horizontal' },
-  { id: 'reports', label: 'Reports', icon: 'ph ph-chart-bar' },
-  { id: 'stuck', label: 'Stuck integration calls', icon: 'ph ph-plug', role: 'csp_admin' },
+const ADMIN_MORE_ITEMS: readonly { id: ConsoleScreen; labelKey: AdminLabelKey; icon: string; role?: string }[] = [
+  { id: 'upload', labelKey: 'adm_nav_schedule', icon: 'ph ph-upload-simple' },
+  { id: 'reviews', labelKey: 'adm_more_joining', icon: 'ph ph-user-check' },
+  { id: 'settings', labelKey: 'adm_nav_settings', icon: 'ph ph-sliders-horizontal' },
+  { id: 'reports', labelKey: 'adm_nav_reports', icon: 'ph ph-chart-bar' },
+  { id: 'stuck', labelKey: 'adm_nav_stuck', icon: 'ph ph-plug', role: 'csp_admin' },
 ]
 
 function MobileTabs() {
   const { screen, go } = useConsole()
   const { can, session } = useAuth()
+  const t = useT()
   const [moreOpen, setMoreOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
 
@@ -356,7 +365,7 @@ function MobileTabs() {
 
   return (
     <nav
-      aria-label="Main"
+      aria-label={t.adm_nav_main}
       style={{
         flex: 'none', display: 'flex', justifyContent: 'space-around', gap: 2,
         padding: '9px 10px calc(9px + env(safe-area-inset-bottom, 15px))',
@@ -364,7 +373,7 @@ function MobileTabs() {
         borderTop: `1px solid ${C.line}`,
       }}
     >
-      {ADMIN_TABS.filter((tb) => tb.label !== 'More' && (!tb.needs || can(tb.needs))).map((tb) => {
+      {ADMIN_TABS.filter((tb) => tb.labelKey !== 'adm_tab_more' && (!tb.needs || can(tb.needs))).map((tb) => {
         const on = screen === tb.to
         return (
           <button
@@ -378,7 +387,7 @@ function MobileTabs() {
             }}
           >
             <Icon name={`${on ? 'ph-fill ph-' : 'ph ph-'}${tb.icon}`} size={22} color={on ? C.g : C.faint} />
-            <span style={{ fontSize: 10.5, fontWeight: on ? 600 : 500, color: on ? C.g : C.faint }}>{tb.label}</span>
+            <span style={{ fontSize: 10.5, fontWeight: on ? 600 : 500, color: on ? C.g : C.faint }}>{t[tb.labelKey]}</span>
           </button>
         )
       })}
@@ -396,12 +405,12 @@ function MobileTabs() {
             }}
           >
             <Icon name={`${moreOn ? 'ph-fill ph-' : 'ph ph-'}dots-three-circle`} size={22} color={moreOn ? C.g : C.faint} />
-            <span style={{ fontSize: 10.5, fontWeight: moreOn ? 600 : 500, color: moreOn ? C.g : C.faint }}>More</span>
+            <span style={{ fontSize: 10.5, fontWeight: moreOn ? 600 : 500, color: moreOn ? C.g : C.faint }}>{t.adm_tab_more}</span>
           </button>
           {moreOpen && (
             <div
               role="menu"
-              aria-label="More screens"
+              aria-label={t.adm_more_screens}
               style={{
                 position: 'absolute', bottom: 'calc(100% + 8px)', left: 2, right: 2,
                 background: C.white, border: `1px solid ${C.line}`, borderRadius: 12,
@@ -426,7 +435,7 @@ function MobileTabs() {
                   }}
                 >
                   <Icon name={it.icon} size={16} color={screen === it.id ? C.g : C.faint} />
-                  {it.label}
+                  {t[it.labelKey]}
                 </button>
               ))}
             </div>

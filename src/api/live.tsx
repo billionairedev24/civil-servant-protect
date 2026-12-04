@@ -1,4 +1,5 @@
 import type { UseQueryResult } from '@tanstack/react-query'
+import { fill, useT } from '../i18n'
 import { Icon } from '../components/Icon'
 import { C } from '../theme/tokens'
 import { useApi } from './provider'
@@ -41,7 +42,14 @@ export function useLive<T>(
  * layout, the labels and the structure are all still useful, and a member on a
  * flapping connection who loses the whole page has lost more than they gained.
  */
-export function NotLive({ what = 'These figures' }: { what?: string }) {
+/**
+ * `what` is the translated fragment for the thing that failed
+ * (`t.sh_notlive_what_*`) — call sites pass the fragment, never English, and
+ * the sentence itself comes from `t.sh_notlive_template`. The default is the
+ * generic "These figures" fragment.
+ */
+export function NotLive({ what }: { what?: string }) {
+  const t = useT()
   return (
     <div
       role="status"
@@ -53,8 +61,7 @@ export function NotLive({ what = 'These figures' }: { what?: string }) {
     >
       <Icon name="ph-fill ph-cloud-slash" size={16} color={C.ochre} />
       <span>
-        {what} could not be loaded, so what is shown is not live. Check your
-        connection — nothing here has changed.
+        {fill(t.sh_notlive_template, { what: what ?? t.sh_notlive_what_figures })}
       </span>
     </div>
   )

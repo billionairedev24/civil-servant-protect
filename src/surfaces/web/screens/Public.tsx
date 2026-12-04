@@ -9,6 +9,7 @@ import {
   saveStoredJoining,
 } from '../../../api/joiningStore'
 import { dayFirst, naira, titleCase, toE164 } from '../../../api/format'
+import { fill, reviewReasonText } from '../../../i18n'
 import type { ConsentPreview, Enrolled, JoiningResolved, Tier } from '../../../api/types'
 import { C, MONO } from '../../../theme/tokens'
 import { useWeb } from '../state'
@@ -31,24 +32,6 @@ function SignInProblem({ message }: { message: string }) {
 
 type JoinStep = 'identify' | 'resolve' | 'code' | 'consent' | 'done'
 
-/** What the review queue means, in the worker's terms rather than the server's. */
-function reviewReasonText(reason: string | null): string {
-  switch (reason) {
-    case 'nin_not_found':
-      return 'The NIN was not found.'
-    case 'dob_mismatch':
-      return 'The date of birth does not match the payroll record.'
-    case 'name_mismatch':
-      return 'The name does not match the payroll record closely enough.'
-    case 'no_match_service_no':
-      return 'That service number matches nobody, or more than one person.'
-    case 'vnin_unavailable':
-      return 'The vNIN check is unavailable at the moment.'
-    default:
-      return 'Something about the record does not line up.'
-  }
-}
-
 /**
  * Joining, on the web (§4.2).
  *
@@ -65,8 +48,8 @@ function reviewReasonText(reason: string | null): string {
  * it lasts one hour in the demo; ten minutes is the production default
  * (CspProperties.verificationSessionTtl, set to 1h in render.yaml).
  *
- * The copy here is English literals, not i18n keys: Phase 4 owns the language
- * rewrite, and this flow did not exist when the table was written.
+ * The copy here reads through i18n keys (member phone + join round, Dec 2026);
+ * the server's own messages still arrive in English.
  */
 export function WebSignIn() {
   const { t, go } = useWeb()
@@ -275,19 +258,18 @@ export function WebSignIn() {
     <div className="rise" style={{ maxWidth: 470 }}>
       {step === 'identify' && (
         <>
-          <div style={{ fontSize: 28, fontWeight: 700, letterSpacing: '-.025em' }}>Find your record</div>
+          <div style={{ fontSize: 28, fontWeight: 700, letterSpacing: '-.025em' }}>{t.ph_join_find_title}</div>
           <div style={{ fontSize: 15, lineHeight: 1.55, color: C.mut, marginTop: 7 }}>
-            You join with the record your employer already holds. No account, no password — a code
-            goes to the phone number on that record.
+            {t.ph_join_find_sub}
           </div>
 
           <div style={{ marginTop: 26, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <Kicker>NIN OR SERVICE NUMBER</Kicker>
+            <Kicker>{t.ph_join_id_kicker}</Kicker>
             <input
               type="text"
               autoComplete="off"
-              aria-label="NIN or service number"
-              placeholder="NIN or service number"
+              aria-label={t.ph_join_id_placeholder}
+              placeholder={t.ph_join_id_placeholder}
               value={identifier}
               onChange={(e) => {
                 setIdentifier(e.target.value)
@@ -302,8 +284,7 @@ export function WebSignIn() {
               }}
             />
             <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint }}>
-              11-digit NIN, 16-character vNIN token, or your service (IPPIS) number. We look you up
-              on the payroll record — nothing is created yet.
+              {t.ph_join_id_hint}
             </div>
           </div>
 
@@ -314,11 +295,11 @@ export function WebSignIn() {
             disabled={busy || resuming || identifier.trim() === ''}
             onClick={() => void find()}
           >
-            {busy ? '…' : 'Find my record'}
+            {busy ? '…' : t.ph_join_find_btn}
           </button>
           {resuming && (
             <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint, marginTop: 12 }}>
-              Picking up where you left off…
+              {t.ph_join_resuming}
             </div>
           )}
           {error && <SignInProblem message={error} />}
@@ -362,7 +343,7 @@ export function WebSignIn() {
 
       {step === 'resolve' && resolved && (
         <>
-          <div style={{ fontSize: 28, fontWeight: 700, letterSpacing: '-.025em' }}>Is this you?</div>
+          <div style={{ fontSize: 28, fontWeight: 700, letterSpacing: '-.025em' }}>{t.e0_title}</div>
           {resolved.needsReview ? (
             <>
               <div
@@ -373,12 +354,10 @@ export function WebSignIn() {
                 }}
               >
                 <div style={{ fontSize: 14.5, fontWeight: 700, color: C.ochreInk }}>
-                  This record needs a check by your HR officer
+                  {t.ph_join_review_title}
                 </div>
                 <div style={{ fontSize: 13.5, lineHeight: 1.55, color: C.ochreInk, marginTop: 5 }}>
-                  {reviewReasonText(resolved.reviewReason)} They will tell you what to bring.
-                  Nothing has been decided against you — a mismatch is checked by a person, never
-                  failed by the machine alone.
+                  {reviewReasonText(t, resolved.reviewReason)} {t.ph_join_review_rest}
                 </div>
               </div>
               <button
@@ -387,7 +366,7 @@ export function WebSignIn() {
                 style={{ marginTop: 22 }}
                 onClick={startAgain}
               >
-                Start again
+                {t.ph_join_start_again}
               </button>
             </>
           ) : (
@@ -401,13 +380,12 @@ export function WebSignIn() {
                 </div>
                 {resolved.status === 'enrolled' && resolved.cspId && (
                   <div style={{ fontSize: 13.5, lineHeight: 1.5, color: C.mut, marginTop: 10, paddingTop: 10, borderTop: `1px solid ${C.line7}` }}>
-                    You are already a member — <Mono size={13}>{resolved.cspId}</Mono>. Verify to
-                    open your record.
+                    {fill(t.ph_join_already_member, { cspId: resolved.cspId })}
                   </div>
                 )}
                 {resolved.status === 'declined' && (
                   <div style={{ fontSize: 13.5, lineHeight: 1.5, color: C.mut, marginTop: 10, paddingTop: 10, borderTop: `1px solid ${C.line7}` }}>
-                    You declined the invitation before. You can still join.
+                    {t.ph_join_declined_before}
                   </div>
                 )}
               </div>
@@ -421,8 +399,7 @@ export function WebSignIn() {
                     fontSize: 13.5, lineHeight: 1.55, color: C.ochreInk,
                   }}
                 >
-                  There is no phone number on your record, so no code can reach you. Join with HR
-                  at your MDA instead — they will verify you in person.
+                  {t.ph_join_no_phone}
                 </div>
               )}
               {error && <SignInProblem message={error} />}
@@ -434,14 +411,14 @@ export function WebSignIn() {
                   disabled={busy || !resolved.maskedPhone}
                   onClick={() => void send()}
                 >
-                  {busy ? '…' : 'Yes — send me a code'}
+                  {busy ? '…' : t.ph_join_send_code}
                 </button>
                 <button
                   type="button"
                   className="btn btn-lg btn-secondary"
                   onClick={startAgain}
                 >
-                  This isn’t me
+                  {t.ph_join_not_me}
                 </button>
               </div>
             </>
@@ -451,9 +428,9 @@ export function WebSignIn() {
 
       {step === 'code' && resolved && (
         <>
-          <div style={{ fontSize: 28, fontWeight: 700, letterSpacing: '-.025em' }}>Enter the code</div>
+          <div style={{ fontSize: 28, fontWeight: 700, letterSpacing: '-.025em' }}>{t.ph_join_code_title}</div>
           <div style={{ marginTop: 26, display: 'flex', flexDirection: 'column', gap: 9 }}>
-            <Kicker>6-DIGIT CODE</Kicker>
+            <Kicker>{t.ph_join_code_kicker}</Kicker>
             <div style={{ position: 'relative', display: 'inline-flex', gap: 8, width: 'fit-content' }}>
               {Array.from({ length: 6 }, (_, i) => {
                 const active = codeFocused && (code.length === i || (code.length === 6 && i === 5))
@@ -480,7 +457,7 @@ export function WebSignIn() {
                 autoComplete="one-time-code"
                 maxLength={6}
                 autoFocus
-                aria-label="6-digit code"
+                aria-label={t.ph_join_code_kicker}
                 value={code}
                 onFocus={() => setCodeFocused(true)}
                 onBlur={() => setCodeFocused(false)}
@@ -501,8 +478,7 @@ export function WebSignIn() {
               />
             </div>
             <div style={{ fontSize: 13.5, lineHeight: 1.5, color: C.mut }}>
-              We sent a 6-digit code to{' '}
-              <span style={{ color: C.ink, fontWeight: 600 }}>{resolved.maskedPhone ?? 'the number on your record'}</span>{' '}
+              {fill(t.ph_join_code_sent, { phone: resolved.maskedPhone ?? t.ph_join_no_number })}{' '}
               ·{' '}
               <button
                 type="button"
@@ -510,7 +486,7 @@ export function WebSignIn() {
                 className="btn-inline"
                 style={{ fontSize: 13.5 }}
               >
-                Use a different record
+                {t.ph_join_diff_record}
               </button>
             </div>
             <div
@@ -520,7 +496,7 @@ export function WebSignIn() {
               }}
             >
               <span>
-                The code expires in 5 minutes. Three wrong codes locks the number for fifteen minutes.
+                {t.ph_join_code_expiry}
               </span>
               <button
                 type="button"
@@ -529,12 +505,12 @@ export function WebSignIn() {
                 className="btn-inline"
                 style={{ fontSize: 12.5, whiteSpace: 'nowrap' }}
               >
-                Resend code
+                {t.ph_join_resend}
               </button>
             </div>
             {codeFromOutbox && (
               <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint }}>
-                Filled in from the demo outbox — in the demo there is no real SMS.
+                {t.ph_join_outbox_note}
               </div>
             )}
           </div>
@@ -546,7 +522,7 @@ export function WebSignIn() {
               disabled={busy || code.length !== 6}
               onClick={() => void verify()}
             >
-              {busy ? '…' : 'Verify'}
+              {busy ? '…' : t.ph_join_verify}
             </button>
           </div>
           {error && <SignInProblem message={error} />}
@@ -555,20 +531,19 @@ export function WebSignIn() {
 
       {step === 'consent' && resolved && (
         <>
-          <div style={{ fontSize: 28, fontWeight: 700, letterSpacing: '-.025em' }}>Choose your plan</div>
+          <div style={{ fontSize: 28, fontWeight: 700, letterSpacing: '-.025em' }}>{t.ph_join_choose_title}</div>
           <div style={{ fontSize: 15, lineHeight: 1.55, color: C.mut, marginTop: 7 }}>
             {preview
               ? `${preview.fullName} · ${preview.mda}${preview.grade ? ` · ${preview.grade}` : ''}`
-              : 'Loading your record…'}
+              : t.sh_loading_record}
           </div>
 
           {declined ? (
             <>
               <div style={{ marginTop: 22, padding: '14px 15px', borderRadius: 11, border: `1px solid ${C.gBorder}`, background: C.gTint }}>
-                <div style={{ fontSize: 14.5, fontWeight: 700, color: C.gd }}>Recorded</div>
+                <div style={{ fontSize: 14.5, fontWeight: 700, color: C.gd }}>{t.ph_join_declined_title}</div>
                 <div style={{ fontSize: 13.5, lineHeight: 1.55, color: C.mut, marginTop: 5 }}>
-                  You have declined the invitation. Nothing changes about your employment or your
-                  pay, and nobody will chase you. You can join at the next enrolment window.
+                  {t.ph_join_declined_body}
                 </div>
               </div>
               <button
@@ -577,7 +552,7 @@ export function WebSignIn() {
                 style={{ marginTop: 22 }}
                 onClick={startAgain}
               >
-                Done
+                {t.ph_join_done}
               </button>
             </>
           ) : (
@@ -608,13 +583,16 @@ export function WebSignIn() {
                             {o.name}
                             {o.recommended ? (
                               <span style={{ fontSize: 11.5, fontWeight: 600, color: C.g, marginLeft: 7 }}>
-                                RECOMMENDED
+                                {t.ph_join_recommended}
                               </span>
                             ) : null}
                           </span>
                           <span style={{ display: 'block', fontSize: 12.5, color: C.mut, marginTop: 2 }}>
-                            {naira(o.contributionMinor)} a month · family benefit {naira(o.benefitMinor)}
-                            {o.takeHomeMinor != null ? ` · take-home ${naira(o.takeHomeMinor)}` : ''}
+                            {fill(t.ph_join_tier_line, {
+                              amount: naira(o.contributionMinor),
+                              benefit: naira(o.benefitMinor),
+                            })}
+                            {o.takeHomeMinor != null ? fill(t.ph_join_tier_takehome, { amount: naira(o.takeHomeMinor) }) : ''}
                           </span>
                         </span>
                       </button>
@@ -624,10 +602,9 @@ export function WebSignIn() {
               )}
 
               <div style={{ fontSize: 13, lineHeight: 1.6, color: C.mut, marginTop: 18 }}>
-                By continuing you agree that the scheme may check your identity against NIMC and
-                IPPIS, deduct {chosen ? naira(chosen.contributionMinor) : 'the amount above'} a
-                month from your pay, and administer your benefit. You can leave at any time —
-                deductions stop from the next payroll.
+                {fill(t.ph_join_consent_body, {
+                  amount: chosen ? naira(chosen.contributionMinor) : t.ph_join_consent_amount,
+                })}
               </div>
               {error && <SignInProblem message={error} />}
 
@@ -638,7 +615,7 @@ export function WebSignIn() {
                   disabled={busy || !preview || !tier}
                   onClick={() => void confirm()}
                 >
-                  {busy ? '…' : 'Agree and enrol'}
+                  {busy ? '…' : t.ph_join_agree}
                 </button>
                 <button
                   type="button"
@@ -646,7 +623,7 @@ export function WebSignIn() {
                   disabled={busy}
                   onClick={() => void decline()}
                 >
-                  I don’t want to join
+                  {t.ph_join_decline}
                 </button>
               </div>
             </>
@@ -658,21 +635,22 @@ export function WebSignIn() {
         <>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Icon name="ph-fill ph-check-circle" size={26} color={C.g} />
-            <div style={{ fontSize: 28, fontWeight: 700, letterSpacing: '-.025em' }}>You are enrolled</div>
+            <div style={{ fontSize: 28, fontWeight: 700, letterSpacing: '-.025em' }}>{t.ph_join_enrolled_title}</div>
           </div>
           <div style={{ fontSize: 15, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>
-            {titleCase(enrolled.tier)} plan, {naira(enrolled.contributionMinor)} a month from{' '}
-            {dayFirst(enrolled.memberSince)}, collected by payroll deduction. Your first
-            contribution is deducted with next month’s pay.
+            {fill(t.ph_join_enrolled_sub, {
+              tier: titleCase(enrolled.tier),
+              amount: naira(enrolled.contributionMinor),
+              date: dayFirst(enrolled.memberSince),
+            })}
           </div>
           <div style={{ marginTop: 22, padding: '14px 15px', border: `1px solid ${C.line3}`, borderRadius: 11, background: C.white }}>
-            <Kicker>YOUR CSP-ID</Kicker>
+            <Kicker>{t.your_id}</Kicker>
             <Mono size={19} weight={500} style={{ display: 'block', marginTop: 4 }}>{enrolled.cspId}</Mono>
           </div>
           {!enrolled.beneficiariesNamed && (
             <div style={{ fontSize: 13.5, lineHeight: 1.55, color: C.mut, marginTop: 14 }}>
-              Name who should be paid, on the Beneficiaries page — a member paying with nobody
-              nominated is the one whose family waits.
+              {t.ph_join_name_benes_page}
             </div>
           )}
           <button
@@ -681,7 +659,7 @@ export function WebSignIn() {
             style={{ marginTop: 22 }}
             onClick={() => go('home')}
           >
-            Open my dashboard
+            {t.ph_join_open_dashboard}
           </button>
         </>
       )}
@@ -701,11 +679,11 @@ export function WebSignIn() {
           fontSize: 13, lineHeight: 1.55, color: C.mut,
         }}
       >
-        Work in an HR, finance or audit office?{' '}
+        {t.ph_join_console_lead}{' '}
         <a href="/console" style={{ color: C.g, fontWeight: 600 }}>
-          The sponsor console is at /console
+          {t.ph_join_console_link}
         </a>{' '}
-        — sign in there with your ministry account.
+        {t.ph_join_console_rest}
       </div>
     </div>
   )
@@ -848,11 +826,11 @@ export function WebNextOfKin() {
               }}
             />
             <div style={{ fontSize: 13, lineHeight: 1.5, color: C.mut }}>
-              Sent to the number you gave, if it is one they nominated.
+              {t.ph_kin_code_sent}
             </div>
             {kinCodeFromOutbox && (
               <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint }}>
-                Filled in from the demo outbox — in the demo there is no real SMS.
+                {t.ph_join_outbox_note}
               </div>
             )}
           </div>
@@ -863,7 +841,7 @@ export function WebNextOfKin() {
             disabled={busy || code.length !== 6}
             onClick={() => void verify()}
           >
-            {busy ? '…' : 'Continue'}
+            {busy ? '…' : t.continue}
           </button>
         </>
       )}

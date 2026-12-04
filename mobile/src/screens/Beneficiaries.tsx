@@ -4,7 +4,7 @@ import { useBeneficiaries, useConfirmBeneficiaries, useReplaceBeneficiaries } fr
 import { useLive } from '../../../src/api/live'
 import { dayFirst, titleCase } from '../../../src/api/format'
 import { C } from '../../../src/theme/tokens'
-import { EN_ONLY, fill, useT } from '../../../src/i18n'
+import { fill, useT } from '../../../src/i18n'
 import { Button, Card, Kicker, Screen, Sub, Title } from '../ui'
 
 /**
@@ -28,7 +28,7 @@ export function BeneficiariesScreen() {
     return (
       <Screen>
         <Title>{t.benes_title}</Title>
-        <Sub>{failed ? 'Who you have named could not be loaded.' : 'Loading…'}</Sub>
+        <Sub>{failed ? fill(t.sh_notlive_template, { what: t.sh_notlive_what_named }) : t.loading}</Sub>
       </Screen>
     )
   }
@@ -78,7 +78,7 @@ export function BeneficiariesScreen() {
       {failed && (
         <Card tone="ochre">
           <Text style={s.warn}>
-            This list could not be loaded, so it is not live. Nothing has changed.
+            {fill(t.sh_notlive_template, { what: t.sh_notlive_what_list })}
           </Text>
         </Card>
       )}
@@ -90,7 +90,7 @@ export function BeneficiariesScreen() {
               <Text style={s.name}>{person.name}</Text>
               <Text style={s.meta}>
                 {titleCase(person.relation)}
-                {person.msisdn ? ` · ${person.msisdn}` : ` · ${EN_ONLY.benes_no_number}`}
+                {person.msisdn ? ` · ${person.msisdn}` : ` · ${t.benes_no_number}`}
               </Text>
             </View>
             <View style={s.shareBox}>
@@ -100,7 +100,7 @@ export function BeneficiariesScreen() {
                 onChangeText={(v) => setShare(person.id, v)}
                 keyboardType="number-pad"
                 maxLength={3}
-                accessibilityLabel={`${person.name}'s share, per cent`}
+                accessibilityLabel={fill(t.benes_share_of, { name: person.name })}
               />
               <Text style={s.pct}>%</Text>
             </View>
@@ -112,15 +112,15 @@ export function BeneficiariesScreen() {
           not add to 100 is a set the server refuses, and saying so here is the
           difference between a fixable mistake and a rejected save. */}
       <Text style={[s.total, { color: balanced ? C.g : C.clay }]}>
-        {balanced ? 'Shares add to 100%.' : `Shares add to ${total}% — they must add to 100%.`}
+        {balanced ? t.benes_total_ok : fill(t.benes_total_off, { total: String(total) })}
       </Text>
 
       {unshared.length > 0 && (
         <Card tone="ochre">
           <Text style={s.warn}>
             {unshared.length === 1
-              ? fill(EN_ONLY.benes_unshared_one, { name: unshared[0].name })
-              : fill(EN_ONLY.benes_unshared_many, {
+              ? fill(t.beneconf_unshared_one, { name: unshared[0].name })
+              : fill(t.beneconf_unshared_many, {
                   names: unshared.map((p) => p.name).join(', '),
                 })}
           </Text>
@@ -130,36 +130,36 @@ export function BeneficiariesScreen() {
       {draft && (
         <>
           <Button
-            label={replace.isPending ? 'Saving…' : 'Save this split'}
+            label={replace.isPending ? t.benes_saving : t.benes_save}
             onPress={save}
             disabled={!balanced || unshared.length > 0}
             busy={replace.isPending}
             style={{ marginTop: 14 }}
           />
-          <Button label="Undo my changes" kind="quiet" onPress={() => setDraft(null)} style={{ marginTop: 4 }} />
+          <Button label={t.benes_undo} kind="quiet" onPress={() => setDraft(null)} style={{ marginTop: 4 }} />
         </>
       )}
 
       {replace.isError && (
         <Card tone="clay">
           <Text style={s.warnClay}>
-            {replace.error instanceof Error ? replace.error.message : 'That was refused.'}
+            {replace.error instanceof Error ? replace.error.message : t.benes_refused}
           </Text>
         </Card>
       )}
 
       {!draft && (
         <>
-          <Kicker>{EN_ONLY.beneconf_badge}</Kicker>
+          <Kicker>{t.beneconf_badge}</Kicker>
           <Card tone={set.lastConfirmedAt ? 'green' : 'ochre'}>
             <Text style={s.confirmHead}>
               {set.lastConfirmedAt
-                ? `Last confirmed ${dayFirst(set.lastConfirmedAt)}`
-                : EN_ONLY.beneconf_title}
+                ? fill(t.ph_benes_last_confirmed, { date: dayFirst(set.lastConfirmedAt) })
+                : t.beneconf_title}
             </Text>
-            <Text style={s.confirmBody}>{EN_ONLY.beneconf_ignore_body}</Text>
+            <Text style={s.confirmBody}>{t.beneconf_ignore_body}</Text>
             <Button
-              label={confirm.isSuccess ? 'Confirmed' : EN_ONLY.beneconf_yes}
+              label={confirm.isSuccess ? t.ph_benes_confirmed : t.beneconf_yes}
               kind="secondary"
               onPress={() => !confirm.isPending && confirm.mutate()}
               busy={confirm.isPending}
@@ -167,7 +167,7 @@ export function BeneficiariesScreen() {
               style={{ marginTop: 14 }}
             />
           </Card>
-          <Sub>{EN_ONLY.beneconf_footnote}</Sub>
+          <Sub>{t.beneconf_footnote}</Sub>
         </>
       )}
 
@@ -175,7 +175,7 @@ export function BeneficiariesScreen() {
           to show the record — it is built there now, not "for now". Changing
           a share is safe on a small screen; retyping a name and a relation on
           one is how a beneficiary ends up recorded as "Emek". */}
-      <Sub>Adding or removing someone is on the web app. Shares can be changed here.</Sub>
+      <Sub>{t.ph_benes_web_note}</Sub>
     </Screen>
   )
 }

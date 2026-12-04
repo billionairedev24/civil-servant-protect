@@ -156,7 +156,7 @@ function TabBar() {
   const { t, screen, go } = usePhone()
   return (
     <nav
-      aria-label="Main"
+      aria-label={t.ph_nav_main}
       style={{
         flex: 'none',
         display: 'flex',

@@ -33,7 +33,7 @@ export function MoreScreen({
   if (!summary) {
     return (
       <Screen>
-        <Title>Loading…</Title>
+        <Title>{t.loading}</Title>
       </Screen>
     )
   }

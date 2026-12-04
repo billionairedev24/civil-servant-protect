@@ -1,4 +1,5 @@
 import ReactNativeBiometrics, { BiometryTypes } from 'react-native-biometrics'
+import type { Strings } from '../../src/i18n'
 
 /**
  * The lock on the front door, and what it is actually for.
@@ -25,16 +26,16 @@ export type Lock = 'fingerprint' | 'face' | 'passcode' | 'none'
  * do something their phone cannot do, and this app runs on both. The device
  * decides the word.
  */
-export function lockName(lock: Lock): string {
+export function lockName(t: Strings, lock: Lock): string {
   switch (lock) {
     case 'face':
-      return 'Face ID'
+      return t.ph_lock_face
     case 'fingerprint':
-      return 'your fingerprint'
+      return t.ph_lock_fingerprint
     case 'passcode':
-      return 'your passcode'
+      return t.ph_lock_passcode
     default:
-      return 'a screen lock'
+      return t.ph_lock_screen
   }
 }
 

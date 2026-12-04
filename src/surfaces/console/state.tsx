@@ -3,6 +3,7 @@ import { useAuth } from '../../api/auth'
 import { useSponsorDashboard, useSponsors } from '../../api/queries'
 import { sponsorFromDashboard, type Sponsor, type SponsorId } from '../../api/sponsor'
 import type { SponsorSummary } from '../../api/types'
+import { fill, useT } from '../../i18n'
 import { CONSOLE_PROFILE, type ConsoleProfile } from './data'
 import type { ConsoleScreen } from './nav'
 
@@ -96,6 +97,7 @@ export function ConsoleStateProvider({
   children: React.ReactNode
 }) {
   const { session, can } = useAuth()
+  const t = useT()
   const [state, setState] = useState<ConsoleStateShape>({ ...INITIAL, late: demo?.late ?? false })
   const [pickedSponsorId, setPickedSponsorId] = useState<string | null>(initialMdaParam)
 
@@ -144,9 +146,16 @@ export function ConsoleStateProvider({
       ? {
           ...baseProfile,
           code: resolvedSponsor.rail,
-          codeNote: `IPPIS deduction code ${resolvedSponsor.rail} · ${resolvedSponsor.org}. Every row sent or returned for this ministry must quote it.`,
+          codeNote: fill(t.con_data_codenote, { code: resolvedSponsor.rail, org: resolvedSponsor.org }),
+          note: t.con_data_profile_note,
+          chase: t.con_data_profile_chase,
         }
-      : baseProfile
+      : {
+          ...baseProfile,
+          codeNote: t.con_data_codenote_generic,
+          note: t.con_data_profile_note,
+          chase: t.con_data_profile_chase,
+        }
     return {
       ...state,
       screen,
@@ -159,7 +168,7 @@ export function ConsoleStateProvider({
       set,
       go,
     }
-  }, [state, screen, sponsorId, dash, activeSponsorId, sponsors, isBackOffice, selectSponsor, set, go])
+  }, [state, screen, sponsorId, dash, activeSponsorId, sponsors, isBackOffice, selectSponsor, set, go, t])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

@@ -7,6 +7,7 @@ import { C } from '../../../theme/tokens'
 import { useConsole } from '../state'
 import { useJoiningReviews, useResolveReview } from '../../../api/queries'
 import { NotLive, dayFirst, titleCase, useLive } from '../../../api/live'
+import { useT } from '../../../i18n'
 
 /**
  * Why the case is waiting, in words an officer can act on.
@@ -88,6 +89,7 @@ function Done({ message }: { message: string }) {
  * every role that can see them, and to nobody else.
  */
 export function ConsoleReviewQueue() {
+  const t = useT()
   const { activeSponsorId, sponsors, sponsor } = useConsole()
   const { data: reviews, failed } = useLive(useJoiningReviews(activeSponsorId))
   const resolve = useResolveReview(activeSponsorId)
@@ -141,7 +143,7 @@ export function ConsoleReviewQueue() {
         The decision and its reason are recorded, and the case leaves the queue either way.
       </PageSub>
 
-      {failed && <NotLive what="The review queue" />}
+      {failed && <NotLive what={t.sh_notlive_what_review_queue} />}
 
       {mdaName !== '' && (
         <div style={{ fontSize: 13, color: C.mut, marginTop: 12 }}>

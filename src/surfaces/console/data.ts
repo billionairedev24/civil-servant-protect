@@ -12,6 +12,7 @@
  */
 import { C } from '../../theme/tokens'
 import type { SponsorId } from '../../api/sponsor'
+import type { Strings } from '../../i18n/strings'
 
 /** Console-only sponsor detail: where the schedule goes and what it must quote. */
 export interface ConsoleProfile {
@@ -43,11 +44,10 @@ export const CONSOLE_PROFILE: Record<SponsorId, ConsoleProfile> = {
   },
 }
 
-export const FORMAT_NOTES = [
-  'Fixed-width is what the IPPIS unit will actually accept. The others are for your own records.',
-  'CSV imports cleanly into the payroll unit; check the column order every January.',
-  'XLSX is easier to read but easier to break. Send the machine format, keep the spreadsheet.',
-] as const
+/** File-format notes, in the active locale — one per format in CONSOLE_PROFILE.formats order. */
+export function formatNotes(t: Strings): readonly string[] {
+  return [t.con_data_fmt_fixed, t.con_data_fmt_csv, t.con_data_fmt_xlsx]
+}
 
 
 
@@ -57,13 +57,15 @@ export const FORMAT_NOTES = [
 
 
 /** `kind` is the API's own name for the export, so the card and the endpoint cannot drift. */
-export const REPORTS = [
-  { kind: 'schedule', title: 'Deduction schedule', sub: 'What you asked payroll to deduct, per member, for the period.', icon: 'ph ph-list-numbers', tone: 'neutral' },
-  { kind: 'remittances', title: 'Remittance reconciliation', sub: 'Credits received against the file, with every variance and how it was resolved. This is the one auditors ask for.', icon: 'ph ph-git-diff', tone: 'green' },
-  { kind: 'movement', title: 'Membership movement', sub: 'Starters and leavers in the period, with the dates that decide what is owed.', icon: 'ph ph-users-three', tone: 'neutral' },
-  { kind: 'benefit-cases', title: 'Benefit cases summary', sub: 'Counts and outcomes. No amount, no cause of death, no medical detail.', icon: 'ph ph-first-aid-kit', tone: 'neutral' },
-  { kind: 'lapse-risk', title: 'Grace ending', sub: 'Members inside the 60-day grace window, ordered by days remaining. Nobody asks for this until a family is refused.', icon: 'ph ph-warning-diamond', tone: 'clay' },
-] as const
+export function reports(t: Strings) {
+  return [
+    { kind: 'schedule', title: t.con_data_rep_schedule, sub: t.con_data_rep_schedule_sub, icon: 'ph ph-list-numbers', tone: 'neutral' },
+    { kind: 'remittances', title: t.con_data_rep_remit, sub: t.con_data_rep_remit_sub, icon: 'ph ph-git-diff', tone: 'green' },
+    { kind: 'movement', title: t.con_data_rep_movement, sub: t.con_data_rep_movement_sub, icon: 'ph ph-users-three', tone: 'neutral' },
+    { kind: 'benefit-cases', title: t.con_data_rep_benefit, sub: t.con_data_rep_benefit_sub, icon: 'ph ph-first-aid-kit', tone: 'neutral' },
+    { kind: 'lapse-risk', title: t.con_data_rep_grace, sub: t.con_data_rep_grace_sub, icon: 'ph ph-warning-diamond', tone: 'clay' },
+  ] as const
+}
 
 
 /** Shared tone → colour mapping, so a row's semantic is set once. */

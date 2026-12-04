@@ -4,6 +4,7 @@ import { Icon } from '../Icon'
 import { Kicker, Mono } from '../primitives'
 import { Panel } from '../surface'
 import { C } from '../../theme/tokens'
+import { useT } from '../../i18n'
 
 export type ChartTone = 'green' | 'ochre' | 'clay' | 'neutral'
 
@@ -42,6 +43,7 @@ export function ChartCard({
   emptyText?: string
   children?: ReactNode
 }) {
+  const t = useT()
   const pill = KPI_STYLE[kpi?.tone ?? 'neutral']
 
   return (
@@ -100,7 +102,7 @@ export function ChartCard({
             ))}
           </div>
         )}
-        {state === 'failed' && <NotLive what="This chart" />}
+        {state === 'failed' && <NotLive what={t.sh_notlive_what_chart} />}
         {state === 'empty' && (
           <div
             style={{

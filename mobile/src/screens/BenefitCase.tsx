@@ -3,7 +3,7 @@ import { Alert, StyleSheet, Text, View } from 'react-native'
 import { useBenefitCaseWizard } from '../../../src/api/benefit-case'
 import { docName } from '../../../src/components/docs'
 import { C } from '../../../src/theme/tokens'
-import { EN_ONLY, fill, useT } from '../../../src/i18n'
+import { fill, useT } from '../../../src/i18n'
 import { Button, Card, Kicker, Pick, Screen, Sub, Title } from '../ui'
 import { pickDocument } from '../documents'
 
@@ -38,14 +38,14 @@ export function BenefitCaseScreen({ onDone }: { onDone: () => void }) {
   }
 
   const attach = async (docKey: string) => {
-    const file = await pickDocument()
+    const file = await pickDocument(t)
     if (!file) return
     await benefitCase.send(docKey, file)
   }
 
   return (
     <Screen>
-      <Text style={s.step}>{step + 1} of 4</Text>
+      <Text style={s.step}>{fill(t.ph_case_step, { step: String(step + 1), total: '4' })}</Text>
       <Title>{t.cl_q[step]}</Title>
       {/* Not on the last step: `cl_h[4]` carries the mockup's case reference
           in all five languages, which would print above the member's real one.
@@ -78,8 +78,7 @@ export function BenefitCaseScreen({ onDone }: { onDone: () => void }) {
           {docs.length === 0 ? (
             <Card tone="ochre">
               <Text style={{ color: C.ochreInk, fontSize: 13.5, lineHeight: 20 }}>
-                This build has no API address, so there is no benefit request to attach papers to. Set
-                CSP_API_URL and rebuild.
+                {t.ph_case_no_api}
               </Text>
             </Card>
           ) : (
@@ -90,19 +89,19 @@ export function BenefitCaseScreen({ onDone }: { onDone: () => void }) {
                 <Card key={key} tone={done ? 'green' : state === 'failed' ? 'clay' : 'plain'}>
                   <View style={s.docRow}>
                     <View style={{ flex: 1 }}>
-                      <Text style={s.docName}>{docName(key)}</Text>
+                      <Text style={s.docName}>{docName(key, t)}</Text>
                       <Text style={s.docState}>
                         {done
-                          ? EN_ONLY.doc_received
+                          ? t.doc_received
                           : state === 'failed'
-                            ? EN_ONLY.doc_failed
+                            ? t.doc_failed
                             : state === 'sending'
-                              ? EN_ONLY.doc_sending
-                              : 'Photograph it'}
+                              ? t.doc_sending
+                              : t.ph_doc_camera}
                       </Text>
                     </View>
                     <Button
-                      label={done ? EN_ONLY.doc_replace : EN_ONLY.doc_add}
+                      label={done ? t.doc_replace : t.doc_add}
                       kind="secondary"
                       busy={state === 'sending'}
                       onPress={() => void attach(key)}
@@ -117,13 +116,13 @@ export function BenefitCaseScreen({ onDone }: { onDone: () => void }) {
           {docs.length > 0 && (
             <Text style={[s.outstanding, { color: benefitCase.outstanding === 0 ? C.g : C.ochre }]}>
               {benefitCase.outstanding === 0
-                ? EN_ONLY.doc_all_in
+                ? t.doc_all_in
                 : benefitCase.outstanding === 1
-                  ? EN_ONLY.doc_outstanding_one
-                  : fill(EN_ONLY.doc_outstanding_many, { n: String(benefitCase.outstanding) })}
+                  ? t.doc_outstanding_one
+                  : fill(t.doc_outstanding_many, { n: String(benefitCase.outstanding) })}
             </Text>
           )}
-          <Sub>{EN_ONLY.doc_photograph_note}</Sub>
+          <Sub>{t.doc_photograph_note}</Sub>
         </View>
       )}
 
@@ -146,12 +145,12 @@ export function BenefitCaseScreen({ onDone }: { onDone: () => void }) {
       <View style={{ flex: 1 }} />
 
       <Button
-        label={benefitCase.opening ? EN_ONLY.benefit_case_opening : t.cl_cta[step]}
+        label={benefitCase.opening ? t.benefit_case_opening : t.cl_cta[step]}
         onPress={() => {
           if (step === 2 && docs.length > 0 && benefitCase.outstanding > 0) {
             // A case finished with papers outstanding sits at
             // reported and nobody is told why.
-            Alert.alert(EN_ONLY.benefit_case_send_first)
+            Alert.alert(t.ph_case_send_first)
             return
           }
           void next()

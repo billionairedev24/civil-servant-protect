@@ -1,5 +1,6 @@
 import type { Attention, AttentionItem } from '../../api/types'
 import { monthName, naira } from '../../api/live'
+import { fill, type Strings } from '../../i18n'
 
 /**
  * The counts and copy for the attention system (workflow proposal, changes
@@ -9,9 +10,11 @@ import { monthName, naira } from '../../api/live'
  * apart: both read the same attention read, and both count the same items.
  * Every count here is scheme-wide — never the working MDA — because the
  * point of the card is that pending work in another ministry is still yours.
+ *
+ * Copy comes from the string table (`t`), passed in by the caller: the
+ * counts need ICU-style one/many forms, so plurals are separate keys
+ * (con_att_*_one / *_many) rather than a hand-rolled English plural.
  */
-
-const plural = (n: number, one: string, many: string) => (n === 1 ? one : many)
 
 /** Batches waiting for this officer, for the "Monthly schedule" badge. */
 export function scheduleBadgeCount(
@@ -76,83 +79,83 @@ export interface AttentionCardItem {
  * and month, for how much, and who built or proposed it. A batch or a case
  * is one item; exceptions and review cases arrive grouped, with the count.
  */
-export function attentionCardItem(item: AttentionItem): AttentionCardItem {
+export function attentionCardItem(item: AttentionItem, t: Strings): AttentionCardItem {
   const month = item.payrollMonth ? monthName(item.payrollMonth) : null
   const where = [month, item.sponsorName].filter(Boolean).join(' · ')
   const amount = item.amountMinor != null ? naira(item.amountMinor) : null
   switch (item.kind) {
     case 'batch_authorisation':
       return {
-        title: `${item.count} ${plural(item.count, 'batch', 'batches')} waiting for authorisation`,
-        sub: [where, amount, item.actorName ? `built by ${item.actorName}` : null]
+        title: fill(t.con_att_batch_auth, {count: String(item.count), noun: item.count === 1 ? t.con_att_noun_batch_one : t.con_att_noun_batch_many}),
+        sub: [where, amount, item.actorName ? fill(t.con_att_built_by, {name: item.actorName}) : null]
           .filter(Boolean).join(' · '),
-        action: 'Review and authorise',
+        action: t.con_att_review_auth,
       }
     case 'batch_waiting_approver':
       return {
-        title: 'Draft batch waiting for an approver',
-        sub: [where, amount, 'built by you'].filter(Boolean).join(' · '),
-        action: 'Open the batch panel',
+        title: t.con_att_draft_approver,
+        sub: [where, amount, t.con_att_built_by_you].filter(Boolean).join(' · '),
+        action: t.con_att_open_batch,
       }
     case 'batch_waiting_send':
       return {
-        title: 'Authorised batch waiting to be sent',
-        sub: [where, amount, item.actorName ? `authorised by ${item.actorName}` : null]
+        title: t.con_att_auth_send,
+        sub: [where, amount, item.actorName ? fill(t.con_att_authorised_by, {name: item.actorName}) : null]
           .filter(Boolean).join(' · '),
-        action: 'Open the batch panel',
+        action: t.con_att_open_batch,
       }
     case 'batch_waiting_return':
       return {
-        title: 'Sent to IPPIS — waiting for the return file',
+        title: t.con_att_sent_return,
         sub: [where, amount].filter(Boolean).join(' · '),
-        action: 'Open Remittances',
+        action: t.con_att_open_remit,
       }
     case 'exception_decision':
       return {
-        title: `${item.count} ${plural(item.count, 'exception', 'exceptions')} waiting for your decision`,
-        sub: [where, item.actorName ? `proposed by ${item.actorName}` : null]
+        title: fill(t.con_att_exc_decide, {count: String(item.count), noun: item.count === 1 ? t.con_att_noun_exception_one : t.con_att_noun_exception_many}),
+        sub: [where, item.actorName ? fill(t.con_att_proposed_by, {name: item.actorName}) : null]
           .filter(Boolean).join(' · '),
-        action: 'Open reconciliation',
+        action: t.con_att_open_recon,
       }
     case 'exception_propose':
       return {
-        title: `${item.count} ${plural(item.count, 'exception', 'exceptions')} still need a fix proposed`,
+        title: item.count === 1 ? fill(t.con_att_exc_propose_one, {count: String(item.count)}) : fill(t.con_att_exc_propose_many, {count: String(item.count)}),
         sub: where,
-        action: 'Open reconciliation',
+        action: t.con_att_open_recon,
       }
     case 'cycle_close':
       return {
-        title: `${month ?? 'This month'} is ready to finish and close`,
-        sub: [item.sponsorName, `${item.count} members scheduled`, amount]
+        title: fill(t.con_att_cycle_close, {month: month ?? t.con_att_this_month}),
+        sub: [item.sponsorName, item.count === 1 ? fill(t.con_att_members_sched_one, {count: String(item.count)}) : fill(t.con_att_members_sched_many, {count: String(item.count)}), amount]
           .filter(Boolean).join(' · '),
-        action: 'Open reconciliation',
+        action: t.con_att_open_recon,
       }
     case 'review_case':
       return {
-        title: `${item.count} joining ${plural(item.count, 'attempt', 'attempts')} waiting for your decision`,
+        title: fill(t.con_att_review, {count: String(item.count), noun: item.count === 1 ? t.con_att_noun_attempt_one : t.con_att_noun_attempt_many}),
         sub: item.sponsorName ?? '',
-        action: 'Open the review queue',
+        action: t.con_att_open_reviews,
       }
     case 'benefit_decision':
       return {
-        title: `Benefit case ${item.ref ?? ''} waiting for a decision`,
+        title: fill(t.con_att_benefit_decide, {ref: item.ref ?? ''}),
         sub: [item.memberName, item.sponsorName].filter(Boolean).join(' · '),
-        action: 'Open the case',
+        action: t.con_att_open_case,
       }
     case 'benefit_payment':
       return {
-        title: `Benefit case ${item.ref ?? ''} approved — waiting to be paid`,
+        title: fill(t.con_att_benefit_pay, {ref: item.ref ?? ''}),
         sub: [amount, item.memberName, item.sponsorName].filter(Boolean).join(' · '),
-        action: 'Open the case',
+        action: t.con_att_open_case,
       }
     case 'waiting_summary':
       return {
-        title: item.label ?? 'Something is waiting',
+        title: item.label ?? t.con_att_something,
         sub: [
           where,
           amount,
-          item.actorName ? `built by ${item.actorName}` : null,
-          item.waitingOn ? `Waiting on ${item.waitingOn}` : null,
+          item.actorName ? fill(t.con_att_built_by, {name: item.actorName}) : null,
+          item.waitingOn ? fill(t.con_att_waiting_on, {name: item.waitingOn}) : null,
         ]
           .filter(Boolean)
           .join(' · '),

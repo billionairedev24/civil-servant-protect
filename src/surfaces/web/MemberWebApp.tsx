@@ -135,9 +135,9 @@ function PublicPage() {
    * about you.
    */
   const points = [
-    { icon: 'ph ph-buildings', text: 'Your contribution is deducted by whoever pays your salary. This app never asks you to pay twice.' },
-    { icon: 'ph ph-printer', text: 'Print your protection card, statements and benefit-request papers at A4.' },
-    { icon: 'ph ph-timer', text: 'Sessions last one hour. Verify again with a code when yours ends.' },
+    { icon: 'ph ph-buildings', text: t.mw_public_point_salary },
+    { icon: 'ph ph-printer', text: t.mw_public_point_print },
+    { icon: 'ph ph-timer', text: t.mw_public_point_session },
   ]
 
   return (
@@ -164,7 +164,7 @@ function PublicPage() {
             The console says "Sponsor console" on its own front door; this said
             nothing, and the two were told apart only by the address bar. */}
         <Mono size={10} color="rgba(241,246,243,.8)" style={{ display: 'block', marginTop: 24, letterSpacing: '.14em' }}>
-          MEMBER ACCESS
+          {t.mw_member_access}
         </Mono>
         <h1
           style={{
@@ -244,10 +244,11 @@ function SignedIn() {
 }
 
 function TopBar() {
-  const { screen, sponsor, lang, setLang, go } = useWeb()
+  const { t, screen, sponsor, lang, setLang, go } = useWeb()
   const { data: summary } = useLive(useSummary())
   const { signOut } = useAuth()
-  const title = WNAV.find((n) => n.id === screen)?.label ?? ''
+  const navItem = WNAV.find((n) => n.id === screen)
+  const title = navItem ? t[navItem.labelKey] : ''
   const wide = useMediaQuery(BP.smallDesktop)
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -323,7 +324,7 @@ function TopBar() {
       {/* Language is a real account setting, so it belongs in the product. */}
       <label style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
         <Icon name="ph ph-translate" size={16} color={C.mut} />
-        <span className="sr-only">Language</span>
+        <span className="sr-only">{t.mw_language_label}</span>
         <select
           value={lang}
           onChange={(e) => setLang(e.target.value as Lang)}
@@ -346,7 +347,7 @@ function TopBar() {
           type="button"
           aria-haspopup="menu"
           aria-expanded={menuOpen}
-          aria-label="Account menu"
+          aria-label={t.mw_account_menu}
           onClick={() => setMenuOpen((o) => !o)}
           style={{
             display: 'flex', alignItems: 'center', gap: 8, padding: 4, border: 0,
@@ -395,7 +396,7 @@ function TopBar() {
               }}
             >
               <Icon name="ph ph-sign-out" size={16} />
-              Sign out
+              {t.mw_sign_out_menu}
             </button>
           </div>
         )}
@@ -406,12 +407,12 @@ function TopBar() {
 
 /** Below 1024 the rail becomes a scrolling row of labelled tabs. */
 function TabRail() {
-  const { screen, go } = useWeb()
+  const { t, screen, go } = useWeb()
   const items = WNAV.filter((n) => APP_SCREENS.includes(n.id))
 
   return (
     <nav
-      aria-label="Sections"
+      aria-label={t.mw_sections_nav}
       style={{
         flex: 'none', display: 'flex', gap: 4, overflowX: 'auto',
         padding: '8px 12px', background: C.white, borderBottom: `1px solid ${C.line}`,
@@ -434,7 +435,7 @@ function TabRail() {
             }}
           >
             <Icon name={it.icon} size={16} color={on ? C.g : C.faint} />
-            {it.label}
+            {t[it.labelKey]}
           </button>
         )
       })}
@@ -443,11 +444,11 @@ function TabRail() {
 }
 
 function SideNav() {
-  const { screen, go } = useWeb()
+  const { t, screen, go } = useWeb()
 
   return (
     <nav
-      aria-label="Main"
+      aria-label={t.mw_main_nav}
       style={{
         flex: 'none', width: 218, background: C.white, borderRight: `1px solid ${C.line}`,
         display: 'flex', flexDirection: 'column', padding: '14px 12px', gap: 11,
@@ -456,7 +457,7 @@ function SideNav() {
       {APP_GROUPS.map((group) => (
         <div key={group} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <Mono size={9} color={C.faint} style={{ letterSpacing: '.12em', padding: '0 10px 4px', display: 'block' }}>
-            {group}
+            {t[group]}
           </Mono>
           {WNAV.filter((n) => n.group === group).map((it) => {
             const on = screen === it.id
@@ -475,7 +476,7 @@ function SideNav() {
                 }}
               >
                 <Icon name={it.icon} size={16} color={on ? C.g : C.faint} />
-                <span style={{ flex: 1, minWidth: 0 }}>{it.label}</span>
+                <span style={{ flex: 1, minWidth: 0 }}>{t[it.labelKey]}</span>
                 {it.id === 'benes' && <Mono size={9} color={C.clay} weight={600}>1</Mono>}
               </button>
             )
@@ -485,9 +486,9 @@ function SideNav() {
 
       <div style={{ flex: 1 }} />
       <div style={{ padding: 11, borderRadius: 9, background: C.gTint, border: '1px solid #D8E6DE' }}>
-        <Kicker size={9} color={C.g}>SESSION</Kicker>
+        <Kicker size={9} color={C.g}>{t.mw_session_kicker}</Kicker>
         <div style={{ fontSize: 11.5, lineHeight: 1.5, color: C.gd, marginTop: 4 }}>
-          Your session ends after one hour. Built for shared machines.
+          {t.mw_session_note}
         </div>
       </div>
     </nav>

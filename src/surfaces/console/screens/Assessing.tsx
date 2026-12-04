@@ -14,6 +14,7 @@ import { useApi } from '../../../api/provider'
 import { useAuth } from '../../../api/auth'
 import type { CspApi } from '../../../api/client'
 import type { BenefitCaseQueueItem } from '../../../api/types'
+import { useT } from '../../../i18n'
 
 /** The wording a case's status deserves in front of the person deciding it. */
 function stateLook(status: string): { label: string; tone: 'green' | 'ochre' | 'clay' | 'grey' } {
@@ -51,6 +52,7 @@ const SKIN = {
  * certificate.
  */
 export function ConsoleAssessing() {
+  const t = useT()
   const { can } = useAuth()
   const { data: queue, failed } = useLive(useBenefitCaseQueue())
   const [openRef, setOpenRef] = useState<string | null>(null)
@@ -60,7 +62,7 @@ export function ConsoleAssessing() {
     return (
       <>
         <PageTitle>Benefit cases to decide</PageTitle>
-        {failed ? <NotLive what="This queue" /> : <PageSub>Loading…</PageSub>}
+        {failed ? <NotLive what={t.sh_notlive_what_queue} /> : <PageSub>{t.loading}</PageSub>}
       </>
     )
   }
@@ -102,7 +104,7 @@ export function ConsoleAssessing() {
         ))}
       </div>
 
-      {failed && <NotLive what="This queue" />}
+      {failed && <NotLive what={t.sh_notlive_what_queue} />}
 
       <div style={{ marginTop: 18 }}>
         <BenefitCasesByStatusChart scope="scheme" />
@@ -210,6 +212,7 @@ function BenefitCaseDetail({
   mayDecide: boolean
   mayPay: boolean
 }) {
+  const t = useT()
   const { api } = useApi()
   const { data: benefitCase, failed } = useLive(useBenefitCase(caseRef))
   /*
@@ -231,7 +234,7 @@ function BenefitCaseDetail({
   if (!benefitCase) {
     return (
       <div style={{ padding: '0 15px 15px', borderTop: `1px solid ${C.line7}` }}>
-        {failed ? <NotLive what="This benefit case" /> : <div style={{ fontSize: 13, color: C.faint, marginTop: 12 }}>Loading…</div>}
+        {failed ? <NotLive what={t.sh_notlive_what_benefit_case} /> : <div style={{ fontSize: 13, color: C.faint, marginTop: 12 }}>{t.loading}</div>}
       </div>
     )
   }
@@ -287,7 +290,7 @@ function BenefitCaseDetail({
 
   return (
     <div style={{ padding: '0 15px 15px', borderTop: `1px solid ${C.line7}` }}>
-      {failed && <NotLive what="This benefit case" />}
+      {failed && <NotLive what={t.sh_notlive_what_benefit_case} />}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))', gap: 16, marginTop: 14 }}>
         <div>
@@ -330,7 +333,7 @@ function BenefitCaseDetail({
                       color={received ? C.g : C.ochre}
                     />
                     <span style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {docName(doc.key)}
+                      {docName(doc.key, t)}
                     </span>
                   </span>
                   {received && api ? (

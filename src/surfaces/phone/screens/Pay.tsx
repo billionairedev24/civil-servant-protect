@@ -126,7 +126,7 @@ export function ContributionsScreen() {
     return (
       <Screen scroll>
         <ScreenTitle style={{ paddingTop: 12 }}>{t.paid_title}</ScreenTitle>
-        {failed ? <NotLive what="Your contributions" /> : <Sub>Loading…</Sub>}
+        {failed ? <NotLive what={t.sh_notlive_what_contributions} /> : <Sub>{t.loading}</Sub>}
       </Screen>
     )
   }
@@ -166,7 +166,7 @@ export function ContributionsScreen() {
       <ScreenTitle style={{ paddingTop: 12 }}>{t.paid_title}</ScreenTitle>
       <Sub>{t.paid_sub}</Sub>
 
-      {failed && <NotLive what="Your contributions" />}
+      {failed && <NotLive what={t.sh_notlive_what_contributions} />}
 
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginTop: 18 }}>
         <span style={{ fontSize: 36, fontWeight: 700, letterSpacing: '-.035em' }}>

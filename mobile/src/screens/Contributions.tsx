@@ -4,7 +4,7 @@ import { ApiError } from '../../../src/api/client'
 import { useLive } from '../../../src/api/live'
 import { dayFirst, naira, periodLabel, titleCase } from '../../../src/api/format'
 import { C } from '../../../src/theme/tokens'
-import { useT } from '../../../src/i18n'
+import { fill, useT, type Strings } from '../../../src/i18n'
 import { Card, Kicker, Screen, Sub, Title } from '../ui'
 import type { LedgerRow } from '../../../src/api/types'
 
@@ -32,7 +32,7 @@ export function ContributionsScreen() {
     return (
       <Screen>
         <Title>{t.more_i[0]}</Title>
-        <Sub>{failed ? 'This ledger could not be loaded.' : 'Loading…'}</Sub>
+        <Sub>{failed ? fill(t.sh_notlive_template, { what: t.sh_notlive_what_ledger }) : t.loading}</Sub>
       </Screen>
     )
   }
@@ -41,56 +41,75 @@ export function ContributionsScreen() {
     <Screen>
       <Title>{t.more_i[0]}</Title>
       <Sub>
-        {naira(ledger.totals.paidMinor)} over {ledger.totals.monthsCovered} months of membership.
+        {fill(t.ph_contrib_sub, {
+          amount: naira(ledger.totals.paidMinor),
+          months: String(ledger.totals.monthsCovered),
+        })}
       </Sub>
 
       {failed && (
         <Card tone="ochre">
           <Text style={s.warn}>
-            This ledger could not be loaded, so it is not live. Nothing here has changed.
+            {fill(t.sh_notlive_template, { what: t.sh_notlive_what_ledger })}
           </Text>
         </Card>
       )}
 
       {mandate && (
         <Card style={{ marginTop: 14 }}>
-          <Kicker>DEDUCTION MANDATE</Kicker>
+          <Kicker>{t.ph_contrib_mandate_kicker}</Kicker>
           <Text style={{ fontSize: 15, fontWeight: '700', color: C.ink, marginTop: 6 }}>
-            {titleCase(mandate.status)} · {naira(mandate.contributionMinor)} a month
+            {mandateStatus(t)[mandate.status] ?? titleCase(mandate.status)} · {naira(mandate.contributionMinor)} a month
           </Text>
           <Text style={{ fontSize: 13.5, lineHeight: 20, color: C.mut, marginTop: 2 }}>
-            From {dayFirst(mandate.effectiveFrom)}.
+            {fill(t.ph_contrib_mandate_from, { date: dayFirst(mandate.effectiveFrom) })}
           </Text>
         </Card>
       )}
       {!mandate && noMandate && (
         <Text style={{ fontSize: 13.5, lineHeight: 20, color: C.mut, marginTop: 14 }}>
-          No deduction mandate on your record yet — nothing is deducted from your pay.
+          {t.ph_contrib_no_mandate}
         </Text>
       )}
 
-      <Kicker>MONTH BY MONTH</Kicker>
+      <Kicker>{t.ph_contrib_months_kicker}</Kicker>
       <Card style={{ paddingVertical: 4 }}>
         {ledger.rows.map((row, i) => (
           <Row key={`${row.period}-${i}`} row={row} last={i === ledger.rows.length - 1} />
         ))}
         {ledger.rows.length === 0 && (
-          <Text style={s.empty}>Nothing yet. The first deduction shows here once it arrives.</Text>
+          <Text style={s.empty}>{t.ph_contrib_empty}</Text>
         )}
       </Card>
     </Screen>
   )
 }
 
+/** The mandate's own state, in words — active, suspended or ended — not the raw enum. */
+function mandateStatus(t: Strings): Record<string, string> {
+  return {
+    active: t.ph_mandate_active,
+    suspended: t.ph_mandate_suspended,
+    ended: t.ph_mandate_ended,
+  }
+}
+
 /** One month. The state is the loudest thing on it after the amount. */
 function Row({ row, last }: { row: LedgerRow; last: boolean }) {
-  const look = STATES[row.status]
+  const t = useT()
+  const look = {
+    confirmed: { label: t.ph_contrib_state_received, color: C.g },
+    expected: { label: t.ph_contrib_state_expected, color: C.ochre },
+    failed: { label: t.ph_contrib_state_failed, color: C.clay },
+    reversed: { label: t.ph_contrib_state_reversed, color: C.clay },
+  }[row.status]
+  const source = row.source === 'reversal' ? t.ph_contrib_src_reversal : t.ph_contrib_src_payroll
   return (
     <View style={[s.row, last && { borderBottomWidth: 0 }]}>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={s.period}>{periodLabel(row.period)}</Text>
         <Text style={s.meta}>
-          {SOURCES[row.source]}
+          {source}
           {row.receivedAt ? ` · ${dayFirst(row.receivedAt)}` : ''}
           {row.railRef ? ` · ${row.railRef}` : ''}
         </Text>
@@ -106,18 +125,6 @@ function Row({ row, last }: { row: LedgerRow; last: boolean }) {
       </View>
     </View>
   )
-}
-
-const STATES: Record<LedgerRow['status'], { label: string; color: string }> = {
-  confirmed: { label: 'RECEIVED', color: C.g },
-  expected: { label: 'EXPECTED', color: C.ochre },
-  failed: { label: 'DID NOT ARRIVE', color: C.clay },
-  reversed: { label: 'REVERSED', color: C.clay },
-}
-
-const SOURCES: Record<LedgerRow['source'], string> = {
-  payroll: 'From your salary',
-  reversal: 'Reversal',
 }
 
 const s = StyleSheet.create({

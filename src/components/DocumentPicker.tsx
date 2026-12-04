@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { Icon } from './Icon'
-import { EN_ONLY } from '../i18n'
+import { useT } from '../i18n'
 import { ACCEPTED, docName } from './docs'
 import { C } from '../theme/tokens'
 import type { DocState } from '../api/benefit-case'
@@ -29,6 +29,7 @@ export function DocumentPicker({
   label?: string
   compact?: boolean
 }) {
+  const t = useT()
   const input = useRef<HTMLInputElement>(null)
   const sending = state === 'sending'
   const done = state === 'received'
@@ -48,7 +49,7 @@ export function DocumentPicker({
         }}
       >
         {sending && <Icon name="ph ph-circle-notch" size={14} color={C.g} />}
-        {label ?? (sending ? EN_ONLY.doc_sending : done ? EN_ONLY.doc_replace : EN_ONLY.doc_add)}
+        {label ?? (sending ? t.doc_sending : done ? t.doc_replace : t.doc_add)}
       </button>
       <input
         ref={input}
@@ -58,7 +59,7 @@ export function DocumentPicker({
         // by a keyboard, and the button above is what carries the accessible
         // name either way.
         style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }}
-        aria-label={`${docName(docKey)} — choose a file`}
+        aria-label={`${docName(docKey, t)} — ${t.mw_choose_file}`}
         onChange={(e) => {
           const file = e.target.files?.[0]
           // Cleared so picking the same file twice after a failure still fires.

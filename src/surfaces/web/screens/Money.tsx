@@ -37,7 +37,7 @@ export function WebContributions() {
     return (
       <div className="rise page">
         <PageTitle>{t.paid_title}</PageTitle>
-        {failed ? <NotLive what="Your contributions" /> : <PageSub>Loading…</PageSub>}
+        {failed ? <NotLive what={t.sh_notlive_what_contributions} /> : <PageSub>{t.loading}</PageSub>}
       </div>
     )
   }
@@ -60,9 +60,16 @@ export function WebContributions() {
       ]),
     )
 
-  /* Statuses the member reads, from the row's own state. */
+  /* Statuses the member reads, from the row's own state. The English kinds
+     stay as the ledger's own values (the CSV download writes them as-is);
+     the pill renders the translated label. */
   const statusOf = (r: (typeof ledger.rows)[number]): 'Received' | 'Pending' =>
     r.status !== 'confirmed' ? 'Pending' : 'Received'
+
+  /* The mandate's own state — active, suspended, or ended — in words. An
+     unknown value falls back to itself rather than a blank. */
+  const mandateStatus = (status: string): string =>
+    status === 'suspended' ? t.mw_mandate_suspended : status === 'ended' ? t.mw_mandate_ended : t.mw_mandate_active
 
   const received = ledger.rows.filter((r) => statusOf(r) === 'Received').length
   const pending = ledger.rows.filter((r) => statusOf(r) === 'Pending').length
@@ -74,33 +81,33 @@ export function WebContributions() {
       : ledger.rows.filter((r) => statusOf(r) === (['', 'Received', 'Pending'][filter]))
 
   const stats = [
-    { label: 'PAID TO DATE', value: naira(ledger.totals.paidMinor), sub: t.across_months, alert: false },
+    { label: t.mw_paid_to_date, value: naira(ledger.totals.paidMinor), sub: t.across_months, alert: false },
     {
-      label: 'MONTHS PAID',
+      label: t.mw_months_paid,
       value: `${ledger.totals.monthsCovered} / ${ledger.rows.length}`,
-      sub: `No gap in membership since ${periodLabel(ledger.rows[ledger.rows.length - 1]?.period)}`,
+      sub: fill(t.mw_no_gap, { period: periodLabel(ledger.rows[ledger.rows.length - 1]?.period) }),
       alert: false,
     },
     sponsorLate
       ? {
-          label: 'OUTSTANDING',
+          label: t.mw_outstanding,
           value: naira(outstandingMinor),
-          sub: `${periodLabel(summary.collection.lastPeriod)}, not yet sent by your sponsor`,
+          sub: fill(t.mw_outstanding_sub, { period: periodLabel(summary.collection.lastPeriod) }),
           alert: true,
         }
       : {
-          label: 'NEXT COLLECTION',
+          label: t.mw_next_collection,
           value: dayFirst(summary.collection.nextDate),
-          sub: 'From the next payslip',
+          sub: t.mw_from_next_payslip,
           alert: false,
         },
   ]
 
   const filters: [string, string][] = [
-    ['All', String(ledger.rows.length)],
-    ['Received', String(received)],
-    ['Pending', String(pending)],
-    ['Adjustments', String(ledger.rows.filter((r) => r.status === 'reversed').length)],
+    [t.mw_all, String(ledger.rows.length)],
+    [t.mw_status_received, String(received)],
+    [t.mw_status_pending, String(pending)],
+    [t.mw_filter_adjustments, String(ledger.rows.filter((r) => r.status === 'reversed').length)],
   ]
 
   return (
@@ -116,22 +123,22 @@ export function WebContributions() {
         </button>
       </div>
 
-      {failed && <NotLive what="Your contributions" />}
+      {failed && <NotLive what={t.sh_notlive_what_contributions} />}
 
       {mandate && (
         <Panel pad={17} style={{ marginTop: 16 }}>
-          <Kicker size={9.5}>YOUR DEDUCTION MANDATE</Kicker>
+          <Kicker size={9.5}>{t.mw_mandate_title}</Kicker>
           <div style={{ fontSize: 14.5, fontWeight: 600, marginTop: 7 }}>
-            {titleCase(mandate.status)} · {naira(mandate.contributionMinor)} a month
+            {mandateStatus(mandate.status)} · {naira(mandate.contributionMinor)} a month
           </div>
           <div style={{ fontSize: 13, lineHeight: 1.5, color: C.mut, marginTop: 4 }}>
-            {titleCase(mandate.tierId)} plan · deducted from your pay from {dayFirst(mandate.effectiveFrom)} · {mandate.mda}
+            {fill(t.mw_mandate_line, { tier: titleCase(mandate.tierId), date: dayFirst(mandate.effectiveFrom), mda: mandate.mda })}
           </div>
         </Panel>
       )}
       {!mandate && noMandate && (
         <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 16 }}>
-          No deduction mandate on your record yet — nothing is deducted from your pay.
+          {t.mw_no_mandate}
         </div>
       )}
 
@@ -176,11 +183,11 @@ export function WebContributions() {
           <TableHead
             template={template}
             columns={[
-              { label: 'MONTH' },
-              { label: 'SOURCE' },
-              { label: 'REFERENCE' },
-              { label: 'AMOUNT', align: 'right' },
-              { label: 'STATUS', align: 'right' },
+              { label: t.mw_month_header },
+              { label: t.mw_source_header },
+              { label: t.mw_reference_header },
+              { label: t.mw_amount_header, align: 'right' },
+              { label: t.mw_status_header, align: 'right' },
             ]}
           />
           {rows.map((r) => (
@@ -199,7 +206,7 @@ export function WebContributions() {
                 {naira(r.status === 'confirmed' ? r.amountMinor : outstandingMinor)}
               </div>
               <div style={{ padding: '12px 16px', textAlign: 'right' }}>
-                <StatusPill status={statusOf(r)} />
+                <StatusPill status={statusOf(r)} label={statusOf(r) === 'Received' ? t.mw_status_received : t.mw_status_pending} />
               </div>
             </div>
           ))}
@@ -208,10 +215,10 @@ export function WebContributions() {
 
       <div style={{ marginTop: 14, padding: '15px 17px', borderRadius: 11, background: C.white, border: `1px solid ${C.line}` }}>
         <div style={{ fontSize: 14.5, fontWeight: 600 }}>
-          {'A month missing here is almost never your fault'}
+          {t.mw_month_missing}
         </div>
         <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 4 }}>
-          {`If a row says Pending, the sponsor has not sent that schedule line yet. Your membership runs for 60 days regardless, and we chase ${sponsor?.org ?? 'your sponsor'} — not you.`}
+          {fill(t.mw_pending_explainer, { sponsor: sponsor?.org ?? t.mw_your_sponsor })}
         </div>
       </div>
     </div>
@@ -289,7 +296,7 @@ export function WebBeneficiaries() {
     return (
       <div className="rise page">
         <PageTitle>{t.benes_title}</PageTitle>
-        {failed ? <NotLive what="Who you have named" /> : <PageSub>Loading…</PageSub>}
+        {failed ? <NotLive what={t.sh_notlive_what_named} /> : <PageSub>{t.loading}</PageSub>}
       </div>
     )
   }
@@ -379,17 +386,17 @@ export function WebBeneficiaries() {
       <PageTitle>{t.benes_title}</PageTitle>
       <PageSub style={{ lineHeight: 1.5, maxWidth: 600 }}>{t.benes_sub}</PageSub>
 
-      {failed && <NotLive what="Who you have named" />}
+      {failed && <NotLive what={t.sh_notlive_what_named} />}
 
       <div style={{ marginTop: 18 }}>
         <Table>
           <TableHead
             template={template}
             columns={[
-              { label: 'NAME' },
-              { label: 'RELATION' },
-              { label: 'PHONE' },
-              { label: 'SHARE', align: 'right' },
+              { label: t.benes_name_label },
+              { label: t.benes_relation_label },
+              { label: t.phone_label },
+              { label: t.benes_share_label, align: 'right' },
               { label: '', align: 'right' },
             ]}
           />
@@ -418,7 +425,7 @@ export function WebBeneficiaries() {
                     NIN is L3 and does not leave the server — see Nin.java. A
                     minor is on file with a birth certificate instead. */}
                 <Mono size={11} color={C.faint} style={{ display: 'block', marginTop: 4 }}>
-                  {b.ninOnFile ? 'NIN on file' : 'Birth cert. on file'}
+                  {b.ninOnFile ? t.mw_nin_on_file : t.mw_birth_cert_on_file}
                 </Mono>
                 {b.sharePct === 0 && (
                   <span
@@ -690,28 +697,27 @@ export function WebBeneficiaries() {
 
       <div className="cards" style={{ marginTop: 16 }}>
         <Panel pad={16} style={{ borderRadius: 11 }}>
-          <Kicker size={9.5}>VALIDATION</Kicker>
+          <Kicker size={9.5}>{t.mw_validation}</Kicker>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: 9 }}>
             {BENE_RULES.map((r) => (
-              <div key={r.text} style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+              <div key={r.textKey} style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
                 <Icon
                   name={r.ok ? 'ph-fill ph-check-circle' : 'ph ph-info'}
                   size={15}
                   color={r.ok ? C.g : C.faint}
                   style={{ marginTop: 2 }}
                 />
-                <span style={{ fontSize: 13, lineHeight: 1.45, color: C.mut }}>{r.text}</span>
+                <span style={{ fontSize: 13, lineHeight: 1.45, color: C.mut }}>{t[r.textKey]}</span>
               </div>
             ))}
           </div>
         </Panel>
 
         <Panel pad={16} style={{ borderRadius: 11 }}>
-          <Kicker size={9.5}>LAST CONFIRMED</Kicker>
-          <div style={{ fontSize: 15, fontWeight: 600, marginTop: 7 }}>{nominated.lastConfirmedAt ? dayFirst(nominated.lastConfirmedAt) : 'Not confirmed yet'}</div>
+          <Kicker size={9.5}>{t.mw_last_confirmed}</Kicker>
+          <div style={{ fontSize: 15, fontWeight: 600, marginTop: 7 }}>{nominated.lastConfirmedAt ? dayFirst(nominated.lastConfirmedAt) : t.mw_not_confirmed}</div>
           <div style={{ fontSize: 13, lineHeight: 1.5, color: C.mut, marginTop: 5 }}>
-            {t.ask_again} A change here is written to an append-only log that the sponsor cannot edit, and the member
-            sees the diff on their phone.
+            {t.ask_again} {t.mw_audit_log_sentence}
           </div>
         </Panel>
       </div>

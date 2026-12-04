@@ -11,6 +11,7 @@ import {
 import {
   BENEFIT_LABEL_INDEX, NotLive, benefitValue, dayFirst, naira, periodLabel, titleCase, useLive,
 } from '../../../api/live'
+import { fill } from '../../../i18n'
 import { useWeb } from '../state'
 
 export function WebDashboard() {
@@ -22,7 +23,7 @@ export function WebDashboard() {
     return (
       <div className="rise page">
         <PageTitle>{t.greeting}</PageTitle>
-        {failed ? <NotLive what="Your account" /> : <PageSub>Loading…</PageSub>}
+        {failed ? <NotLive what={t.sh_notlive_what_account} /> : <PageSub>{t.loading}</PageSub>}
       </div>
     )
   }
@@ -37,25 +38,25 @@ export function WebDashboard() {
   const period = periodLabel(summary.collection.lastPeriod)
   const attn = sponsorLate
     ? {
-        title: `Your sponsor has not sent ${period} yet`,
-        body: `${sponsor?.org ?? 'Your sponsor'} has not returned the ${period} schedule. Your membership stays active through the 60-day grace period.`,
-        cta: 'What this means',
+        title: fill(t.mw_sponsor_not_sent, { period }),
+        body: fill(t.mw_sponsor_not_sent_body, { sponsor: sponsor?.org ?? t.mw_your_sponsor, period }),
+        cta: t.mw_banner_what_means,
         to: 'contrib' as const,
       }
     : {
         title: t.confirm_benes,
-        body: `${t.confirm_benes_sub} · shares must still add up to 100%`,
-        cta: 'Review now',
+        body: `${t.confirm_benes_sub} · ${t.mw_shares_still_100}`,
+        cta: t.mw_banner_review,
         to: 'benes' as const,
       }
 
   const quick = [
     {
       label: t.confirm_benes,
-      sub: `${payees.length} people · ${payees.reduce((n, b) => n + b.sharePct, 0)}%`,
+      sub: fill(t.mw_people_pct, { n: String(payees.length), pct: String(payees.reduce((n, b) => n + b.sharePct, 0)) }),
       icon: 'ph ph-users-three', to: 'benes' as const,
     },
-    { label: t.card_title, sub: 'Print at A4', icon: 'ph ph-identification-card', to: 'card' as const },
+    { label: t.card_title, sub: t.mw_print_a4, icon: 'ph ph-identification-card', to: 'card' as const },
     {
       label: t.paid_title,
       sub: `${paid.totals.monthsCovered} months`,
@@ -78,7 +79,7 @@ export function WebDashboard() {
             {titleCase(summary.benefit.tier)} plan · member since {dayFirst(summary.benefit.memberSince)} ·{' '}
             {sponsor?.short ?? ''}
           </PageSub>
-          {failed && <NotLive what="Your account" />}
+          {failed && <NotLive what={t.sh_notlive_what_account} />}
         </div>
         <button
           type="button"
@@ -133,15 +134,15 @@ export function WebDashboard() {
         </div>
 
         <Panel pad={20} style={{ display: 'flex', flexDirection: 'column' }}>
-          <Kicker size={9.5}>HOW YOU PAY</Kicker>
+          <Kicker size={9.5}>{t.mw_how_you_pay}</Kicker>
           <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginTop: 9 }}>
             <span style={{ width: 9, height: 9, borderRadius: '50%', background: sponsorLate ? C.ochre : C.g }} />
             <span style={{ fontSize: 17, fontWeight: 600 }}>
-              {sponsorLate ? `${period} not received` : 'Deducted from payslip'}
+              {sponsorLate ? fill(t.mw_period_not_received, { period }) : t.mw_deducted_payslip}
             </span>
           </div>
           <div style={{ fontSize: 13.5, lineHeight: 1.5, color: C.mut, marginTop: 7 }}>
-            {`${naira(summary.benefit.contributionMinor)} leaves your salary before it reaches you. ${sponsor?.org ?? 'Your sponsor'} sends the schedule to us each month.`}
+            {fill(t.mw_payslip_sentence, { amount: naira(summary.benefit.contributionMinor), sponsor: sponsor?.org ?? t.mw_your_sponsor })}
           </div>
           <div style={{ flex: 1 }} />
           <Mono
@@ -164,7 +165,7 @@ export function WebDashboard() {
               className="btn-inline"
                   style={{ fontSize: 13 }}
             >
-              All
+              {t.mw_all}
             </button>
           </div>
           <Mono size={26} weight={500} style={{ display: 'block', marginTop: 8 }}>
@@ -182,6 +183,7 @@ export function WebDashboard() {
                   <Mono size={13} color={C.mut}>{naira(r.amountMinor)}</Mono>
                   <StatusPill
                     status={r.status !== 'confirmed' ? 'Pending' : 'Received'}
+                    label={r.status !== 'confirmed' ? t.mw_status_pending : t.mw_status_received}
                   />
                 </span>
               </div>
@@ -217,7 +219,7 @@ export function WebDashboard() {
             style={{ marginTop: 14, alignSelf: 'flex-start' }}
             onClick={() => go('track')}
           >
-            Open benefit case
+            {t.mw_open_case}
           </button>
         </Panel>
       </div>
@@ -253,7 +255,7 @@ export function WebBenefits() {
     return (
       <div className="rise page">
         <PageTitle>{t.cover_title}</PageTitle>
-        {failed ? <NotLive what="This schedule" /> : <PageSub>Loading…</PageSub>}
+        {failed ? <NotLive what={t.sh_notlive_what_schedule} /> : <PageSub>{t.loading}</PageSub>}
       </div>
     )
   }
@@ -270,19 +272,19 @@ export function WebBenefits() {
   return (
     <div className="rise page">
       <PageTitle>{t.cover_title}</PageTitle>
-      <PageSub>{t.cover_sub} · every tier side by side, which the phone shows one at a time</PageSub>
-      {failed && <NotLive what="This schedule" />}
+      <PageSub>{t.cover_sub} · {t.mw_cover_every_tier}</PageSub>
+      {failed && <NotLive what={t.sh_notlive_what_schedule} />}
       {/* The wording these figures belong to. A benefit schedule without a
           version is a promise nobody can date. */}
       <Mono size={11} color={C.faint} style={{ display: 'block', marginTop: 6 }}>
-        Wording {schedule.wordingVersion} · in force from {dayFirst(schedule.effectiveFrom)}
+        {fill(t.mw_wording_version, { version: schedule.wordingVersion, date: dayFirst(schedule.effectiveFrom) })}
       </Mono>
 
       <div style={{ marginTop: 18 }}>
         <Table>
           <div style={{ display: 'grid', gridTemplateColumns: template, background: C.gTint, borderBottom: '1px solid #DDE9E2' }}>
             <div style={{ padding: '11px 16px', fontFamily: MONO, fontSize: 9.5, letterSpacing: '.1em', color: C.g }}>
-              BENEFIT
+              {t.mw_benefit_header}
             </div>
             {schedule.tiers.map((plan, i) => (
               <div key={plan.code} style={{ padding: '11px 12px', textAlign: 'right' }}>
@@ -302,7 +304,7 @@ export function WebBenefits() {
               style={{ display: 'grid', gridTemplateColumns: template, borderTop: '1px solid #EFEEE8', background: r % 2 ? '#FCFCFA' : C.white }}
             >
               <div style={{ padding: '12px 16px', fontSize: 14, fontWeight: 500 }}>
-                {t.sched[BENEFIT_LABEL_INDEX[row.key]] ?? row.key.replace(/_/g, ' ')}
+                {t.sched[BENEFIT_LABEL_INDEX[row.key]] ?? t.sh_unknown_benefit}
               </div>
               {schedule.tiers.map((plan, c) => (
                 <div
@@ -322,10 +324,10 @@ export function WebBenefits() {
 
       <div style={{ marginTop: 14 }}>
         <Panel pad={18}>
-          <Kicker size={9.5}>WEB-ONLY</Kicker>
+          <Kicker size={9.5}>{t.mw_web_only}</Kicker>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 9, marginTop: 11 }}>
             {WEB_ONLY_COVER.map((w) => (
-              <FeatureRow key={w.title} icon={w.icon} title={w.title} body={w.body} />
+              <FeatureRow key={w.titleKey} icon={w.icon} title={t[w.titleKey]} body={t[w.bodyKey]} />
             ))}
           </div>
           <div
@@ -348,7 +350,7 @@ export function WebCard() {
     return (
       <div className="rise page">
         <PageTitle>{t.card_title}</PageTitle>
-        {failed ? <NotLive what="Your card" /> : <PageSub>Loading…</PageSub>}
+        {failed ? <NotLive what={t.sh_notlive_what_card} /> : <PageSub>{t.loading}</PageSub>}
       </div>
     )
   }
@@ -358,14 +360,14 @@ export function WebCard() {
      generator and no share channel, so those two buttons are gone rather
      than offered dead. */
   const actions = [
-    { label: 'Print at A4', icon: 'ph ph-printer', primary: true, onClick: () => window.print() },
+    { label: t.sh_card_print_a4, icon: 'ph ph-printer', primary: true, onClick: () => window.print() },
   ]
 
   return (
     <div className="rise page">
       <PageTitle>{t.card_title}</PageTitle>
-      <PageSub>Held on your account and printable here. {t.card_sub}</PageSub>
-      {failed && <NotLive what="Your card" />}
+      <PageSub>{t.mw_card_held} {t.card_sub}</PageSub>
+      {failed && <NotLive what={t.sh_notlive_what_card} />}
 
       <div className="lead" style={{ marginTop: 18 }}>
         <div style={{ padding: 24, borderRadius: 14, background: C.ink, color: C.surface }}>
@@ -394,7 +396,7 @@ export function WebCard() {
             {[
               [t.csp_id, card.cspId],
               [t.in_force, dayFirst(card.memberSince)],
-              ['TIER', titleCase(card.tier)],
+              [t.sh_card_tier, titleCase(card.tier)],
             ].map(([k, v]) => (
               <div key={k}>
                 <Mono size={9} color="rgba(247,246,242,.5)" style={{ display: 'block', letterSpacing: '.12em' }}>{k}</Mono>
@@ -406,7 +408,7 @@ export function WebCard() {
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <Panel pad={18}>
-            <div style={{ fontSize: 15.5, fontWeight: 600 }}>Print or save</div>
+            <div style={{ fontSize: 15.5, fontWeight: 600 }}>{t.sh_card_print_or_save}</div>
             <div style={{ fontSize: 13, lineHeight: 1.5, color: C.mut, marginTop: 4 }}>{t.scan_note}</div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 13 }}>
               {actions.map((a) => (
@@ -425,15 +427,14 @@ export function WebCard() {
             <div
               style={{ marginTop: 12, paddingTop: 11, borderTop: '1px solid #EFEEE8', fontSize: 12, lineHeight: 1.5, color: C.faint }}
             >
-              Printed at A4, one card per sheet, with the QR at 30 mm so a hospital scanner reads it from paper.
+              {t.sh_card_print_note}
             </div>
           </Panel>
 
           <div style={{ padding: 16, border: `1px dashed ${C.line9}`, borderRadius: 11, background: C.white }}>
-            <Kicker size={9.5}>PHONE-ONLY, NOT ON WEB</Kicker>
+            <Kicker size={9.5}>{t.sh_card_phone_only}</Kicker>
             <div style={{ fontSize: 13, lineHeight: 1.5, color: C.mut, marginTop: 5 }}>
-              The offline card lives in the phone app — it is cached on the device and opens with no network. A
-              browser cannot be relied on for that, so web offers print and PDF instead.
+              {t.sh_card_phone_only_body}
             </div>
           </div>
         </div>
@@ -471,7 +472,7 @@ export function WebFamily() {
     return (
       <div className="rise page">
         <PageTitle>{t.fam_title}</PageTitle>
-        {failed ? <NotLive what="Your family benefit" /> : <PageSub>Loading…</PageSub>}
+        {failed ? <NotLive what={t.sh_notlive_what_family_benefit} /> : <PageSub>{t.loading}</PageSub>}
       </div>
     )
   }
@@ -487,15 +488,15 @@ export function WebFamily() {
     <div className="rise page">
       <PageTitle>{t.fam_title}</PageTitle>
       <PageSub>{t.fam_sub}</PageSub>
-      {failed && <NotLive what="Your family benefit" />}
+      {failed && <NotLive what={t.sh_notlive_what_family_benefit} />}
 
       <div style={{ marginTop: 18 }}>
         <Table>
           <TableHead
             template={template}
             columns={[
-              { label: 'PERSON' },
-              { label: 'RELATION' },
+              { label: t.mw_person_header },
+              { label: t.mw_relation_header },
               { label: '', align: 'right' },
             ]}
           />
@@ -521,7 +522,7 @@ export function WebFamily() {
                     disabled={remove.isPending}
                     onClick={() => remove.mutate(d.id)}
                   >
-                    Remove
+                    {t.benes_remove}
                   </button>
                 )}
               </div>
@@ -556,7 +557,7 @@ export function WebFamily() {
             fontSize: 13, lineHeight: 1.5, color: C.mut,
           }}
         >
-          {remove.data.name} comes off your record from {dayFirst(remove.data.effectiveFrom)}.
+          {fill(t.mw_removed_from, { name: remove.data.name, date: dayFirst(remove.data.effectiveFrom) })}
         </div>
       )}
 
@@ -581,7 +582,7 @@ export function WebFamily() {
         >
           <div className="cards" style={{ gap: 11 }}>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-              <Kicker size={9.5}>FULL NAME</Kicker>
+              <Kicker size={9.5}>{t.benes_name_label}</Kicker>
               <input
                 type="text"
                 value={person.name}
@@ -591,7 +592,7 @@ export function WebFamily() {
               />
             </label>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-              <Kicker size={9.5}>RELATION</Kicker>
+              <Kicker size={9.5}>{t.benes_relation_label}</Kicker>
               <input
                 type="text"
                 value={person.relation}
@@ -601,7 +602,7 @@ export function WebFamily() {
               />
             </label>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-              <Kicker size={9.5}>DATE OF BIRTH</Kicker>
+              <Kicker size={9.5}>{t.mw_dob_label}</Kicker>
               <input
                 type="date"
                 value={person.dob}
@@ -614,7 +615,7 @@ export function WebFamily() {
           {/* Dependants are people on the record, not priced lines — adding one
               changes nothing about what the member pays. */}
           <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint, marginTop: 10 }}>
-            Adding someone to your record is free. Nothing is charged for it.
+            {t.mw_adding_free}
           </div>
 
           <button
@@ -629,7 +630,7 @@ export function WebFamily() {
               )
             }
           >
-            {add.isPending ? 'Adding…' : 'Add to my family benefit'}
+            {add.isPending ? t.mw_adding : t.mw_add_family_benefit}
           </button>
 
           {add.data && (
@@ -641,7 +642,7 @@ export function WebFamily() {
                 fontSize: 13, lineHeight: 1.5, color: C.mut,
               }}
             >
-              Added. {add.data.name} is on your record from {dayFirst(add.data.effectiveFrom)}.
+              {fill(t.mw_added_from, { name: add.data.name, date: dayFirst(add.data.effectiveFrom) })}
             </div>
           )}
         </div>
