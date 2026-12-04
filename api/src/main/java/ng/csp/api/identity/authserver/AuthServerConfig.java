@@ -38,8 +38,8 @@ import org.springframework.security.oauth2.server.authorization.settings.ClientS
 import org.springframework.security.oauth2.server.authorization.settings.TokenSettings;
 import org.springframework.security.oauth2.server.authorization.token.JwtEncodingContext;
 import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenCustomizer;
-import org.springframework.security.oauth2.server.authorization.web.OAuth2AuthorizationEndpointFilter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -86,8 +86,18 @@ public class AuthServerConfig {
         // a still-alive server session mints a code with no password, so the console sign-in
         // after a refresh sailed straight back in. The filter runs before the authorization
         // endpoint, so the endpoint only ever sees a principal that has just logged in.
-        .addFilterBefore(
-            new PromptLoginReauthenticationFilter(), OAuth2AuthorizationEndpointFilter.class)
+        //
+        // Anchored on AuthorizationFilter, not on OAuth2AuthorizationEndpointFilter:
+        // the endpoint filter has no registered order in FilterOrderRegistration
+        // (spring-security-config 7.1.1), so addFilterBefore on it throws
+        // IllegalArgumentException at startup and the deploy fails before the health
+        // check (4f82d4f). AuthorizationFilter does have a registered order, and the
+        // authorization-server configurer registers the endpoint filter immediately
+        // after it (OAuth2AuthorizationEndpointConfigurer, SAS 7.1.1), so this filter
+        // sits directly upstream of the endpoint: once it drops a stale
+        // authentication, AuthorizationFilter's anyRequest().authenticated() rule
+        // sends the browser to /login through the usual entry point.
+        .addFilterBefore(new PromptLoginReauthenticationFilter(), AuthorizationFilter.class)
         .build();
   }
 
