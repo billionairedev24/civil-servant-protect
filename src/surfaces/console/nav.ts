@@ -1,6 +1,6 @@
 export type ConsoleScreen =
   | 'dash' | 'upload' | 'recon' | 'exception' | 'remit'
-  | 'roster' | 'members' | 'claims' | 'assessing'
+  | 'roster' | 'members' | 'reviews' | 'claims' | 'assessing'
   | 'settings' | 'reports'
 
 export interface ConsoleNavItem {
@@ -31,6 +31,7 @@ export const CONSOLE_NAV: readonly ConsoleNavItem[] = [
   { id: 'remit', label: 'Remittances', group: 'COLLECT', icon: 'ph ph-receipt', needs: 'SPONSOR_READ' },
   { id: 'roster', label: 'Members', group: 'PEOPLE', icon: 'ph ph-users-three', needs: 'SPONSOR_READ' },
   { id: 'members', label: 'Add / remove', group: 'PEOPLE', icon: 'ph ph-user-plus', needs: 'MEMBERS_MANAGE' },
+  { id: 'reviews', label: 'Review queue', group: 'PEOPLE', icon: 'ph ph-user-check', needs: 'MEMBERS_MANAGE' },
   { id: 'claims', label: 'Benefit requests', group: 'PEOPLE', icon: 'ph ph-first-aid-kit', badge: 'claims', needs: 'SPONSOR_READ' },
   { id: 'reports', label: 'Reports', group: 'ADMIN', icon: 'ph ph-chart-bar', needs: 'SPONSOR_READ' },
 ]
@@ -51,6 +52,7 @@ export const CONSOLE_SCREEN_NEEDS: Record<ConsoleScreen, string | null> = {
   remit: 'SPONSOR_READ',
   roster: 'SPONSOR_READ',
   members: 'MEMBERS_MANAGE',
+  reviews: 'MEMBERS_MANAGE',
   claims: 'SPONSOR_READ',
   assessing: 'BENEFIT_CASE_READ_ANY',
   settings: 'ROLES_MANAGE',
@@ -91,6 +93,7 @@ export const CONSOLE_URLS: Record<ConsoleScreen, string> = {
   remit: '/console/remittances',
   roster: '/console/members',
   members: '/console/members/add',
+  reviews: '/console/reviews',
   claims: '/console/claims',
   assessing: '/admin/assessing',
   settings: '/admin/settings',

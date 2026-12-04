@@ -183,7 +183,10 @@ public class ReportServiceImpl implements ReportService {
                         String.valueOf(rs.getInt("awaiting"))))
             .list();
 
-    return csv(List.of("state", "cases", "awaiting_this_employer"), rows);
+    // "newly_reported" counts cases in the state that are newly reported
+    // (awaiting_sponsor in the projection). Nothing is asked of the employer:
+    // the Benefit Fund verifies the case from its own records (design §7).
+    return csv(List.of("state", "cases", "newly_reported"), rows);
   }
 
   /** Who loses cover next, soonest first. */

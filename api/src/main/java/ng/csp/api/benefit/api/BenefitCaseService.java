@@ -116,10 +116,10 @@ public interface BenefitCaseService {
    * A benefit case on a sponsor's member, as the sponsor may see it.
    *
    * <p>Deliberately thin, and the thinness is the product. A sponsor is the employer: they need to
-   * know a case exists so they can answer the one question the scheme asks them — was this person
-   * in service on that date — and so an HR officer can be kind to a family walking into their
-   * office. They do not need the cause of death, the medical documents, or the beneficiary's bank
-   * details, and this record cannot carry them.
+   * know a case exists so an HR officer can be kind to a family walking into their office. They do
+   * not need the cause of death, the medical documents, or the beneficiary's bank details, and
+   * this record cannot carry them. The Benefit Fund checks membership against the contribution
+   * ledger; no confirmation is asked of the sponsor, and no case waits on one (design §7).
    *
    * <p>The amount is not here either. What a family is paid is between them and the Benefit Fund;
    * an employer knowing their late colleague's household received ₦5,000,000 is a disclosure
@@ -127,7 +127,11 @@ public interface BenefitCaseService {
    */
   public record SponsorCase(
       String ref, String status, Instant reportedAt, String memberName, String cspId,
-      /** Whether the scheme is waiting on the employer for something. */
+      /**
+       * Whether the case is newly reported (status {@code reported}). The name is the
+       * projection's: nothing is asked of the employer, and no case waits on an answer
+       * from them — the Benefit Fund verifies the case from its own records.
+       */
       boolean awaitingSponsor) {}
 
   public record SponsorCases(List<SponsorCase> cases, int open, int paidThisYear, long paidThisYearMinor) {}

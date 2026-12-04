@@ -11,7 +11,7 @@ import { useApi } from './provider'
 import type {
   AssistedJoining, BatchDetail, BenefitCase, BenefitCaseQueueItem, BeneficiarySet,
   ConsentReadBack, CycleRow, DataExchange, DemoOutbox, ExceptionRangeSummary, IngestResult, Leaver,
-  Ledger, MandateRegister, MandateView, MemberDetail, MemberSummary, MyBenefitCase, OutboxMessage, PayrollBatches, ProtectionCard, ReconcileResult, Reconciliation, RollFile,
+  Ledger, MandateRegister, MandateView, MemberDetail, MemberSummary, MyBenefitCase, OutboxMessage, PayrollBatches, ProtectionCard, ReconcileResult, Reconciliation, ReviewItem, RollFile,
   Roster,
   ScheduleBatch, ScheduleLoads, ScheduleRow, SchemeDashboard, SponsorBenefitCases, SponsorDashboard, SponsorSummary,
 } from './types'
@@ -58,6 +58,7 @@ export const keys = {
   benefitCaseQueue: () => ['benefit-cases', 'queue'] as const,
   sponsorBenefitCases: (sponsorId: string) => [...keys.sponsor(), 'benefit-cases', sponsorId] as const,
   leavers: (sponsorId: string) => [...keys.sponsor(), 'leavers', sponsorId] as const,
+  joiningReviews: (sponsorId: string) => [...keys.sponsor(), 'joining-reviews', sponsorId] as const,
   consoleUsers: (sponsorId: string) => [...keys.sponsor(), 'users', sponsorId] as const,
   remittances: (sponsorId: string, params: object = {}) =>
     [...keys.sponsor(), 'remittances', sponsorId, params] as const,
@@ -799,6 +800,46 @@ export function useAssistedJoining(sponsorId: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (body: AssistedJoining) => api!.assistedJoining(sponsorId, body),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.sponsor() }),
+  })
+}
+
+/**
+ * The manual-review queue for one MDA: the cases waiting for an officer,
+ * oldest first.
+ *
+ * Polled every minute, like the schedule history: a case lands in the queue
+ * when a worker's joining attempt cannot be resolved on its own, and the
+ * officer reading this list is usually not the one whose session saw it
+ * happen — the worker tried on their own phone, or another officer assisted
+ * them. An empty list is a quiet MDA, not a failure.
+ */
+export function useJoiningReviews(sponsorId: string): UseQueryResult<ReviewItem[]> {
+  const { api } = useApi()
+  return useQuery({
+    queryKey: keys.joiningReviews(sponsorId),
+    queryFn: () => api!.joiningReviews(sponsorId),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    ...sharedForSponsor(api, sponsorId),
+  })
+}
+
+/**
+ * Resolve one review case.
+ *
+ * No optimistic state: the case leaves the queue either way, and the screen
+ * shows the server's answer — cleared, so the worker can identify again and
+ * proceed, or turned away — rather than a state the server may refuse. A
+ * refusal here means the case stopped waiting while the officer was reading
+ * it, and the error is the server's own wording.
+ */
+export function useResolveReview(sponsorId: string) {
+  const { api } = useApi()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { profileId: string; decision: 'cleared' | 'rejected'; note: string }) =>
+      api!.resolveReview(sponsorId, input.profileId, { decision: input.decision, note: input.note }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.sponsor() }),
   })
 }

@@ -14,7 +14,7 @@ import type {
   JoiningChallenge, JoiningResolved, JoiningStatus, JoiningVerified, Leaver, Ledger, MandateRegister, MandateView, MemberDetail, MemberSummary, MyBenefitCase,
   IngestResult, Paid, PayrollBatches,
   ProtectionCard,
-  ReconcileResult, Reconciliation, RemovedDependant, Remittance, RollFile, Roster, ScheduleBatch, ScheduleLoads, ScheduleRow, SchemeDashboard, Session,
+  ReconcileResult, Reconciliation, RemovedDependant, Remittance, ReviewItem, RollFile, Roster, ScheduleBatch, ScheduleLoads, ScheduleRow, SchemeDashboard, Session,
   SponsorBenefitCases, SponsorDashboard, SponsorSummary, Tokens,
 } from './types'
 import { UserFacingError } from './problems'
@@ -622,6 +622,35 @@ export class CspApi {
    */
   assistedJoining(sponsorId: string, body: AssistedJoining): Promise<Enrolled> {
     return this.call('POST', `/v1/sponsors/${sponsorId}/joining/assisted`, body)
+  }
+
+  /**
+   * The manual-review queue for one MDA: the cases waiting for an officer,
+   * oldest first.
+   *
+   * <p>The answer is a bare list, not a wrapper: the controller returns the
+   * queue itself, and an empty queue is an empty list — a quiet MDA, not a
+   * failure.
+   */
+  joiningReviews(sponsorId: string): Promise<ReviewItem[]> {
+    return this.call('GET', `/v1/sponsors/${sponsorId}/joining/reviews`)
+  }
+
+  /**
+   * Resolve one review case.
+   *
+   * <p>{@code cleared} means the officer verified the worker with documents
+   * and the worker can now identify again and proceed; {@code rejected} turns
+   * the case away. Either way the decision and its reason are on the audit
+   * trail, and the case leaves the queue — the answer is the case as it now
+   * stands, so the screen never has to guess whether the decision landed.
+   */
+  resolveReview(
+    sponsorId: string,
+    profileId: string,
+    body: { decision: 'cleared' | 'rejected'; note: string },
+  ): Promise<ReviewItem> {
+    return this.call('POST', `/v1/sponsors/${sponsorId}/joining/reviews/${profileId}/resolve`, body)
   }
 
   /**

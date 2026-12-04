@@ -217,10 +217,11 @@ curl -s localhost:8080/v1/auth/session \
   is kept on the member's record.
 - **Review queue:** name mismatches and members with no phone on
   record land in the HR console for a person to resolve, with the
-  decision and its reason recorded. The queue exists as API
-  endpoints (`GET /sponsors/{sponsorId}/joining/reviews`,
-  `POST .../reviews/{profileId}/resolve`); no console screen
-  surfaces it yet.
+  decision and its reason recorded. The queue is the **Review queue**
+  screen under People in the console (Ibrahim and Ops — the roles
+  holding `MEMBERS_MANAGE`), backed by `GET
+  /sponsors/{sponsorId}/joining/reviews` and `POST
+  .../reviews/{profileId}/resolve`.
 
 ### The replay log
 
@@ -403,7 +404,6 @@ verification provider, pilot size, benefit service standards.
 - **Batch engine and benefit cases** are the flows still being
   built. The demo script marks them as such; do not present them
   as working until they have landed.
-- **Review queue** has API endpoints but no console screen yet.
 - **Translations are machine-drafted** and have had no
   native-speaker pass.
 - **Benefit figures are illustrative**, pending fund modelling

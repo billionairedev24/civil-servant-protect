@@ -567,6 +567,25 @@ export interface AssistedJoining {
 }
 
 /**
+ * One case waiting in the manual-review queue (§4.3, design §8.7).
+ *
+ * A joining attempt that could not be resolved on its own — a name that only
+ * fuzzily matches, a date of birth that disagrees, a NIN NIMC does not know,
+ * a worker with no invitation, or one whose membership ended — lands here for
+ * an HR officer to verify with documents. `reviewNote` is the reason code the
+ * queue was given; the officer's decision and its reason go on the audit
+ * trail when the case is resolved, and the case leaves the queue either way.
+ */
+export interface ReviewItem {
+  profileId: string
+  fullName: string
+  mda: string
+  grade: string | null
+  reviewNote: string | null
+  retrievedAt: string | null
+}
+
+/**
  * A schedule load in flight, or finished.
  *
  * `staged` is what the file contained; `matched` and `loaded` climb as the job

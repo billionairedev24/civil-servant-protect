@@ -849,9 +849,15 @@ function LeftNote({ leaver }: { leaver: Leaver }) {
 }
 
 /**
- * Benefit cases, as much of them as a sponsor is allowed to see. The one thing
- * only the MDA can give is confirmation of service on a date — and that
- * single answer is what turns a stuck benefit case into a payment.
+ * Benefit cases, as much of them as a sponsor is allowed to see.
+ *
+ * The sponsor is shown a case exists so they can support the family — nothing
+ * is asked of them, and no case waits on an answer from the MDA. The Benefit
+ * Fund verifies the death certificate and the beneficiary, and checks
+ * membership against the contribution ledger (design §7). An earlier version
+ * of this screen told the sponsor their confirmation was the one thing only
+ * they could give; there was never an endpoint for it, and the design never
+ * asked for one — so the screen no longer says so.
  */
 export function ConsoleBenefitCases() {
   const { activeSponsorId } = useConsole()
@@ -877,7 +883,7 @@ export function ConsoleBenefitCases() {
     <>
       <PageTitle>Benefit requests</PageTitle>
       <PageSub style={{ lineHeight: 1.55, maxWidth: 660 }}>
-        Benefit requests are between the member's family and the Benefit Fund. You see enough to confirm membership was active and to
+        Benefit requests are between the member's family and the Benefit Fund. You see that a case exists, so you can
         support the family — nothing more.
       </PageSub>
 
@@ -947,13 +953,15 @@ export function ConsoleBenefitCases() {
                     paddingTop: 11, borderTop: `1px solid ${C.line7}`, flexWrap: 'wrap',
                   }}
                 >
-                  <Icon name="ph-fill ph-hand-waving" size={16} color={C.ochre} style={{ marginTop: 1 }} />
+                  <Icon name="ph-fill ph-info" size={16} color={C.mut} style={{ marginTop: 1 }} />
                   <div style={{ flex: 1, minWidth: 160 }}>
-                    <div style={{ fontSize: 12.5, fontWeight: 600, color: C.ochreInk }}>
-                      Confirm {cl.memberName.split(' ')[0]} was in service on the date of the incident
+                    <div style={{ fontSize: 12.5, fontWeight: 600, color: C.ink }}>
+                      Nothing is asked of you
                     </div>
                     <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.mut, marginTop: 2 }}>
-                      The Benefit Fund needs one line from the MDA. Nothing medical is asked of you.
+                      The Benefit Fund verifies the death certificate and the beneficiary's identity, and checks
+                      membership against the contribution ledger. If the family comes to you, point them to the
+                      Benefit Fund.
                     </div>
                   </div>
                 </div>
@@ -964,8 +972,9 @@ export function ConsoleBenefitCases() {
       </div>
 
       <div style={{ marginTop: 14, fontSize: 12.5, lineHeight: 1.55, color: C.faint, maxWidth: 640 }}>
-        MDA confirmation is the one thing only you can give: whether the person was in service on the date of the
-        incident. That single answer is what turns a stuck benefit case into a payment.
+        The Benefit Fund decides the case from its own records — the death certificate, the nominated beneficiary, and
+        the contribution ledger. Your part is the human one: knowing a case exists, so a family walking into your
+        office is met with an answer, not a shrug.
       </div>
     </>
   )
@@ -976,7 +985,8 @@ export function ConsoleBenefitCases() {
  *
  * The status words are the employer's view of it, not the Fund's: `verifying`
  * means "with the Benefit Fund" to somebody who cannot see the verification,
- * and `reported` on a case waiting for *them* means "awaiting you".
+ * and `reported` means newly reported — still with the Benefit Fund, and
+ * nothing is asked of the sponsor.
  */
 function caseLook(cl: SponsorBenefitCase): {
   kind: string
@@ -986,8 +996,11 @@ function caseLook(cl: SponsorBenefitCase): {
 } {
   const kind = 'Family benefit · family requesting'
 
+  // `awaitingSponsor` is the projection's name for status 'reported' — a newly
+  // reported case, not a case waiting on the sponsor. Nothing is asked of
+  // them, so the badge says so plainly instead of "Awaiting you".
   if (cl.awaitingSponsor) {
-    return { kind, state: 'Awaiting you', tone: 'ochre', icon: 'ph-fill ph-hand-waving' }
+    return { kind, state: 'Reported', tone: 'neutral', icon: 'ph-fill ph-circle-notch' }
   }
   if (cl.status === 'approved') {
     return { kind, state: 'Approved', tone: 'green', icon: 'ph-fill ph-check-circle' }

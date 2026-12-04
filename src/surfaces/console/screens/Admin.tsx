@@ -292,6 +292,10 @@ export function ConsoleReports() {
    * A download, from a response that needed a bearer token.
    */
   const take = (kind: string) => {
+    // The buttons stay disabled until the dashboard names the sponsor; this
+    // guard is the second half — an export must never fire with an empty
+    // sponsor id, which would request /v1/sponsors//reports/{kind}.
+    if (!sponsorId) return
     setProblem(null)
     setTaking(kind)
     report.mutate(
@@ -505,7 +509,12 @@ export function ConsoleReports() {
                   className="btn btn-secondary"
                   aria-label={`Download CSV for ${rp.title}`}
                   style={{ flex: 1, minWidth: 96, height: 40, padding: '0 13px', fontSize: 13, gap: 6 }}
-                  disabled={taking !== null}
+                  disabled={taking !== null || sponsorId === ''}
+                  title={
+                    sponsorId === ''
+                      ? 'Still loading this MDA — the export is ready once its details arrive.'
+                      : undefined
+                  }
                   onClick={() => take(rp.kind)}
                 >
                   <Icon name="ph ph-download-simple" size={15} color={C.ink} />

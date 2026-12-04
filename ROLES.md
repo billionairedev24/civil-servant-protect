@@ -162,25 +162,30 @@ hole — they are dead ends, or screens that show too much, or too little.
   There is no endpoint to grant, change or revoke a role, so "roles manage"
   currently means "see who can do what", not "change who can do what". The
   Settings screen lists users and their permissions and offers no controls.
-- **M8 — Oversight is silently pinned to the scheme's first sponsor.**
-  Every oversight screen reads `sponsors[0]` (today CSP-114, Federal
-  Ministry of Works) through `useSponsorDashboard()`; there is no sponsor
-  picker. With a second MDA this shows the wrong MDA with no indication.
-  Schedule now names the MDA it is showing (the MDA dropdown, blocker 10);
-  Recon, Money, People and Admin do not yet.
-- **M9 — The joining-review queue has an API but no screen.** `GET`/`POST
-  …/joining/reviews` (`PERM_MEMBERS_MANAGE`) has zero references in `src/`;
-  Ibrahim and Ops have no surface for the review queue. Queued for the
-  blocker-10 part-2 Worker B round (with the missing confirm-in-service
-  action, M10) — the worker is paused pending Sam's go-ahead to process its
-  clone.
-- **M10 — The benefit-requests screen promises an MDA confirmation no
-  endpoint implements.** A case with `awaitingSponsor` tells the officer
-  their confirmation is the one thing only they can give ("Confirm {name}
-  was in service on the date of the incident"), but there is no button to
-  give it and no endpoint for it (`People.tsx`, benefit requests). Queued
-  for the blocker-10 part-2 Worker B round, pending Sam's go-ahead to
-  process its clone.
+- **M8 — Oversight follows the working MDA, not silently `sponsors[0]`.**
+  Sam's multi-MDA push (8d3047e) added a working-MDA picker in the shell;
+  oversight screens read the picked MDA (defaulting to the first sponsor).
+  Schedule and Reports have their own MDA dropdowns as well. Screens that
+  read the active sponsor should name the MDA they are showing; where one
+  does not, that is a display gap, not a silent wrong-MDA read.
+- **M9 — Fixed (blocker 10 part 3).** The joining-review queue now has a
+  screen: **Review queue** under People in the console (`/console/reviews`,
+  also `/admin/reviews`), gated on `MEMBERS_MANAGE` (Ibrahim and Ops),
+  wired to `GET`/`POST …/joining/reviews`; per-MDA via the shell's
+  working-MDA picker, each row naming its MDA, decisions (`cleared` /
+  `rejected`) requiring a reason recorded on the audit trail.
+- **M10 — Fixed (blocker 10 part 3).** The benefit-requests screen no
+  longer promises an MDA confirmation. The design (§7) has no such step —
+  the Benefit Fund verifies the case from its own records — so the screen
+  now says nothing is asked of the sponsor; "Awaiting you" is now
+  "Reported" and the Reports CSV column is `newly_reported`. No endpoint
+  was added and no permission changed. Note: the `awaiting_sponsor` column
+  / `awaitingSponsor` wire field name survives as the "newly reported"
+  flag; rename in a later cleanup if desired. If Sam later decides the
+  flow genuinely needs the step, what's missing is a `BENEFIT_CASE_CONFIRM`
+  -style permission, a `POST /v1/benefit-cases/{ref}/confirm-in-service`
+  endpoint recording the confirmation as an audit stage, and a decision on
+  whether `decide()` must wait for it.
 
 ## What the frontend gets right
 

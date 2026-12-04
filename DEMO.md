@@ -220,12 +220,12 @@ a family can see where their request stands.
 
 ## 7. Review queue (2 min)
 
-> **Check against the branch before presenting.** The review queue
-> exists as API endpoints (`GET /sponsors/{sponsorId}/joining/reviews`
-> and `POST .../reviews/{profileId}/resolve` in
-> `EnrolmentController`), but no console screen calls them yet — so
-> confirm which surface shows the queue in the current build, or
-> demo it through the API.
+Sign in as Ibrahim or Ops and open **Review queue** under People in the
+console. The queue is the API endpoints (`GET
+/sponsors/{sponsorId}/joining/reviews` and `POST
+.../reviews/{profileId}/resolve` in `EnrolmentController`), surfaced by
+that screen — one MDA at a time, picked in the shell's working-MDA picker
+for back-office staff.
 
 Resolve the planted name-mismatch member in the review queue:
 Mohammed Abdullahi Bello (`5512007`) — roster says "Mohammed", NIN

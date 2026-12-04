@@ -21,6 +21,7 @@ import { ConsoleDashboard } from '../console/screens/Dashboard'
 import { ConsoleSchedule } from '../console/screens/Schedule'
 import { ConsoleException, ConsoleRecon } from '../console/screens/Recon'
 import { ConsoleBenefitCases, ConsoleMembers, ConsoleRoster } from '../console/screens/People'
+import { ConsoleReviewQueue } from '../console/screens/ReviewQueue'
 import { ConsoleRemit } from '../console/screens/Money'
 import { ConsoleReports, ConsoleSettings } from '../console/screens/Admin'
 import { ConsoleAssessing } from '../console/screens/Assessing'
@@ -33,6 +34,7 @@ const SCREENS: Record<ConsoleScreen, () => JSX.Element> = {
   remit: ConsoleRemit,
   roster: ConsoleRoster,
   members: ConsoleMembers,
+  reviews: ConsoleReviewQueue,
   claims: ConsoleBenefitCases,
   assessing: ConsoleAssessing,
   settings: ConsoleSettings,
