@@ -247,6 +247,82 @@ class PayrollBatchTest {
   }
 
   @Test
+  @DisplayName("an over-deduction labelled matched posts the instructed amount and flags the excess")
+  void overDeductionLabelledMatchedDoesNotCrashIngest() {
+    // Live defect, Dec 3 2026: the fixture remittance said "matched ₦5,000"
+    // for enhanced-tier members whose mandate is ₦4,000. The old code marked
+    // such a line 'partial' with the received amount, which violates
+    // partial_is_short (a partial line must be short), so the whole ingest
+    // rolled back and the batch stayed submitted. An over-deduction is not a
+    // shortfall: post the instructed amount, mark the line matched for it,
+    // and raise an exception for the excess.
+    var batch = submittedBatch();
+
+    var result =
+        batches.ingestRemittance(
+            preparer,
+            batch.batchId(),
+            List.of(
+                new IppisDeduction.RemittanceLine("5512001", 500_000L,
+                    IppisDeduction.RemittanceStatus.MATCHED, null),
+                new IppisDeduction.RemittanceLine("5512002", 250_000L,
+                    IppisDeduction.RemittanceStatus.MATCHED, null),
+                new IppisDeduction.RemittanceLine("5512003", 150_000L,
+                    IppisDeduction.RemittanceStatus.PARTIAL, "PARTIAL - net-pay floor applied"),
+                new IppisDeduction.RemittanceLine("5512005", 0L,
+                    IppisDeduction.RemittanceStatus.REJECTED,
+                    "REJECTED - service number not on December payroll")));
+
+    // The rest of the file still ingests: no rollback, batch remitted.
+    assertThat(result.posted()).isEqualTo(3);
+    assertThat(result.partial()).isEqualTo(1);
+    assertThat(result.rejected()).isEqualTo(1);
+    assertThat(result.exceptions()).isEqualTo(3);
+    assertThat(result.status()).isEqualTo("remitted");
+
+    // The over-deduction posts the instructed ₦2,500, not the ₦5,000 received.
+    assertThat(sumContributions(batch.batchId())).isEqualTo(650_000L);
+    var lines = batches.lines(batch.batchId());
+    assertThat(line(lines, "5512001").status()).isEqualTo("matched");
+    assertThat(line(lines, "5512001").actualAmountMinor()).isEqualTo(250_000L);
+
+    // Two wrong_amount exceptions: the shortfall and the excess.
+    assertThat(countExceptions(batch.cycleId(), "wrong_amount")).isEqualTo(2);
+    assertThat(countExceptions(batch.cycleId(), "no_deduction")).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("an over-deduction labelled partial is matched for the instructed amount, excess flagged")
+  void overDeductionLabelledPartialFlagsExcess() {
+    var batch = submittedBatch();
+
+    var result =
+        batches.ingestRemittance(
+            preparer,
+            batch.batchId(),
+            List.of(
+                new IppisDeduction.RemittanceLine("5512001", 500_000L,
+                    IppisDeduction.RemittanceStatus.PARTIAL, "PARTIAL - net-pay floor applied"),
+                new IppisDeduction.RemittanceLine("5512002", 250_000L,
+                    IppisDeduction.RemittanceStatus.MATCHED, null),
+                new IppisDeduction.RemittanceLine("5512003", 250_000L,
+                    IppisDeduction.RemittanceStatus.MATCHED, null),
+                new IppisDeduction.RemittanceLine("5512005", 250_000L,
+                    IppisDeduction.RemittanceStatus.MATCHED, null)));
+
+    assertThat(result.posted()).isEqualTo(4);
+    assertThat(result.partial()).isZero();
+    assertThat(result.exceptions()).isEqualTo(1);
+    assertThat(result.status()).isEqualTo("remitted");
+
+    var lines = batches.lines(batch.batchId());
+    assertThat(line(lines, "5512001").status()).isEqualTo("matched");
+    assertThat(line(lines, "5512001").actualAmountMinor()).isEqualTo(250_000L);
+    assertThat(sumContributions(batch.batchId())).isEqualTo(1_000_000L);
+    assertThat(countExceptions(batch.cycleId(), "wrong_amount")).isEqualTo(1);
+  }
+
+  @Test
   @DisplayName("a line the remittance says nothing about is rejected at reconciliation, not dropped")
   void missingLineIsRejectedAtReconciliation() {
     var batch = submittedBatch();

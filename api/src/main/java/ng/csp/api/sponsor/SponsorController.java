@@ -199,6 +199,19 @@ public class SponsorController {
     return sponsors.reconciliation(sponsorId, cycleId);
   }
 
+  /**
+   * One exception, by its own id or by the member CSP id on its closest match —
+   * across every cycle, not just the latest one. The detail page reads here, so
+   * an exception from an earlier cycle no longer reads as no exception at all.
+   */
+  @GetMapping("/sponsors/{sponsorId}/reconciliation/exceptions/{ref}")
+  @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")
+  public SponsorService.ExceptionDetail exceptionDetail(
+      SessionUser session, @PathVariable UUID sponsorId, @PathVariable String ref) {
+    session.assertSponsorScope(sponsorId);
+    return sponsors.exceptionDetail(sponsorId, ref);
+  }
+
   public record ProposeBody(
       @NotNull @Pattern(regexp = "match|waive|chase|remove") String action,
       @NotBlank @Size(min = 4, message = "Say why — this is kept on the audit trail.") String note) {}

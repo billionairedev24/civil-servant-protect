@@ -348,7 +348,10 @@ public class PayrollBatchServiceImpl implements PayrollBatchService {
       switch (entry.status()) {
         case MATCHED -> {
           var received = entry.deductedAmountMinor();
-          if (received != line.expectedAmountMinor()) {
+          if (received == line.expectedAmountMinor()) {
+            posted += postContribution(batch, line, received);
+            markLine(batch, line, "matched", received, null);
+          } else if (received < line.expectedAmountMinor()) {
             // The file says "matched" but the money disagrees with the
             // instruction. The money is the truth: post what arrived and
             // flag the shortfall, rather than trusting the label.
@@ -360,8 +363,22 @@ public class PayrollBatchServiceImpl implements PayrollBatchService {
             exceptions += raiseException(batch, line, "wrong_amount", line.expectedAmountMinor(),
                 received, "Partial deduction: received less than instructed.");
           } else {
-            posted += postContribution(batch, line, received);
-            markLine(batch, line, "matched", received, null);
+            // Over-deduction: the file says "matched" but IPPIS took more
+            // than the mandate allows. A 'partial' line must be short
+            // (partial_is_short), so marking this partial would fail the
+            // whole ingest — and posting the full amount would credit the
+            // member beyond their mandate and break the batch control
+            // totals. Post the instructed amount, mark the line matched
+            // for that amount, and raise an exception for the excess:
+            // money taken beyond the mandate is an officer's decision
+            // (refund or offset), never a silent rounding.
+            posted += postContribution(batch, line, line.expectedAmountMinor());
+            markLine(batch, line, "matched", line.expectedAmountMinor(), null);
+            exceptions += raiseException(batch, line, "wrong_amount", line.expectedAmountMinor(),
+                received,
+                "Over-deduction: received %s against %s instructed — %s more than the mandate allows."
+                    .formatted(nairaOf(received), nairaOf(line.expectedAmountMinor()),
+                        nairaOf(received - line.expectedAmountMinor())));
           }
         }
         case PARTIAL -> {
@@ -370,6 +387,17 @@ public class PayrollBatchServiceImpl implements PayrollBatchService {
             // the truth: a full deduction is matched, whatever the label says.
             posted += postContribution(batch, line, line.expectedAmountMinor());
             markLine(batch, line, "matched", line.expectedAmountMinor(), null);
+            if (entry.deductedAmountMinor() > line.expectedAmountMinor()) {
+              // Same over-deduction as above, only labelled "partial": the
+              // excess is still money taken beyond the mandate, so it is
+              // flagged rather than silently absorbed.
+              exceptions += raiseException(batch, line, "wrong_amount",
+                  line.expectedAmountMinor(), entry.deductedAmountMinor(),
+                  "Over-deduction: received %s against %s instructed — %s more than the mandate allows."
+                      .formatted(nairaOf(entry.deductedAmountMinor()),
+                          nairaOf(line.expectedAmountMinor()),
+                          nairaOf(entry.deductedAmountMinor() - line.expectedAmountMinor())));
+            }
           } else {
             posted += postContribution(batch, line, entry.deductedAmountMinor());
             partial++;

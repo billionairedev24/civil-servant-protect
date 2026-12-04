@@ -259,7 +259,30 @@ function BenefitCaseDetail({
   const readDocument = (docKey: string) => {
     if (!api) return
     setDocError(null)
-    openDocument(api, caseRef, docKey).catch((err: unknown) => setDocError(err))
+    // The tab opens here, inside the click, while the user gesture is live:
+    // a tab opened after the fetch resolves is outside the gesture and the
+    // browser may refuse it as a pop-up. It starts blank and is pointed at
+    // the document once the fetch lands.
+    const tab = window.open('', '_blank')
+    if (!tab) {
+      setDocError(
+        new UserFacingError(
+          'That document could not be opened — the browser blocked the new tab. Allow pop-ups for this site and try again.',
+        ),
+      )
+      return
+    }
+    // The opener link is cut here rather than with the `noopener` feature:
+    // `window.open(url, '_blank', 'noopener')` returns null even when the tab
+    // opened, so the old null-check reported a blocked pop-up on every
+    // successful open. `window.open` returning a window means the tab opened;
+    // null means the pop-up really was blocked.
+    tab.opener = null
+    openDocument(api, caseRef, docKey, tab).catch((err: unknown) => {
+      // A failed fetch must not leave a blank tab behind.
+      tab.close()
+      setDocError(err)
+    })
   }
 
   return (
@@ -519,18 +542,13 @@ function Refused({ error }: { error: unknown }) {
  *
  * Fetched with the session's token and handed to the browser as a blob, because
  * the API refuses an unauthenticated request and a plain `<a href>` sends none.
+ * The tab is opened by the caller, inside the click: this function only points
+ * it at the document once the fetch lands.
  */
-async function openDocument(api: CspApi, ref: string, docKey: string) {
+async function openDocument(api: CspApi, ref: string, docKey: string, tab: WindowProxy) {
   const { blob } = await api.benefitCaseDocument(ref, docKey)
   const url = URL.createObjectURL(blob)
-  // A blocked pop-up is the same silent nothing as a failed fetch: the tab
-  // never opens and no error reaches the screen. Say so instead.
-  if (window.open(url, '_blank', 'noopener') === null) {
-    URL.revokeObjectURL(url)
-    throw new UserFacingError(
-      'That document could not be opened — the browser blocked the new tab. Allow pop-ups for this site and try again.',
-    )
-  }
+  tab.location.href = url
   // Released once the tab has had it; revoking immediately would break the open.
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }

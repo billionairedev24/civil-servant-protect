@@ -402,7 +402,11 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
                 SELECT v.case_ref, v.state, v.created_at, v.awaiting_sponsor,
                        m.display_name, m.csp_id
                   FROM sponsor_benefit_case_view v JOIN members m ON m.id = v.member_id
-                 WHERE v.sponsor_id = :s AND v.paid_at IS NULL
+                 -- Open means undecided: paid cases leave on paid_at, and a declined
+                 -- case is decided too, so it leaves on state. Listing it under
+                 -- "open benefit cases" with a Declined badge is the screen
+                 -- contradicting its own heading.
+                 WHERE v.sponsor_id = :s AND v.paid_at IS NULL AND v.state <> 'declined'
                  ORDER BY v.created_at DESC
                  LIMIT 100
                 """)
@@ -444,7 +448,10 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
                    (SELECT count(*) FILTER (WHERE d.state = 'required')
                       FROM benefit_case_documents d WHERE d.benefit_case_id = b.id)::int AS outstanding
               FROM benefit_cases b JOIN members m ON m.id = b.member_id
-             WHERE b.status <> 'paid'
+             -- The queue is work waiting: paid and declined are both decided, so
+             -- both leave it. The screen says as much ("settled claims leave the
+             -- queue"), and decide() already refuses either state as decided.
+             WHERE b.status NOT IN ('paid', 'declined')
              ORDER BY b.created_at
              LIMIT 100
             """)

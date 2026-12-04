@@ -111,8 +111,10 @@ export function ConsoleRemit() {
               {naira(latest.receivedMinor)}
             </div>
             <div style={{ fontSize: 13, color: C.mut, marginTop: 2 }}>
-              {latest.valueDate ? `Credited ${dayFirst(latest.valueDate)}` : 'Not yet credited'} ·
-              allocated to {latest.creditedCount.toLocaleString('en-NG')} members
+              {/* One string, not text either side of an expression: this line read
+                  "allocated to0members" live, and a single string leaves no room
+                  for JSX whitespace handling to eat the spaces. */}
+              {`${latest.valueDate ? `Credited ${dayFirst(latest.valueDate)}` : 'Not yet credited'} · allocated to ${latest.creditedCount.toLocaleString('en-NG')} members`}
             </div>
           </div>
         </div>

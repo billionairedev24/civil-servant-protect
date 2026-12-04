@@ -143,6 +143,29 @@ public interface SponsorService {
   record Reconciliation(
       String method, int matched, List<ExceptionRow> exceptions, ExceptionSummary summary) {}
 
+  /**
+   * One exception on its own, wherever in the sponsor's history it sits — the
+   * permalink read.
+   *
+   * <p>The reconciliation read is pinned to one cycle, so a detail page built on
+   * it can only ever show the latest cycle's rows: an exception from an
+   * earlier cycle reads as no exception at all. This read searches every cycle
+   * instead, and says which cycle the row belongs to, so the page can say
+   * which month it is deciding.
+   */
+  record ExceptionDetail(ExceptionRow exception, UUID cycleId, LocalDate period) {}
+
+  /**
+   * One exception, by its own id or by the member CSP id on its closest match.
+   *
+   * <p>The reference in the address bar is the member's CSP id, not the
+   * exception's own id — an officer pastes "the November exception on
+   * CSP-114-88214", not a UUID — so both shapes resolve here. An unmatched row
+   * carries no member of its own; it resolves by the closest match the read
+   * model carries, the same one the queue shows.
+   */
+  ExceptionDetail exceptionDetail(UUID sponsorId, String ref);
+
   // ── Remittances ─────────────────────────────────────────────────────────────
 
   /**

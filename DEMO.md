@@ -163,8 +163,10 @@ screen, in the **Monthly payroll batch** panel under the schedule file:
    UUID. Replace that value on every row with the batch UUID shown in
    the panel (copy it from the panel, under the control totals). The
    panel reports what the remittance did — matched, partial, rejected,
-   exceptions. Each member's contribution ledger is posted from the
-   remittance file — never from the instruction file. A month shows as
+   exceptions. Expect 43 matched, 1 partial, 1 rejected, and 2
+   exceptions (44 contributions posted: the partial posts what arrived,
+   the rejected posts nothing). Each member's contribution ledger is
+   posted from the remittance file — never from the instruction file. A month shows as
    received only when the remittance says so. Re-uploading the same
    file changes nothing.
 6. **Reconciliation.** Press **Reconcile**. Every line ends matched,

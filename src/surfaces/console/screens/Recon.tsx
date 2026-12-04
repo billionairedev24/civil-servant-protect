@@ -1,4 +1,5 @@
 import { friendly } from '../../../api/problems'
+import { ApiError } from '../../../api/client'
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { Icon } from '../../../components/Icon'
@@ -12,7 +13,7 @@ import { tone } from '../data'
 import { useConsole } from '../state'
 import { useAuth } from '../../../api/auth'
 import {
-  useCloseCycle, useCycles, useMemberDetail, useProposeResolution, useReconciliation, useResolveException,
+  useCloseCycle, useCycles, useExceptionDetail, useMemberDetail, useProposeResolution, useReconciliation, useResolveException,
   useSponsorDashboard,
 } from '../../../api/queries'
 import { NotLive, naira, dayFirst, monthName, periodLabel, useLive } from '../../../api/live'
@@ -234,6 +235,22 @@ export function ConsoleRecon() {
               ? `Received ${dayFirst(dash.cycle?.returnedAt)} · ${total.toLocaleString('en-NG')} rows · matched against ${(dash.cycle?.scheduledCount ?? 0).toLocaleString('en-NG')} scheduled members.`
               : `Past cycle · ${pickedCycle?.state ?? ''} · ${total.toLocaleString('en-NG')} rows.`}
           </PageSub>
+          {/*
+            The rows here and the deduction batch's lines are two counts from two
+            places, and an officer comparing them will find they differ: the rows
+            are the scheduled members on the collection file, while the batch is
+            built separately from the mandate register, so a member with no active
+            mandate is on one count and not the other. Likewise the labels: the
+            batch is submitted to IPPIS and the cycle reconciles what comes back,
+            so a submitted batch beside a reconciling cycle is the flow working,
+            not a disagreement — the batch's last state is reconciled, reached
+            when this cycle closes.
+          */}
+          <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.mut, marginTop: 6, maxWidth: 680 }}>
+            The rows are the scheduled members on the collection file — not the deduction batch, which is built
+            separately from the mandate register and can count differently. A batch that is submitted is the step
+            before this reconciliation: the cycle reconciles what its remittance brought back.
+          </div>
         </div>
       </div>
 
@@ -386,6 +403,7 @@ export function ConsoleRecon() {
             sponsorId={dash.sponsor.id}
             cyclePeriod={cyclePeriod}
             exception={selectedException}
+            onClose={() => setSelectedExceptionId(null)}
             onDone={() => {
               if (selectedIdx >= 0 && selectedIdx < rows.length - 1) {
                 setSelectedExceptionId(rows[selectedIdx + 1].id)
@@ -484,16 +502,24 @@ export function ConsoleRecon() {
 /**
  * Shared exception detail body used both inside the Reconciliation slide-over Sheet
  * and on the permalink route `/console/reconciliation/exceptions/:id`.
+ *
+ * `onClose` is what the Close buttons do: close this exception and go nowhere
+ * else. `onDone` is what happens after a decision is sent — in the queue that
+ * is the next exception, on the permalink that is back to the queue. They were
+ * one callback, so Close advanced to the next exception like a decision had
+ * been made, and only the X actually closed the drawer.
  */
 function ExceptionDetailBody({
   sponsorId,
   cyclePeriod,
   exception,
+  onClose,
   onDone,
 }: {
   sponsorId: string
   cyclePeriod?: string
   exception: ReconciliationException
+  onClose: () => void
   onDone: () => void
 }) {
   const { profile } = useConsole()
@@ -522,7 +548,13 @@ function ExceptionDetailBody({
   const submit = () => {
     if (pending || proposedByMe || !note.trim()) return
     const action = chosen ?? defaultActionFor(exception.kind)
-    if (mayResolve) resolve.mutate({ exceptionId: exception.id, note }, { onSuccess: onDone })
+    /* A "match" resolves to the member the row is about: the member it is
+       linked to, or the closest match the read model carries for an unmatched
+       row. Without it the server refuses — matching needs the member to match
+       to — and "Link this deduction to this member" would be a choice that
+       cannot be sent. Any other action leaves the link alone. */
+    const matchTo = action === 'match' ? exception.memberId ?? undefined : undefined
+    if (mayResolve) resolve.mutate({ exceptionId: exception.id, note, matchTo }, { onSuccess: onDone })
     else if (mayPropose) propose.mutate({ exceptionId: exception.id, action, note })
   }
 
@@ -665,7 +697,7 @@ function ExceptionDetailBody({
               type="button"
               className="btn btn-sm btn-secondary"
               style={{ height: 42, padding: '0 16px', color: C.mut }}
-              onClick={onDone}
+              onClick={onClose}
             >
               Close
             </button>
@@ -695,7 +727,7 @@ function ExceptionDetailBody({
               type="button"
               className="btn btn-sm btn-secondary"
               style={{ height: 42, padding: '0 16px', color: C.mut }}
-              onClick={onDone}
+              onClick={onClose}
             >
               Close
             </button>
@@ -766,25 +798,48 @@ function ExceptionDetailBody({
 
 /**
  * Permalink route for a single exception (`/console/reconciliation/exceptions/:id`).
+ *
+ * Reads the one exception, across every cycle of the MDA: the reference in
+ * the address bar is the member's CSP id, and the exception may sit in an
+ * earlier cycle than the latest one. A reference that matches nothing says so,
+ * rather than a blank heading — the page used to read the latest cycle's
+ * reconciliation and fall back to its first unresolved row, which showed the
+ * wrong exception when it showed anything at all.
  */
 export function ConsoleException() {
   const { activeSponsorId, go } = useConsole()
-  const { data: dash } = useLive(useSponsorDashboard(activeSponsorId || undefined))
-  const { data: recon } = useLive(useReconciliation(dash?.sponsor.id ?? '', dash?.cycle?.id ?? ''))
   const { pathname } = useLocation()
-  if (!dash || !recon) {
+  const record = decodeURIComponent(pathname.split('/').filter(Boolean).pop() ?? '')
+  const detailQuery = useExceptionDetail(activeSponsorId, record)
+  const { data: detail, failed } = useLive(detailQuery)
+  const notFound = detailQuery.error instanceof ApiError && detailQuery.error.status === 404
+
+  if (!detail) {
     return (
       <>
-        <PageTitle>Reconciliation</PageTitle>
-        <PageSub>Loading…</PageSub>
+        <button type="button" className="btn-back" onClick={() => go('recon')} style={{ padding: '2px 0 10px' }}>
+          <Icon name="ph ph-arrow-left" size={16} />
+          Reconciliation queue
+        </button>
+        {notFound ? (
+          <>
+            <PageTitle>Exception not found</PageTitle>
+            <PageSub>
+              No exception with the reference {record} in this MDA&apos;s history. It may belong to
+              another MDA, or the link may be out of date.
+            </PageSub>
+          </>
+        ) : (
+          <>
+            <PageTitle>Reconciliation</PageTitle>
+            {failed ? <NotLive what="This exception" /> : <PageSub>Loading…</PageSub>}
+          </>
+        )}
       </>
     )
   }
-  const record = decodeURIComponent(pathname.split('/').filter(Boolean).pop() ?? '')
-  const exception =
-    recon.exceptions.find((e) => e.id === record || e.cspId === record) ??
-    recon.exceptions.find((e) => e.resolvedAt === null) ??
-    recon.exceptions[0]
+
+  const exception = detail.exception
 
   return (
     <>
@@ -799,28 +854,27 @@ export function ConsoleException() {
           color={C.clay}
           style={{ letterSpacing: '.1em', border: `1px solid ${C.clayBorder}`, borderRadius: 5, padding: '3px 8px' }}
         >
-          {exception ? kindOf(exception.kind).label.toUpperCase() : 'EXCEPTION'}
+          {kindOf(exception.kind).label.toUpperCase()}
         </Mono>
         <Mono size={11.5} color={C.faint}>
-          {exception ? `${exception.id} · ${recon.exceptions.indexOf(exception) + 1} of ${recon.exceptions.length}` : '—'}
+          {exception.id} · {periodLabel(detail.period)}
         </Mono>
       </div>
 
       <div style={{ fontSize: 23, fontWeight: 700, letterSpacing: '-.02em', marginTop: 8, textWrap: 'balance' }}>
-        {exception ? `${naira(exception.receivedMinor)} — ${kindOf(exception.kind).label}` : 'Exception'}
+        {`${naira(exception.receivedMinor)} — ${kindOf(exception.kind).label}`}
       </div>
 
-      {exception && (
-        <div style={{ marginTop: 12 }}>
-          <ExceptionDetailBody
-            key={exception.id}
-            sponsorId={dash.sponsor.id}
-            cyclePeriod={dash.cycle?.period}
-            exception={exception}
-            onDone={() => go('recon')}
-          />
-        </div>
-      )}
+      <div style={{ marginTop: 12 }}>
+        <ExceptionDetailBody
+          key={exception.id}
+          sponsorId={activeSponsorId}
+          cyclePeriod={detail.period}
+          exception={exception}
+          onClose={() => go('recon')}
+          onDone={() => go('recon')}
+        />
+      </div>
     </>
   )
 }

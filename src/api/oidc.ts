@@ -111,6 +111,14 @@ export async function beginSignIn(config: OidcConfig): Promise<void> {
     state,
     code_challenge: await sha256Base64Url(verifier),
     code_challenge_method: 'S256',
+    // `prompt=login`: the authorization server must ask for the password on
+    // every console sign-in, even when its own session cookie is still alive.
+    // Without it, an officer who lost the in-memory token on a refresh — the
+    // console keeps tokens in memory only, by design for shared machines —
+    // clicked "Continue to sign in" and sailed straight back in without a
+    // password, and the same happened after the 20-minute idle expiry. The
+    // session loss on refresh was real; the re-authentication was not.
+    prompt: 'login',
   })
 
   window.location.assign(`${endpoints.authorizationEndpoint}?${params}`)

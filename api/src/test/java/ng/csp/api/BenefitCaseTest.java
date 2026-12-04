@@ -56,6 +56,7 @@ class BenefitCaseTest {
   private SessionUser benefitOfficer;
   private SessionUser operations;
   private String ref;
+  private UUID sponsorId;
 
   @BeforeEach
   void seed() {
@@ -67,7 +68,7 @@ class BenefitCaseTest {
       db.sql("TRUNCATE TABLE " + table + " CASCADE").update();
     }
 
-    var sponsorId =
+    sponsorId =
         db.sql(
                 """
                 INSERT INTO sponsors
@@ -139,6 +140,16 @@ class BenefitCaseTest {
   /** As a request from the console arrives: benefit-officer role, benefit-officer scope. */
   private <T> T asBenefitOfficer(Supplier<T> work) {
     RlsScope.set(RlsScope.forBenefitOfficer());
+    try {
+      return work.get();
+    } finally {
+      RlsScope.set(RlsScope.system());
+    }
+  }
+
+  /** As a sponsor's own console request arrives: their sponsor's scope. */
+  private <T> T asSponsor(Supplier<T> work) {
+    RlsScope.set(RlsScope.forSponsor(sponsorId));
     try {
       return work.get();
     } finally {
@@ -221,6 +232,15 @@ class BenefitCaseTest {
 
     assertThatThrownBy(() -> asOperations(() -> cases.pay(operations, ref, "058", "0123456789")))
         .hasMessageContaining("Only an approved benefit case can be paid");
+
+    // Declined is decided, so it leaves the queue the same way a paid case
+    // does — otherwise it sits in the assessor's queue and on the sponsor's
+    // open list wearing a Declined badge.
+    assertThat(asBenefitOfficer(() -> cases.queue()).stream().map(BenefitCaseService.QueueItem::ref))
+        .doesNotContain(ref);
+    assertThat(asSponsor(() -> cases.forSponsor(sponsorId)).cases().stream()
+            .map(BenefitCaseService.SponsorCase::ref))
+        .doesNotContain(ref);
   }
 
   @Test

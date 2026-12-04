@@ -10,7 +10,7 @@
 import type {
   AddedDependant, AssistedJoining, AuditEntry, BatchDetail, BatchView, BenefitCase, BenefitCaseQueueItem,
   BenefitCaseUpload, BenefitSchedule, BeneficiarySet, ConsentPreview, ConsentReadBack, Consented, ConsoleUser,
-  CycleRow, DataExchange, DemoOutbox, Dependant, Enrolled, ExceptionRangeSummary,
+  CycleRow, DataExchange, DemoOutbox, Dependant, Enrolled, ExceptionDetail, ExceptionRangeSummary,
   JoiningChallenge, JoiningResolved, JoiningStatus, JoiningVerified, Leaver, Ledger, MandateRegister, MandateView, MemberDetail, MemberSummary, MyBenefitCase,
   IngestResult, Paid, PayrollBatches,
   ProtectionCard,
@@ -562,6 +562,14 @@ export class CspApi {
 
   reconciliation(sponsorId: string, cycleId: string): Promise<Reconciliation> {
     return this.call('GET', `/v1/sponsors/${sponsorId}/reconciliation/${cycleId}`)
+  }
+
+  /**
+   * One exception, by its own id or by the member CSP id on its closest match —
+   * across every cycle, not just the latest one. The detail page reads here.
+   */
+  exceptionDetail(sponsorId: string, ref: string): Promise<ExceptionDetail> {
+    return this.call('GET', `/v1/sponsors/${sponsorId}/reconciliation/exceptions/${encodeURIComponent(ref)}`)
   }
 
   /** The maker's half. */

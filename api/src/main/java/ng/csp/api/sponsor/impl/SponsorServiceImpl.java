@@ -1,9 +1,14 @@
 package ng.csp.api.sponsor.impl;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import ng.csp.api.identity.MakerChecker;
 import ng.csp.api.identity.Permission;
@@ -308,10 +313,10 @@ public class SponsorServiceImpl implements SponsorService {
                     rs.getInt("staged_count"),
                     rs.getInt("matched_count"),
                     rs.getInt("loaded_count"),
-                    rs.getObject("started_at", Instant.class),
-                    rs.getObject("finished_at", Instant.class),
+                    Rows.instant(rs, "started_at"),
+                    Rows.instant(rs, "finished_at"),
                     rs.getString("failure"),
-                    rs.getObject("created_at", Instant.class),
+                    Rows.instant(rs, "created_at"),
                     rs.getString("uploaded_by")))
         .list();
   }
@@ -520,31 +525,221 @@ public class SponsorServiceImpl implements SponsorService {
                  ORDER BY e.resolved_at NULLS FIRST, e.created_at
                 """)
             .param("c", cycleId)
-            .query(
-                (rs, n) ->
-                    new ExceptionRow(
-                        rs.getObject("id", UUID.class),
-                        rs.getObject("member_id", UUID.class),
-                        rs.getString("display_name"),
-                        rs.getString("csp_id"),
-                        rs.getString("service_no"),
-                        rs.getString("kind"),
-                        rs.getString("name_as_written"),
-                        rs.getString("service_no_as_written"),
-                        rs.getString("rail_response"),
-                        rs.getLong("expected_minor"),
-                        rs.getLong("received_minor"),
-                        rs.getString("proposed_action"),
-                        rs.getString("proposed_note"),
-                        Rows.instant(rs, "proposed_at"),
-                        rs.getObject("proposed_by", UUID.class),
-                        rs.getString("resolved_action"),
-                        rs.getString("resolved_note"),
-                        Rows.instant(rs, "resolved_at")))
+            .query((rs, n) -> mapExceptionRow(rs))
             .list();
 
     // The client branches on this, never on the sponsor's name.
-    return new Reconciliation(sponsor.method(), matched, exceptions, summaryFor(cycleId));
+    return new Reconciliation(
+        sponsor.method(), matched, fillClosestMatches(sponsorId, exceptions), summaryFor(cycleId));
+  }
+
+  /**
+   * One exception row, as the queue and the detail page both read it.
+   *
+   * <p>The member columns come from the member the row is linked to, when it
+   * has one. An unmatched row has none — its closest match is filled in by
+   * {@link #fillClosestMatches} after the read, never by this mapper.
+   */
+  private ExceptionRow mapExceptionRow(ResultSet rs) throws SQLException {
+    return new ExceptionRow(
+        rs.getObject("id", UUID.class),
+        rs.getObject("member_id", UUID.class),
+        rs.getString("display_name"),
+        rs.getString("csp_id"),
+        rs.getString("service_no"),
+        rs.getString("kind"),
+        rs.getString("name_as_written"),
+        rs.getString("service_no_as_written"),
+        rs.getString("rail_response"),
+        rs.getLong("expected_minor"),
+        rs.getLong("received_minor"),
+        rs.getString("proposed_action"),
+        rs.getString("proposed_note"),
+        Rows.instant(rs, "proposed_at"),
+        rs.getObject("proposed_by", UUID.class),
+        rs.getString("resolved_action"),
+        rs.getString("resolved_note"),
+        Rows.instant(rs, "resolved_at"));
+  }
+
+  /** One exception row with the cycle it belongs to, for the permalink read. */
+  private record LoadedException(ExceptionRow row, UUID cycleId, LocalDate period) {}
+
+  /** A roster member as a candidate for the closest match: the names the file could have meant. */
+  private record MemberCandidate(UUID id, String fullName, String displayName, String cspId, String serviceNo) {}
+
+  /**
+   * The closest member match for rows the file never linked to a member.
+   *
+   * <p>An unmatched row has no {@code member_id}, so the member columns the
+   * mapper read are all null and the "closest member match" panel is a row of
+   * dashes — even when the member is on the roster and the only thing wrong
+   * is the spelling on the file. The match is computed here, at read time,
+   * and it is a suggestion, not a link: nothing is written back, and the row
+   * is only ever linked to the member when an approver resolves it with that
+   * member as {@code matchTo}. A suggestion that became a link on its own
+   * would credit the wrong person with nobody deciding it.
+   *
+   * <p>An exact service number wins outright — it is the member's own number.
+   * Otherwise the written name must have at least two tokens (a surname alone
+   * matches a family, not a person) and every one of its tokens must appear
+   * in the member's full name, case aside, so "ADAEZE OKAFOR" finds "Adaeze
+   * Nkiru Okafor" — the middle name the file left out does not break it —
+   * while "OKAFOR" alone, or a name with a token no member carries, matches
+   * nobody. Among members that qualify, the one whose name has the fewest
+   * extra tokens wins; a tie is no match rather than a guess between two
+   * people with the same name.
+   */
+  private List<ExceptionRow> fillClosestMatches(UUID sponsorId, List<ExceptionRow> rows) {
+    if (rows.stream().noneMatch(r -> r.memberId() == null)) {
+      return rows;
+    }
+    var candidates =
+        db.sql(
+                """
+                SELECT id, full_name, display_name, csp_id, service_no
+                  FROM members WHERE sponsor_id = :s
+                """)
+            .param("s", sponsorId)
+            .query(
+                (rs, n) ->
+                    new MemberCandidate(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("full_name"),
+                        rs.getString("display_name"),
+                        rs.getString("csp_id"),
+                        rs.getString("service_no")))
+            .list();
+    if (candidates.isEmpty()) {
+      return rows;
+    }
+    return rows.stream()
+        .map(
+            row -> {
+              if (row.memberId() != null) {
+                return row;
+              }
+              var match = closestMatch(row, candidates);
+              if (match == null) {
+                return row;
+              }
+              return new ExceptionRow(
+                  row.id(),
+                  match.id(),
+                  match.displayName(),
+                  match.cspId(),
+                  match.serviceNo(),
+                  row.kind(),
+                  row.nameAsWritten(),
+                  row.serviceNoAsWritten(),
+                  row.railResponse(),
+                  row.expectedMinor(),
+                  row.receivedMinor(),
+                  row.proposedAction(),
+                  row.proposedNote(),
+                  row.proposedAt(),
+                  row.proposedBy(),
+                  row.resolvedAction(),
+                  row.resolvedNote(),
+                  row.resolvedAt());
+            })
+        .toList();
+  }
+
+  /** The one member a written name and service number point at, or null when it points at nobody. */
+  private MemberCandidate closestMatch(ExceptionRow row, List<MemberCandidate> candidates) {
+    if (row.serviceNoAsWritten() != null && !row.serviceNoAsWritten().isBlank()) {
+      var byServiceNo =
+          candidates.stream().filter(c -> row.serviceNoAsWritten().equals(c.serviceNo())).toList();
+      if (byServiceNo.size() == 1) {
+        return byServiceNo.getFirst();
+      }
+    }
+    var written = tokens(row.nameAsWritten());
+    if (written.size() < 2) {
+      return null;
+    }
+    MemberCandidate best = null;
+    var bestExtra = Integer.MAX_VALUE;
+    var tied = false;
+    for (var candidate : candidates) {
+      var nameTokens = tokens(candidate.fullName() != null ? candidate.fullName() : candidate.displayName());
+      if (!nameTokens.containsAll(written)) {
+        continue;
+      }
+      var extra = nameTokens.size() - written.size();
+      if (extra < bestExtra) {
+        best = candidate;
+        bestExtra = extra;
+        tied = false;
+      } else if (extra == bestExtra) {
+        tied = true;
+      }
+    }
+    return tied ? null : best;
+  }
+
+  /** A name as the tokens it is made of, case aside: "ADAEZE OKAFOR" is {ADAEZE, OKAFOR}. */
+  private static Set<String> tokens(String name) {
+    if (name == null) {
+      return Set.of();
+    }
+    var out = new LinkedHashSet<String>();
+    for (var part : name.toUpperCase(Locale.ROOT).split("[^\\p{L}]+")) {
+      if (!part.isBlank()) {
+        out.add(part);
+      }
+    }
+    return out;
+  }
+
+  @Override
+  public ExceptionDetail exceptionDetail(UUID sponsorId, String ref) {
+    sponsorOr404(sponsorId);
+    var loaded =
+        db.sql(
+                """
+                SELECT e.id, e.member_id, e.kind::text AS kind, e.name_as_written,
+                       e.service_no_as_written, e.rail_response, e.expected_minor, e.received_minor,
+                       e.proposed_action::text AS proposed_action, e.proposed_note, e.proposed_at, e.proposed_by,
+                       e.resolved_action::text AS resolved_action, e.resolved_note, e.resolved_at,
+                       m.display_name, m.csp_id, m.service_no,
+                       e.cycle_id, c.period
+                  FROM reconciliation_exceptions e
+                  LEFT JOIN members m ON m.id = e.member_id
+                  JOIN collection_cycles c ON c.id = e.cycle_id
+                 WHERE c.sponsor_id = :s
+                 ORDER BY e.resolved_at NULLS FIRST, c.period DESC, e.created_at
+                """)
+            .param("s", sponsorId)
+            .query(
+                (rs, n) ->
+                    new LoadedException(
+                        mapExceptionRow(rs),
+                        rs.getObject("cycle_id", UUID.class),
+                        rs.getObject("period", LocalDate.class)))
+            .list();
+    var filled =
+        fillClosestMatches(sponsorId, loaded.stream().map(LoadedException::row).toList());
+    var refId = tryParseUuid(ref);
+    for (var i = 0; i < loaded.size(); i++) {
+      var row = filled.get(i);
+      var byId = refId != null && refId.equals(row.id());
+      var byCsp = row.cspId() != null && row.cspId().equalsIgnoreCase(ref);
+      if (byId || byCsp) {
+        return new ExceptionDetail(row, loaded.get(i).cycleId(), loaded.get(i).period());
+      }
+    }
+    throw ApiException.notFound("No exception with that reference.");
+  }
+
+  /** A reference as an exception id, or null when it is a member CSP id instead. */
+  private static UUID tryParseUuid(String ref) {
+    try {
+      return UUID.fromString(ref);
+    } catch (IllegalArgumentException e) {
+      return null;
+    }
   }
 
   @Override

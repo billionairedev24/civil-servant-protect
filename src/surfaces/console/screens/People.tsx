@@ -930,7 +930,9 @@ export function ConsoleBenefitCases() {
                     Late {cl.memberName}
                   </span>
                   <span style={{ display: 'block', fontSize: 12, color: C.faint, marginTop: 1 }}>
-                    {look.kind} · reported {dayFirst(cl.reportedAt)}
+                    {/* One string: the same line read "reported30.11.2026" live when the
+                        date sat in an expression between two words. */}
+                    {`${look.kind} · reported ${dayFirst(cl.reportedAt)}`}
                   </span>
                 </span>
                 {/* No amount. See SponsorBenefitCase — what a family is paid is

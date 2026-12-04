@@ -679,6 +679,17 @@ export interface Reconciliation {
 }
 
 /**
+ * One exception on its own, wherever in the sponsor's history it sits — the
+ * permalink read. `period` is the cycle the row belongs to, so the page can
+ * say which month it is deciding.
+ */
+export interface ExceptionDetail {
+  exception: ReconciliationException
+  cycleId: string
+  period: string
+}
+
+/**
  * One payroll batch, as the history lists it.
  *
  * `payrollMonth` is the first day of the month the batch deducts for

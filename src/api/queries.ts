@@ -10,7 +10,7 @@ import { useAuth } from './auth'
 import { useApi } from './provider'
 import type {
   AssistedJoining, BatchDetail, BenefitCase, BenefitCaseQueueItem, BeneficiarySet,
-  ConsentReadBack, CycleRow, DataExchange, DemoOutbox, ExceptionRangeSummary, IngestResult, Leaver,
+  ConsentReadBack, CycleRow, DataExchange, DemoOutbox, ExceptionDetail, ExceptionRangeSummary, IngestResult, Leaver,
   Ledger, MandateRegister, MandateView, MemberDetail, MemberSummary, MyBenefitCase, OutboxMessage, PayrollBatches, ProtectionCard, ReconcileResult, Reconciliation, ReviewItem, RollFile,
   Roster,
   ScheduleBatch, ScheduleLoads, ScheduleRow, SchemeDashboard, SponsorBenefitCases, SponsorDashboard, SponsorSummary,
@@ -71,6 +71,8 @@ export const keys = {
   rollFile: (batchId: string) => [...keys.sponsor(), 'roll-file', batchId] as const,
   reconciliation: (sponsorId: string, cycleId: string) =>
     [...keys.sponsor(), 'reconciliation', sponsorId, cycleId] as const,
+  exceptionDetail: (sponsorId: string, ref: string) =>
+    [...keys.sponsor(), 'exception', sponsorId, ref] as const,
 }
 
 /**
@@ -426,6 +428,28 @@ export function useReconciliation(
     queryFn: () => api!.reconciliation(sponsorId, cycleId),
     staleTime: 15_000,
     enabled: api !== null && UUID.test(sponsorId) && UUID.test(cycleId),
+  })
+}
+
+/**
+ * One exception, by its own id or by the member CSP id on its closest match —
+ * across every cycle of the sponsor, not just the latest one.
+ *
+ * The detail page used to read the latest cycle's reconciliation and search it
+ * for the reference in the address bar: once a newer cycle existed with no
+ * exceptions of its own, the page found nothing and rendered a blank heading.
+ * This read searches every cycle, so the exception is found wherever it sits.
+ */
+export function useExceptionDetail(
+  sponsorId: string,
+  ref: string,
+): UseQueryResult<ExceptionDetail> {
+  const { api } = useApi()
+  return useQuery({
+    queryKey: keys.exceptionDetail(sponsorId, ref),
+    queryFn: () => api!.exceptionDetail(sponsorId, ref),
+    staleTime: 15_000,
+    enabled: api !== null && UUID.test(sponsorId) && ref.length > 0,
   })
 }
 

@@ -57,6 +57,17 @@ public class DemoSeed implements CommandLineRunner {
   private static final String ADAEZE_SERVICE_NO = "5512001";
   private static final String MISMATCH_SERVICE_NO = "5512007";
 
+  /**
+   * The roster row the deceased member is: Sani Ibrahim Garba, service 5512012.
+   *
+   * <p>The death-benefit case belongs to him - he is the member the fixtures designate
+   * (demo/fixtures/README.md, payout.csv CASE-2026-0001, DEMO.md step 6: beneficiary
+   * Hafsat Sani Garba). It must never be Adaeze: she is the living canonical member -
+   * the one the demo signs in as, whose January contribution is expected - and a member
+   * cannot be both alive-and-contributing and the subject of a death-benefit case.
+   */
+  private static final String DECEASED_SERVICE_NO = "5512012";
+
   private static final Set<String> EXTRA_DECLINED_SERVICES = Set.of("6101035", "6201035");
   private static final Set<String> EXTRA_JOIN_DEMO_SERVICES = Set.of("6101002", "6201002", "6301014");
   private static final Set<String> LEAVER_SERVICES = Set.of("5512029", "6101017", "6201027", "6401008");
@@ -95,7 +106,6 @@ public class DemoSeed implements CommandLineRunner {
       LocalDate memberSince,
       boolean enrolled,
       String displayName) {}
-
   private final JdbcClient db;
   private final Nin nin;
   private final CspProperties props;
@@ -301,7 +311,6 @@ public class DemoSeed implements CommandLineRunner {
     }
 
     seedAllBenefitCases(byServiceNo, userIds);
-
     log.info("seeded {} Federal MDAs (sponsors), {} members across CSP back-office",
         SPONSORS.size(), allRoster.size());
     log.info("  worker OTP logins (each shows only their own Ministry):");
@@ -637,7 +646,7 @@ public class DemoSeed implements CommandLineRunner {
     record CaseSeed(String ref, String serviceNo, String status, String relation, long amountMinor, int daysAgo, boolean docsAllReceived) {}
     var seeds =
         List.of(
-            new CaseSeed("BEN-%d-0091".formatted(year), ADAEZE_SERVICE_NO, "verifying", "Spouse", Money.naira(5_000_000), 4, true),
+            new CaseSeed("BEN-%d-0091".formatted(year), DECEASED_SERVICE_NO, "verifying", "Spouse", Money.naira(5_000_000), 4, true),
             new CaseSeed("BEN-%d-0092".formatted(year), "6101003", "approved", "Spouse", Money.naira(10_000_000), 12, true),
             new CaseSeed("BEN-%d-0093".formatted(year), "6101012", "paid", "Daughter", Money.naira(20_000_000), 45, true),
             new CaseSeed("BEN-%d-0094".formatted(year), "6201001", "paid", "Spouse", Money.naira(20_000_000), 72, true),
@@ -915,6 +924,16 @@ public class DemoSeed implements CommandLineRunner {
     return parts.length < 2 ? fullName : parts[0] + " " + parts[parts.length - 1];
   }
 
+  /**
+   * A named next of kin for every enrolled member except Adaeze - hers are
+   * seeded by name in {@link #seedBeneficiaries} - and except the three on
+   * the chase list, who have named nobody. Shares total 100 per member.
+   *
+   * <p>Sani Ibrahim Garba is excepted from the generic row as well: his nominated
+   * beneficiary is Hafsat Sani Garba (payout.csv CASE-2026-0001, DEMO.md step 6),
+   * so the death-benefit case's reporter - his spouse - matches the nomination
+   * on record, which is what the decision step verifies (§7 step 2).
+   */
   private void seedOtherBeneficiaries(UUID sponsorId) {
     db.sql(
             """
@@ -925,10 +944,22 @@ public class DemoSeed implements CommandLineRunner {
                AND m.status = 'enrolled'
                AND m.service_no <> :adaeze
                AND NOT (m.service_no = ANY(:withoutList))
+               AND m.service_no <> :deceased
             """)
         .param("s", sponsorId)
         .param("adaeze", ADAEZE_SERVICE_NO)
+        .param("deceased", DECEASED_SERVICE_NO)
         .param("withoutList", WITHOUT_BENEFICIARY_SERVICE_NOS.toArray(String[]::new))
+        .update();
+    db.sql(
+            """
+            INSERT INTO beneficiaries (member_id, full_name, relation, share_pct, position)
+            SELECT m.id, 'Hafsat Sani Garba', 'Spouse', 100, 1
+              FROM members m
+             WHERE m.sponsor_id = :s AND m.service_no = :deceased AND m.status = 'enrolled'
+            """)
+        .param("s", sponsorId)
+        .param("deceased", DECEASED_SERVICE_NO)
         .update();
   }
 
