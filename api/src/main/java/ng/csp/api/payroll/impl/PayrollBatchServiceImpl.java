@@ -13,6 +13,7 @@ import java.util.UUID;
 import ng.csp.api.identity.MakerChecker;
 import ng.csp.api.identity.Permission;
 import ng.csp.api.identity.SessionUser;
+import ng.csp.api.integration.DemoIppisSimulator;
 import ng.csp.api.integration.IntegrationException;
 import ng.csp.api.integration.IppisDeduction;
 import ng.csp.api.payroll.api.PayrollBatchService;
@@ -274,6 +275,15 @@ public class PayrollBatchServiceImpl implements PayrollBatchService {
           "batch_not_authorised",
           "Only an authorised batch can be submitted. This one is " + batch.status() + ".");
     }
+    // A reversal is a correction, not a deduction instruction: it has its own
+    // posting step, and sending it through the deduction submit would tell
+    // payroll to deduct money that was already taken. Blocked here, in the
+    // submit code, so no screen can send one through by mistake.
+    if ("reversal".equals(batch.batchType())) {
+      throw ApiException.conflict(
+          "reversal_cannot_submit",
+          "A reversal batch is a correction, not a deduction instruction — it cannot be sent to IPPIS. Reversals are posted from the reversal flow, not from submit.");
+    }
     var lines = loadLines(batchId);
     verifyTotals(batch, lines);
 
@@ -302,6 +312,16 @@ public class PayrollBatchServiceImpl implements PayrollBatchService {
             """)
         .param("id", batchId)
         .update();
+    // The month moves with the instruction: the cycle is now waiting on IPPIS
+    // for the return file. A cycle built without a schedule upload is still
+    // 'draft' here, so both pre-submit states move.
+    db.sql(
+            """
+            UPDATE collection_cycles SET state = 'awaiting_return'
+             WHERE id = :c AND state IN ('draft', 'sent')
+            """)
+        .param("c", batch.cycleId())
+        .update();
     audit(actor, sponsorOf(batch), "batch.submitted", batchId,
         Map.of("lines", lines.size(), "totalMinor", batch.totalAmountMinor()));
     return getBatch(batchId);
@@ -312,6 +332,22 @@ public class PayrollBatchServiceImpl implements PayrollBatchService {
   @Transactional
   public IngestResult ingestRemittance(
       SessionUser actor, UUID batchId, List<IppisDeduction.RemittanceLine> remittance) {
+    return ingestRemittance(actor, batchId, remittance, null);
+  }
+
+  /**
+   * The ingest, with the return's origin for the audit trail.
+   *
+   * <p>{@code origin} is null for a return a person uploaded, and
+   * {@code demo-ippis-simulator} for one the demo simulator generated — so the audit record
+   * says which it was (decision D11). No database change was needed: the origin rides in the
+   * audit detail, which is already jsonb.
+   */
+  private IngestResult ingestRemittance(
+      SessionUser actor,
+      UUID batchId,
+      List<IppisDeduction.RemittanceLine> remittance,
+      String origin) {
     var batch = loadBatch(batchId);
     actor.assertSponsorScope(sponsorOf(batch));
     if (!List.of("submitted", "remitted", "reconciled").contains(batch.status())) {
@@ -424,8 +460,27 @@ public class PayrollBatchServiceImpl implements PayrollBatchService {
     db.sql("UPDATE payroll_batches SET status = 'remitted' WHERE id = :id AND status = 'submitted'")
         .param("id", batchId)
         .update();
-    audit(actor, sponsorOf(batch), "batch.remittance_ingested", batchId,
-        Map.of("posted", posted, "partial", partial, "rejected", rejected));
+    if ("submitted".equals(batch.status())) {
+      // The return file has arrived: the month is now reconciling, and the
+      // arrival is recorded on the cycle — `returned_at` is the record the
+      // close gate reads, so a month with no return can never be closed.
+      // Gated on the batch having been 'submitted' at entry, so re-ingesting
+      // the same file does not rewrite the arrival date.
+      db.sql(
+              """
+              UPDATE collection_cycles
+                 SET state = 'reconciling', returned_at = now()
+               WHERE id = :c AND state IN ('draft', 'sent', 'awaiting_return')
+              """)
+          .param("c", batch.cycleId())
+          .update();
+    }
+    Object detail =
+        origin == null
+            ? Map.of("posted", posted, "partial", partial, "rejected", rejected)
+            : Map.of(
+                "posted", posted, "partial", partial, "rejected", rejected, "origin", origin);
+    audit(actor, sponsorOf(batch), "batch.remittance_ingested", batchId, detail);
     return new IngestResult(posted, partial, rejected, exceptions, getBatch(batchId).status());
   }
 
@@ -439,7 +494,7 @@ public class PayrollBatchServiceImpl implements PayrollBatchService {
   public String sampleRemittanceCsv(UUID batchId) {
     loadBatch(batchId);
     var lines = loadLines(batchId);
-    var simulated = simulatedReturnLines(lines);
+    var simulated = DemoIppisSimulator.generateReturn(toDeductionLines(lines));
     var out = new StringBuilder("batch_id,service_no,deducted_amount,status,reason\n");
     for (var entry : simulated) {
       out.append(batchId).append(',')
@@ -452,6 +507,21 @@ public class PayrollBatchServiceImpl implements PayrollBatchService {
     return out.toString();
   }
 
+  /**
+   * Read the return through the IPPIS adapter and ingest it. The demo path — and, since the
+   * automated job, the "pull the simulated return now" trigger (decision D10).
+   *
+   * <p>The adapter's file is keyed by batch id, so for a freshly built batch it comes back
+   * empty: no return file exists for that batch yet. The fallback used to be a positional
+   * simulation — the last line rejected, the second-last partial — which failed whichever
+   * members happened to be last, contradicting the fixture story. It is gone. The fallback
+   * now generates the return from the fixture's per-member rules, keyed by service number
+   * ({@link DemoIppisSimulator}), so the same Halima/Mariam outcomes land on every run — and
+   * the audit record says the return was simulator-generated.
+   *
+   * <p>A real adapter's file still wins: when the adapter returns lines, they are ingested as
+   * they are, with no origin marker, exactly as a manual upload is.
+   */
   @Override
   @Transactional
   public IngestResult ingestMockRemittance(SessionUser actor, UUID batchId) {
@@ -459,32 +529,23 @@ public class PayrollBatchServiceImpl implements PayrollBatchService {
     actor.assertSponsorScope(sponsorOf(batch));
     var remittance = ippis.readRemittance(batchId.toString(), "batch:" + batchId);
     var lines = remittance.lines();
-    if (lines.isEmpty()) {
-      lines = simulatedReturnLines(loadLines(batchId));
+    if (!lines.isEmpty()) {
+      return ingestRemittance(actor, batchId, lines);
     }
-    return ingestRemittance(actor, batchId, lines);
+    lines = DemoIppisSimulator.generateReturn(toDeductionLines(loadLines(batchId)));
+    log.info(
+        "IPPIS (demo simulator): no return file for batch {} — generated one from the fixture "
+            + "rules: {} lines.",
+        batchId, lines.size());
+    return ingestRemittance(actor, batchId, lines, DemoIppisSimulator.ORIGIN);
   }
 
-  private static List<IppisDeduction.RemittanceLine> simulatedReturnLines(List<LineRow> lines) {
-    var result = new ArrayList<IppisDeduction.RemittanceLine>(lines.size());
-    for (int i = 0; i < lines.size(); i++) {
-      var line = lines.get(i);
-      if (lines.size() >= 6 && i == lines.size() - 1) {
-        result.add(new IppisDeduction.RemittanceLine(
-            line.serviceNo(), 0L, IppisDeduction.RemittanceStatus.REJECTED,
-            "Service number absent from MDA return extract"));
-      } else if (lines.size() >= 4 && i == lines.size() - 2) {
-        long half = Math.max(10_000L, line.expectedAmountMinor() - 100_000L);
-        result.add(new IppisDeduction.RemittanceLine(
-            line.serviceNo(), half, IppisDeduction.RemittanceStatus.PARTIAL,
-            "Net-pay floor applied by IPPIS"));
-      } else {
-        result.add(new IppisDeduction.RemittanceLine(
-            line.serviceNo(), line.expectedAmountMinor(),
-            IppisDeduction.RemittanceStatus.MATCHED, null));
-      }
-    }
-    return result;
+  /** A batch's lines as deduction instructions, for the simulator. */
+  private static List<IppisDeduction.DeductionLine> toDeductionLines(List<LineRow> lines) {
+    return lines.stream()
+        .map(l -> new IppisDeduction.DeductionLine(
+            l.serviceNo(), l.cspId(), l.expectedAmountMinor()))
+        .toList();
   }
 
   // ── Step 6: reconciliation ─────────────────────────────────────────────────

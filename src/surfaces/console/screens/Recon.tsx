@@ -13,10 +13,11 @@ import { tone } from '../data'
 import { useConsole } from '../state'
 import { useAuth } from '../../../api/auth'
 import {
-  useCloseCycle, useCycles, useExceptionDetail, useMemberDetail, useProposeResolution, useReconciliation, useResolveException,
+  useCloseCycle, useCycles, useExceptionDetail, useMemberDetail, usePayrollBatches,
+  useProposeResolution, useReconciliation, useResolveException,
   useSponsorDashboard,
 } from '../../../api/queries'
-import { NotLive, naira, dayFirst, monthName, periodLabel, useLive } from '../../../api/live'
+import { NotLive, naira, dayFirst, monthName, periodLabel, titleCase, useLive } from '../../../api/live'
 import { downloadCsv } from '../../../api/csv'
 import type { ReconciliationException } from '../../../api/types'
 
@@ -98,6 +99,32 @@ const kindOf = (key: string) =>
   KINDS[key] ?? { label: key.replace(/_/g, ' '), tone: 'ochre' as const, icon: 'ph ph-question', bg: C.ochre }
 
 /**
+ * The cycle's state, in plain words.
+ *
+ * The state comes from the record — the app sets it as the month moves
+ * (schedule sent → instruction sent → return received → closed) — never from
+ * a label written into the screen. A cycle that has only just been sent is
+ * "Schedule sent", not "Reconciling": nothing has been reconciled yet.
+ * (The same mapping lives in Schedule.tsx for the month timeline.)
+ */
+function cycleStateWords(state: string | undefined): string {
+  switch (state) {
+    case 'draft':
+      return 'Batch built — schedule not sent yet'
+    case 'sent':
+      return 'Schedule sent — waiting for the payroll batch'
+    case 'awaiting_return':
+      return 'Waiting for the return file'
+    case 'reconciling':
+      return 'Return file received — ready to reconcile'
+    case 'closed':
+      return 'Closed'
+    default:
+      return state ? titleCase(state) : 'No cycle yet'
+  }
+}
+
+/**
  * The line under a row's name.
  *
  * Whatever the file or the bank actually said, because the mismatch is the
@@ -155,6 +182,10 @@ export function ConsoleRecon() {
   const pickedCycle = cycleList?.cycles.find((c) => c.cycleId === effectiveCycleId)
   const { data: recon, failed } = useLive(useReconciliation(dash?.sponsor.id ?? '', effectiveCycleId))
   const close = useCloseCycle()
+  const [confirmingClose, setConfirmingClose] = useState(false)
+  // The deduction batches, for the close gate: the month can only be finished
+  // once its batch is reconciled. Disabled until the dashboard answers.
+  const { data: batchList } = useLive(usePayrollBatches(dash?.sponsor.id ?? ''))
   if (!dash || !recon) {
     return (
       <>
@@ -200,28 +231,47 @@ export function ConsoleRecon() {
 
   const total = recon.matched + recon.summary.total
 
-  /* Closing the cycle is the moment money becomes membership for everybody on it, so
-     it has three gates and they are not the same gate:
-       — the role may not be allowed to close at all (a preparer is not), so the
-         button is not rendered for them at all — the copy below says who closes;
-       — the cycle may still have undecided rows, which the server refuses with
-         a 409 and which this can say before the click,
-       — and the request itself can fail.
-     Each gets its own sentence, because "cannot close" covering all three tells
-     an officer nothing about what to do next. */
-  const mayClose = can('CYCLE_CLOSE')
-  const blocked = recon.summary.open > 0
-  const closeCycle = () => {
-    if (!mayClose || blocked || close.isPending) return
-    close.mutate({ sponsorId: dash?.sponsor.id ?? '', cycleId: effectiveCycleId })
-  }
-
   /* The picked cycle's month, for the title and the close note. The dashboard
      only knows the latest cycle's dates and counts, so anything dated — when
      the file arrived, how many were scheduled — is said only for the latest
      cycle, and a past cycle is introduced by its state instead. */
   const isLatestCycle = effectiveCycleId === dash.cycle?.id
   const cyclePeriod = pickedCycle?.period ?? dash.cycle?.period
+  const cycleState = pickedCycle?.state ?? dash.cycle?.state
+
+  // The month's real state, from the cycle record: the return has arrived
+  // once the cycle is reconciling (or closed), or the latest cycle carries
+  // a return date. Before that, nothing here has been reconciled, however
+  // clean the rows look — a just-sent month reads "46 of 46 reconciled"
+  // only because no exception has been raised against it yet.
+  const returnArrived =
+    cycleState === 'reconciling' ||
+    cycleState === 'closed' ||
+    (isLatestCycle && dash.cycle?.returnedAt != null)
+
+  // The deduction batch for this month, from the batch history: the month
+  // can only be finished once its batch is reconciled, not merely remitted.
+  const monthBatch =
+    batchList?.batches.find(
+      (b) => b.batchType === 'deduction' && b.payrollMonth.slice(0, 7) === (cyclePeriod ?? '').slice(0, 7),
+    ) ?? null
+  const batchReconciled = monthBatch?.status === 'reconciled'
+
+  /* Finishing the month is the moment money becomes membership for everybody
+     on it, so the button is shown only when the month is actually ready: the
+     return file has arrived, the batch is reconciled, and every exception is
+     resolved. Before that it is not shown at all — not disabled, not present
+     — because a disabled "Finish and close" on a just-sent month invites
+     exactly the click it must not get. The server enforces the same three
+     gates, so this is the screen agreeing with the backend, not the screen
+     deciding on its own. */
+  const mayClose = can('CYCLE_CLOSE')
+  const canFinish = mayClose && returnArrived && batchReconciled && recon.summary.open === 0
+  const closeCycle = () => {
+    if (!canFinish || close.isPending) return
+    setConfirmingClose(false)
+    close.mutate({ sponsorId: dash?.sponsor.id ?? '', cycleId: effectiveCycleId })
+  }
 
   return (
     <>
@@ -232,8 +282,10 @@ export function ConsoleRecon() {
           </PageTitle>
           <PageSub style={{ lineHeight: 1.5 }}>
             {isLatestCycle
-              ? `Received ${dayFirst(dash.cycle?.returnedAt)} · ${total.toLocaleString('en-NG')} rows · matched against ${(dash.cycle?.scheduledCount ?? 0).toLocaleString('en-NG')} scheduled members.`
-              : `Past cycle · ${pickedCycle?.state ?? ''} · ${total.toLocaleString('en-NG')} rows.`}
+              ? returnArrived
+                ? `Return file received ${dayFirst(dash.cycle?.returnedAt)} · ${total.toLocaleString('en-NG')} rows · matched against ${(dash.cycle?.scheduledCount ?? 0).toLocaleString('en-NG')} scheduled members.`
+                : `${cycleStateWords(cycleState)} · ${total.toLocaleString('en-NG')} rows scheduled · no return file yet.`
+              : `Past cycle · ${cycleStateWords(cycleState)} · ${total.toLocaleString('en-NG')} rows.`}
           </PageSub>
           {/*
             The rows here and the deduction batch's lines are two counts from two
@@ -270,36 +322,50 @@ export function ConsoleRecon() {
           >
             {cycleList.cycles.map((c) => (
               <option key={c.cycleId} value={c.cycleId}>
-                {periodLabel(c.period)} · {c.state}
+                {periodLabel(c.period)} · {cycleStateWords(c.state)}
               </option>
             ))}
           </select>
         </div>
       )}
 
-      <Panel pad={18} style={{ marginTop: 20 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
-          <Kicker size={9.5}>MATCH RESULT</Kicker>
-          <div style={{ fontSize: 12.5, color: C.mut }}>
-            {recon.matched.toLocaleString('en-NG')} of {total.toLocaleString('en-NG')} members
-            reconciled — {recon.summary.open} need a decision
-          </div>
-        </div>
-        <div style={{ display: 'flex', height: 12, borderRadius: 6, overflow: 'hidden', marginTop: 12, background: C.line7 }}>
-          {matchBar.map((m) => (
-            <div key={m.key} style={{ flex: m.flex, background: m.bg }} />
-          ))}
-        </div>
-        <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginTop: 11 }}>
-          {legend.map((l) => (
-            <div key={l.label} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span style={{ width: 9, height: 9, borderRadius: 3, background: l.bg }} />
-              <span style={{ fontSize: 12.5, color: C.mut }}>{l.label}</span>
-              <Mono size={12.5} weight={500}>{l.n}</Mono>
+      {/* The match result, only once there is a return file to match against.
+          Before the file arrives there is nothing reconciled here, however
+          clean the rows look — so the bar and its counts are not shown at
+          all, and the panel says what the month is waiting on instead. */}
+      {returnArrived ? (
+        <Panel pad={18} style={{ marginTop: 20 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
+            <Kicker size={9.5}>MATCH RESULT</Kicker>
+            <div style={{ fontSize: 12.5, color: C.mut }}>
+              {recon.matched.toLocaleString('en-NG')} of {total.toLocaleString('en-NG')} members
+              reconciled — {recon.summary.open} need a decision
             </div>
-          ))}
-        </div>
-      </Panel>
+          </div>
+          <div style={{ display: 'flex', height: 12, borderRadius: 6, overflow: 'hidden', marginTop: 12, background: C.line7 }}>
+            {matchBar.map((m) => (
+              <div key={m.key} style={{ flex: m.flex, background: m.bg }} />
+            ))}
+          </div>
+          <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginTop: 11 }}>
+            {legend.map((l) => (
+              <div key={l.label} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span style={{ width: 9, height: 9, borderRadius: 3, background: l.bg }} />
+                <span style={{ fontSize: 12.5, color: C.mut }}>{l.label}</span>
+                <Mono size={12.5} weight={500}>{l.n}</Mono>
+              </div>
+            ))}
+          </div>
+        </Panel>
+      ) : (
+        <Panel pad={18} style={{ marginTop: 20 }}>
+          <Kicker size={9.5}>MATCH RESULT</Kicker>
+          <div style={{ fontSize: 13.5, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>
+            {cycleStateWords(cycleState)}. There is nothing to reconcile yet — the match
+            result appears when the return file arrives.
+          </div>
+        </Panel>
+      )}
 
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 22 }}>
         {filters.map(([label, n], i) => {
@@ -442,23 +508,67 @@ export function ConsoleRecon() {
           <Icon name="ph ph-download-simple" size={16} />
           Export exceptions
         </button>
-        {/* Rendered only for a role that may close. Any other role sees the
-            copy below instead of a button they cannot press: a viewer who
-            cannot find the button assumes the console is broken; one who is
-            told an approver signs off the month has learned how it works. */}
-        {mayClose && (
+        {/* Shown only when the month is actually ready to finish — return
+            file arrived, batch reconciled, every exception resolved. Before
+            that it is not shown at all, not disabled: a disabled finish
+            button on a just-sent month invites the click it must not get.
+            The pop-up panel's "Close" below is a different action with a
+            different name on purpose: it only closes the panel. */}
+        {canFinish && !close.isSuccess && (
           <button
             type="button"
             className="btn btn-primary"
             style={{ height: 46, padding: '0 20px', fontSize: 14.5, gap: 7 }}
-            disabled={blocked || close.isPending}
-            onClick={closeCycle}
+            disabled={close.isPending}
+            onClick={() => setConfirmingClose(true)}
           >
             <Icon name="ph ph-check-circle" size={16} />
-            {close.isPending ? 'Closing…' : 'Close the cycle'}
+            {close.isPending ? 'Closing…' : 'Finish and close this month'}
           </button>
         )}
       </div>
+
+      {/* The confirmation says what closing does, because it cannot be
+          undone: every member on the month is told their contribution
+          cleared. */}
+      {confirmingClose && canFinish && (
+        <div
+          role="alertdialog"
+          aria-label={`Finish and close ${monthName(cyclePeriod)}`}
+          style={{
+            marginTop: 12, padding: '14px 15px', borderRadius: 11,
+            border: `1.5px solid ${C.gBorder}`, background: C.gTint,
+          }}
+        >
+          <div style={{ fontSize: 14.5, fontWeight: 700 }}>
+            Finish and close {monthName(cyclePeriod)}?
+          </div>
+          <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 6 }}>
+            Closing tells all {total.toLocaleString('en-NG')} members their {monthName(cyclePeriod)} contribution
+            cleared. This cannot be undone.
+          </div>
+          <div style={{ display: 'flex', gap: 9, marginTop: 12, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-md btn-primary"
+              style={{ height: 44, padding: '0 18px', gap: 7 }}
+              disabled={close.isPending}
+              onClick={closeCycle}
+            >
+              <Icon name="ph ph-check-circle" size={16} />
+              {close.isPending ? 'Closing…' : `Finish and close ${monthName(cyclePeriod)}`}
+            </button>
+            <button
+              type="button"
+              className="btn btn-md btn-secondary"
+              style={{ height: 44, padding: '0 18px' }}
+              onClick={() => setConfirmingClose(false)}
+            >
+              Keep the month open
+            </button>
+          </div>
+        </div>
+      )}
 
       {close.isSuccess && (
         <div
@@ -470,7 +580,7 @@ export function ConsoleRecon() {
         >
           <Icon name="ph-fill ph-check-circle" size={17} color={C.g} />
           <span style={{ fontSize: 13, lineHeight: 1.45, color: C.gInk }}>
-            Closed. {recon.matched.toLocaleString('en-NG')} members have been told their
+            Closed. {total.toLocaleString('en-NG')} members have been told their
             contribution cleared.
           </span>
         </div>
@@ -493,7 +603,15 @@ export function ConsoleRecon() {
       <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.faint, marginTop: 10, maxWidth: 620 }}>
         {!mayClose
           ? 'Closing a cycle is an approver\u2019s decision. Yours is to clear the rows above; an approver signs off the month.'
-          : `Closing the cycle tells ${recon.matched.toLocaleString('en-NG')} members their ${monthName(cyclePeriod)} contribution cleared.${blocked ? ` It is blocked while ${recon.summary.open} row(s) above are undecided.` : ''}`}
+          : cycleState === 'closed'
+            ? `${monthName(cyclePeriod)} is closed — every member on it was told their contribution cleared.`
+            : !returnArrived
+              ? `${cycleStateWords(cycleState)} — there is nothing to finish and close until the return file arrives.`
+              : !batchReconciled
+                ? 'The return file is in, but the batch has not been reconciled yet — reconcile it on the Monthly schedule screen before this month can be finished.'
+                : recon.summary.open > 0
+                  ? `It is blocked while ${recon.summary.open} row(s) above are undecided — resolve every exception first.`
+                  : `Closing tells all ${total.toLocaleString('en-NG')} members their ${monthName(cyclePeriod)} contribution cleared. This cannot be undone.`}
       </div>
     </>
   )

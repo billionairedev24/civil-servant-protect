@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../../api/auth'
 import { useSponsorDashboard, useSponsors } from '../../api/queries'
 import { sponsorFromDashboard, type Sponsor, type SponsorId } from '../../api/sponsor'
@@ -54,10 +54,31 @@ export function useConsole(): ConsoleCtx {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+/**
+ * The working ministry, remembered across sign-out (workflow proposal,
+ * change 3).
+ *
+ * The choice used to live only in memory and in the `?mda=` address, and
+ * signing out wiped both — so an officer always landed back on the first
+ * ministry alphabetically, whatever they were working on. The address still
+ * wins when it names a ministry (a pasted link must open what it points
+ * at); otherwise the last ministry picked is read back from local storage.
+ * Only the ministry choice is stored here — officer tokens stay in memory,
+ * and sign-out still ends the session.
+ */
+const WORKING_MDA_KEY = 'csp.console.workingMda'
+
 function initialMdaParam(): string | null {
   if (typeof window === 'undefined') return null
-  const val = new URLSearchParams(window.location.search).get('mda')
-  return val && UUID_RE.test(val) ? val : null
+  const param = new URLSearchParams(window.location.search).get('mda')
+  if (param && UUID_RE.test(param)) return param
+  try {
+    const stored = window.localStorage.getItem(WORKING_MDA_KEY)
+    return stored && UUID_RE.test(stored) ? stored : null
+  } catch {
+    // Private mode, or storage refused: the pick just does not survive.
+    return null
+  }
 }
 
 export function ConsoleStateProvider({
@@ -81,6 +102,16 @@ export function ConsoleStateProvider({
   const { data: sponsorList } = useSponsors()
   const sponsors = sponsorList?.sponsors ?? []
   const isBackOffice = session != null && session.sponsorId == null && can('SPONSOR_READ')
+
+  // Remember the pick, so the next sign-in lands where the work was.
+  useEffect(() => {
+    if (!pickedSponsorId) return
+    try {
+      window.localStorage.setItem(WORKING_MDA_KEY, pickedSponsorId)
+    } catch {
+      // Private mode, or storage refused: the pick just does not survive.
+    }
+  }, [pickedSponsorId])
 
   const activeSponsorId = useMemo(() => {
     if (session?.sponsorId) return session.sponsorId

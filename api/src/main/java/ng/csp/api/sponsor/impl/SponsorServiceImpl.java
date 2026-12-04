@@ -874,6 +874,45 @@ public class SponsorServiceImpl implements SponsorService {
           "%d exception(s) still need a decision before this cycle can close.".formatted(open));
     }
 
+    // Closing is permanent and confirms every expected contribution as if the
+    // money arrived, so it is gated on the money, not just on the queue being
+    // empty: the return file must have arrived — a cycle that was only just
+    // sent has zero exceptions and would otherwise close with nothing behind
+    // it — and the deduction batch must have been reconciled against it.
+    var returnedAt =
+        db.sql(
+                """
+                SELECT returned_at FROM collection_cycles
+                 WHERE id = :c AND sponsor_id = :s
+                """)
+            .param("c", cycleId)
+            .param("s", sponsorId)
+            .query((rs, n) -> Rows.instant(rs, "returned_at"))
+            .optional()
+            .orElseThrow(() -> ApiException.notFound("No such cycle."));
+    if (returnedAt == null) {
+      throw ApiException.conflict(
+          "return_not_received",
+          "The return file for this month has not arrived yet — there is nothing to close. Close the month only after the return file is received and reconciled.");
+    }
+    var batchStatus =
+        db.sql(
+                """
+                SELECT status FROM payroll_batches
+                 WHERE cycle_id = :c AND batch_type = 'deduction'
+                 ORDER BY payroll_month DESC, created_at DESC
+                 LIMIT 1
+                """)
+            .param("c", cycleId)
+            .query(String.class)
+            .optional()
+            .orElse(null);
+    if (!"reconciled".equals(batchStatus)) {
+      throw ApiException.conflict(
+          "batch_not_reconciled",
+          "The deduction batch for this month has not been reconciled yet — reconcile it before closing the month.");
+    }
+
     var closed =
         db.sql(
                 """
@@ -1267,7 +1306,8 @@ public class SponsorServiceImpl implements SponsorService {
     return db.sql(
             """
             SELECT a.created_at, a.action, a.subject_type, a.subject_id,
-                   a.actor_role::text AS actor_role, u.full_name AS actor_name
+                   a.actor_role::text AS actor_role, u.full_name AS actor_name,
+                   a.detail->>'origin' AS origin
               FROM audit_log a LEFT JOIN users u ON u.id = a.actor_user_id
              WHERE a.sponsor_id = :s ORDER BY a.created_at DESC LIMIT 100
             """)
@@ -1280,7 +1320,8 @@ public class SponsorServiceImpl implements SponsorService {
                     rs.getString("subject_type"),
                     rs.getString("subject_id"),
                     rs.getString("actor_name"),
-                    rs.getString("actor_role")))
+                    rs.getString("actor_role"),
+                    rs.getString("origin")))
         .list();
   }
 

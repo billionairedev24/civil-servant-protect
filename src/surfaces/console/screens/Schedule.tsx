@@ -1,7 +1,6 @@
 import { friendly } from '../../../api/problems'
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../../../components/Icon'
-import { Pagination } from '../../../components/Pagination'
 import { BatchStatusChart } from '../../../components/charts'
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
@@ -10,18 +9,58 @@ import { FORMAT_NOTES } from '../data'
 import { useConsole } from '../state'
 import { useAuth } from '../../../api/auth'
 import {
-  useAuthoriseBatch, useBuildBatch, useExchanges, useIngestRemittance,
-  useMandateRegister, usePayrollBatch, usePayrollBatches, useReceiveExchangeReturn,
-  useReconcileBatch, useRollFile, useScheduleBatch, useScheduleLoads,
-  useSchemeDashboard, useSponsorDashboard, useSubmitBatch, useUploadSchedule,
+  useAuthoriseBatch, useBuildBatch, useCycles, useExchanges, useMandateRegister,
+  usePayrollBatch, usePayrollBatches, useReceiveExchangeReturn, useReconcileBatch,
+  useRollFile, useScheduleBatch, useScheduleLoads, useSchemeDashboard,
+  useSponsorDashboard, useSubmitBatch, useUploadSchedule,
 } from '../../../api/queries'
-import { dayFirst, monthName, naira, NotLive, periodLabel, useLive } from '../../../api/live'
+import { dayFirst, monthName, naira, NotLive, periodLabel, titleCase, useLive } from '../../../api/live'
 import { downloadCsv, parseSchedule, type ParseResult } from '../../../api/csv'
 import type {
   BatchDetail, BatchLineView, BatchView, DataExchange, IngestResult,
-  MandateRegister, MandateRegisterLine, ScheduleBatch, ScheduleLoad, SchemeDashboard, SponsorSummary,
+  MandateRegister, MandateRegisterLine, ScheduleBatch, ScheduleLoad, SchemeDashboard,
+  SponsorDashboard,
 } from '../../../api/types'
 import { useApi } from '../../../api/provider'
+
+/**
+ * The cycle's state, in plain words.
+ *
+ * The state comes from the record — the app sets it as the month moves
+ * (schedule sent → instruction sent → return received → closed) — never from
+ * a label written into the screen. (The same mapping lives in Recon.tsx for
+ * the reconciliation screen.)
+ */
+function cycleStateWords(state: string | undefined): string {
+  switch (state) {
+    case 'draft':
+      return 'Batch built — schedule not sent yet'
+    case 'sent':
+      return 'Schedule sent — waiting for the payroll batch'
+    case 'awaiting_return':
+      return 'Waiting for the return file'
+    case 'reconciling':
+      return 'Return file received — ready to reconcile'
+    case 'closed':
+      return 'Closed'
+    default:
+      return state ? titleCase(state) : 'No cycle yet'
+  }
+}
+
+/**
+ * The upload result, in the one meaning of "matched" the console uses: the
+ * full amount arrived. `posted` counts every line that received money —
+ * matched in full plus partial — so the matched-in-full count is posted less
+ * partial, and the banner says so rather than counting the partial line as
+ * a match as well. (The same wording lives in Money.tsx for the Remittances
+ * page.)
+ */
+export function ingestResultBanner(result: IngestResult): string {
+  const matchedInFull = Math.max(0, result.posted - result.partial)
+  const lines = result.posted === 1 ? '1 line received money' : `${result.posted} lines received money`
+  return `Return file received — ${lines}: ${matchedInFull} matched in full, ${result.partial} partial, ${result.rejected} rejected, ${result.exceptions} exception(s).`
+}
 
 /**
  * The monthly deduction schedule — the thing this whole product exists to send.
@@ -30,29 +69,31 @@ import { useApi } from '../../../api/provider'
  * anywhere in this rail, and that single fact shapes every timeline in the app.
  */
 export function ConsoleSchedule() {
-  const { profile, format, activeSponsorId, sponsors, isBackOffice, selectSponsor, set } = useConsole()
+  const { profile, format, activeSponsorId, set } = useConsole()
   const { can, session } = useAuth()
   const { data: dash } = useLive(useSponsorDashboard(activeSponsorId || undefined))
   const { data: scheme, failed: schemeFailed } = useLive(useSchemeDashboard())
   const isOps = session?.role === 'csp_admin'
 
-  const mdaOptions = isOps
-    ? (scheme?.sponsors.map((s) => s.sponsor.name) ?? [])
-    : isBackOffice && sponsors.length > 0
-      ? sponsors.map((s) => s.name)
-      : (dash ? [dash.sponsor.name] : [])
-  const [mdaChoice, setMdaChoice] = useState('')
-  const selectedMda = mdaOptions.includes(mdaChoice) ? mdaChoice : (mdaOptions[0] ?? '')
-  const oversightSponsorId = isOps
-    ? (activeSponsorId || scheme?.sponsors.find((s) => s.sponsor.name === selectedMda)?.sponsor.id || '')
-    : (dash?.sponsor.id ?? '')
+  // One ministry picker, in the shell (change 20): this screen reads the
+  // working MDA from the sidebar and keeps no dropdown of its own. The
+  // register and the batch below are for that MDA — change it in the
+  // sidebar, and this screen follows. The name comes from the dashboard
+  // when it has loaded, else from the scheme overview.
+  const oversightSponsorId = activeSponsorId
+  const mda = dash?.sponsor.name
+    ?? scheme?.sponsors.find((s) => s.sponsor.id === activeSponsorId)?.sponsor.name
+    ?? ''
   const { data: batchList, failed: batchesFailed } = useLive(usePayrollBatches(oversightSponsorId))
-  const { data: exchangeList } = useLive(useExchanges(oversightSponsorId))
   const file = useRef<HTMLInputElement>(null)
   const [parsed, setParsed] = useState<ParseResult | null>(null)
   const [filename, setFilename] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
   const [batchId, setBatchId] = useState<string | null>(null)
+  // What the last schedule send did, in plain words, and which month it was
+  // for — the next step hangs off this, not off the progress bar.
+  const [sendResult, setSendResult] = useState<string | null>(null)
+  const [sentPeriod, setSentPeriod] = useState<string | null>(null)
 
   const upload = useUploadSchedule(oversightSponsorId)
   const batch = useScheduleBatch(oversightSponsorId, batchId)
@@ -67,25 +108,16 @@ export function ConsoleSchedule() {
     setParsed(null)
     setFilename('')
     setBatchId(null)
+    setSendResult(null)
+    setSentPeriod(null)
   }, [activeSponsorId])
 
-  const selectMda = (mdaName: string) => {
-    setMdaChoice(mdaName)
-    setPickedBatchId(null)
-    const found =
-      scheme?.sponsors.find((s) => s.sponsor.name === mdaName)?.sponsor.id ??
-      sponsors.find((s) => s.name === mdaName)?.id
-    if (found) selectSponsor(found)
-  }
-
-  const mda = isOps ? selectedMda : (dash?.sponsor.name ?? '')
   const selectedBatchId = pickedBatchId ?? batchList?.batches[0]?.batchId ?? null
   const { data: batchDetail } = useLive(usePayrollBatch(oversightSponsorId, selectedBatchId))
   const { data: register } = useLive(useMandateRegister(oversightSponsorId, mda))
   const build = useBuildBatch(oversightSponsorId)
   const authorise = useAuthoriseBatch(oversightSponsorId)
   const submit = useSubmitBatch(oversightSponsorId)
-  const ingest = useIngestRemittance(oversightSponsorId)
   const exchangeReturn = useReceiveExchangeReturn(oversightSponsorId)
   const reconcile = useReconcileBatch(oversightSponsorId)
 
@@ -119,9 +151,6 @@ export function ConsoleSchedule() {
     return (
       <ScheduleOversight
         scheme={scheme}
-        mdaOptions={mdaOptions}
-        selectedMda={selectedMda}
-        onSelectMda={selectMda}
         batches={batchList?.batches}
         batchesFailed={batchesFailed}
         selectedBatchId={selectedBatchId}
@@ -143,6 +172,27 @@ export function ConsoleSchedule() {
 
   // A preparer prepares. Sending is theirs; approving the cycle is not.
   const maySend = can('SCHEDULE_UPLOAD')
+  const mayBuild = can('BATCH_BUILD')
+
+  // From a sent schedule to the batch panel: the month is already chosen,
+  // so the officer lands on the panel with that month filled in.
+  const buildForMonth = (period: string) => {
+    setMonth(period.slice(0, 7))
+    document.getElementById('payroll-batch-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  // Picking a batch from a list opens it in the panel below — and takes the
+  // officer there, so the pick is visible rather than silent.
+  const openBatch = (batchId: string) => {
+    setPickedBatchId(batchId)
+    document.getElementById('payroll-batch-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  // The batch for the month the schedule was just sent for, if one was
+  // already built: the next step is opening it, not building another.
+  const sentBatch = sentPeriod
+    ? batchList?.batches.find((b) => b.payrollMonth.slice(0, 7) === sentPeriod) ?? null
+    : null
 
   /* Parsed here rather than posted as a file, because the officer should see
      what we read before eight thousand salaries are changed by it — which
@@ -151,6 +201,8 @@ export function ConsoleSchedule() {
     setProblem(null)
     setParsed(null)
     setBatchId(null)
+    setSendResult(null)
+    setSentPeriod(null)
     setFilename(chosen.name)
     try {
       setParsed(parseSchedule(await chosen.text()))
@@ -172,7 +224,17 @@ export function ConsoleSchedule() {
         filename: filename || 'schedule.csv',
         rows: parsed.rows,
       },
-      { onSuccess: (result) => setBatchId(result.batchId) },
+      {
+        onSuccess: (result) => {
+          setBatchId(result.batchId)
+          const period = next.toISOString().slice(0, 7)
+          setSentPeriod(period)
+          const totalMinor = parsed.rows.reduce((sum, r) => sum + r.amountMinor, 0)
+          setSendResult(
+            `${periodLabel(`${period}-01`)} schedule sent — ${result.rowCount.toLocaleString('en-NG')} members, ${naira(totalMinor)}.`,
+          )
+        },
+      },
     )
   }
 
@@ -295,7 +357,7 @@ export function ConsoleSchedule() {
               onClick={send}
             >
               <Icon name="ph ph-paper-plane-tilt" size={17} />
-              {upload.isPending ? 'Sending…' : `Send to ${profile.destShort}`}
+              {upload.isPending ? 'Sending…' : `Send the schedule to ${profile.destShort}`}
             </button>
             <button
               type="button"
@@ -322,6 +384,48 @@ export function ConsoleSchedule() {
           </div>
           )}
 
+          {/* The send's result, on this screen, with its next step: a sent
+              schedule is step 1 of the month, and step 2 is the payroll
+              batch. The button below goes there with the month already
+              chosen — a sent schedule used to end in a progress bar and file
+              downloads, with nowhere to go next. */}
+          {sendResult && sentPeriod && (
+            <div
+              role="status"
+              style={{ marginTop: 12, padding: '12px 13px', borderRadius: 10, border: `1px solid ${C.gBorder}`, background: C.gTint }}
+            >
+              <div style={{ fontSize: 13.5, fontWeight: 600, color: C.gd }}>{sendResult}</div>
+              <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.mut, marginTop: 4 }}>
+                {sentBatch
+                  ? `The ${periodLabel(`${sentPeriod}-01`)} batch is already built — ${sentBatch.status}.`
+                  : `Next: build the ${periodLabel(`${sentPeriod}-01`)} payroll batch.`}
+              </div>
+              {sentBatch ? (
+                <button
+                  type="button"
+                  className="btn btn-md btn-secondary"
+                  style={{ height: 42, gap: 8, marginTop: 10 }}
+                  onClick={() => openBatch(sentBatch.batchId)}
+                >
+                  Open the {periodLabel(`${sentPeriod}-01`)} batch
+                </button>
+              ) : mayBuild ? (
+                <button
+                  type="button"
+                  className="btn btn-md btn-primary"
+                  style={{ height: 42, gap: 8, marginTop: 10 }}
+                  onClick={() => buildForMonth(sentPeriod)}
+                >
+                  Build the {periodLabel(`${sentPeriod}-01`)} payroll batch
+                </button>
+              ) : (
+                <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint, marginTop: 8 }}>
+                  Building the batch is a preparer&apos;s job — an approver picks it up from there.
+                </div>
+              )}
+            </div>
+          )}
+
           {upload.isError && (
             <Problem
               message={
@@ -346,132 +450,304 @@ export function ConsoleSchedule() {
       {/* The monthly payroll batch: build, authorise, submit, remittance, reconcile.
           The schedule above is a file that goes out; this is the batch that
           decides what payroll deducts, and it runs on maker–checker. */}
-      <ScheduleHistory key={dash.sponsor.id} sponsorId={dash.sponsor.id} />
-      <PayrollBatchPanel
+      <MonthTimeline
+        key={dash.sponsor.id}
         sponsorId={dash.sponsor.id}
-        sponsors={sponsors}
-        isBackOffice={isBackOffice}
-        selectSponsor={selectSponsor}
-        month={month}
-        setMonth={setMonth}
-        mdas={mdaOptions}
-        mda={mda}
-        setMda={selectMda}
-        register={register}
+        latestCycle={dash.cycle}
+        batches={batchList?.batches}
         selectedBatchId={selectedBatchId}
-        onSelectBatch={setPickedBatchId}
-        detail={batchDetail}
-        build={build}
-        authorise={authorise}
-        submit={submit}
-        ingest={ingest}
-        exchangeReturn={exchangeReturn}
-        reconcile={reconcile}
-        batchProblem={batchProblem}
-        setBatchProblem={setBatchProblem}
+        onSelectBatch={openBatch}
+        onBuildBatchForMonth={mayBuild ? buildForMonth : undefined}
       />
+      <div id="payroll-batch-panel">
+        <PayrollBatchPanel
+          sponsorId={dash.sponsor.id}
+          month={month}
+          setMonth={setMonth}
+          mda={mda}
+          register={register}
+          selectedBatchId={selectedBatchId}
+          onSelectBatch={setPickedBatchId}
+          detail={batchDetail}
+          build={build}
+          authorise={authorise}
+          submit={submit}
+          exchangeReturn={exchangeReturn}
+          reconcile={reconcile}
+          batchProblem={batchProblem}
+          setBatchProblem={setBatchProblem}
+        />
+      </div>
 
-      <DataExchangeLog exchanges={exchangeList?.exchanges} mdaName={mda} />
       <div style={{ marginTop: 14 }}>
         <BatchStatusChart sponsorId={dash.sponsor.id} />
       </div>
-
-      <BatchHistory batches={batchList?.batches} onSelectBatch={setPickedBatchId} selectedBatchId={selectedBatchId} />
 
     </>
   )
 }
 
 /**
- * Every schedule sent, newest first — the shared home for an upload.
+ * One timeline per month — the single list the Schedule screen keeps.
  *
- * The upload answers with a batch to watch, but that reference lived only in
- * the uploader's session: send() keeps it in a useState, and the status query
- * only fires while that state is set. So a schedule Amina sent was invisible
- * to operations — and to the next shift — until this list existed. Each row
- * opens the load's progress and, once complete, its signed record, through
- * the same reads the uploader's own flow uses. Any role that may read this
- * sponsor may open any row; the list itself is polled, so a schedule sent
- * in another session appears here within a minute.
+ * Schedule history, batch history and the exchange log were three lists of
+ * the same month, with different counts and no bridge between them: a sent
+ * schedule never appeared in the batch history, and the exchange log showed
+ * two rows per batch once money came back. This merges them into one card
+ * per month, newest first, with the seven steps of the month in order —
+ * schedule sent → batch built → authorised → instruction sent → return
+ * received → reconciled → cycle closed — each with what that step knows
+ * (who, when, how much), and the next step named where the month stands.
+ * The latest month is open; earlier months open on click. Picking a
+ * schedule step shows its load progress and signed record; picking the
+ * batch step opens the batch in the panel below.
  */
-function ScheduleHistory({ sponsorId }: { sponsorId: string }) {
-  const { data: list, failed } = useLive(useScheduleLoads(sponsorId))
-  const [pickedId, setPickedId] = useState<string | null>(null)
-  const { data: load } = useLive(useScheduleBatch(sponsorId, pickedId))
+function MonthTimeline(props: {
+  sponsorId: string
+  latestCycle: SponsorDashboard['cycle']
+  batches: BatchView[] | undefined
+  selectedBatchId: string | null
+  onSelectBatch: (batchId: string) => void
+  onBuildBatchForMonth?: (period: string) => void
+}) {
+  const { sponsorId, latestCycle, batches, selectedBatchId, onSelectBatch, onBuildBatchForMonth } = props
+  const { data: loads, failed: loadsFailed } = useLive(useScheduleLoads(sponsorId))
+  const { data: cycleList } = useLive(useCycles(sponsorId))
+  const { data: exchangeList } = useLive(useExchanges(sponsorId))
+  const [expandedMonth, setExpandedMonth] = useState<string | null>(null)
+  const [pickedScheduleId, setPickedScheduleId] = useState<string | null>(null)
+  const { data: pickedLoad } = useLive(useScheduleBatch(sponsorId, pickedScheduleId))
   if (!sponsorId) return null
-  const schedules = list?.schedules
+
+  // The months this sponsor has any record of, newest first: a month
+  // appears from its schedule, its batch, or its cycle — whichever came
+  // first — so a sent schedule with no batch yet still has a card.
+  const months = Array.from(
+    new Set([
+      ...(loads?.schedules.map((s) => s.period.slice(0, 7)) ?? []),
+      ...(batches?.map((b) => b.payrollMonth.slice(0, 7)) ?? []),
+      ...(cycleList?.cycles.map((c) => c.period.slice(0, 7)) ?? []),
+    ]),
+  )
+    .sort()
+    .reverse()
+  const openMonth = expandedMonth ?? months[0] ?? null
 
   return (
     <Panel pad={18} style={{ marginTop: 14 }}>
-      <Kicker size={9.5}>SCHEDULE HISTORY · SENT SCHEDULES</Kicker>
+      <Kicker size={9.5}>MONTH TIMELINE · ONE LIST PER MONTH</Kicker>
       <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 6, maxWidth: 640 }}>
-        Every schedule sent for this sponsor, newest first — including one another officer sent. Pick one to see its load progress and signed record.
+        One month, one list: the schedule that went out, the batch that was built from it, the instruction that was
+        sent, the return that came back, and whether the month is finished. The latest month is open; earlier months
+        open on click.
       </div>
-      {schedules === undefined && !failed && (
-        <div style={{ fontSize: 13, color: C.mut, marginTop: 8 }}>Loading the history…</div>
+      {loads === undefined && !loadsFailed && (
+        <div style={{ fontSize: 13, color: C.mut, marginTop: 8 }}>Loading the months…</div>
       )}
-      {failed && <NotLive what="This history" />}
-      {schedules !== undefined && schedules.length === 0 && (
+      {loadsFailed && <NotLive what="This timeline" />}
+      {loads !== undefined && months.length === 0 && (
         <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>
-          No schedules sent yet. One appears here the moment an officer sends it — and stays here for every officer who may read this sponsor.
+          No months yet. Send a schedule from the top of this screen and the month appears here — and stays here for
+          every officer who may read this sponsor.
         </div>
       )}
-      {schedules !== undefined && schedules.length > 0 && (
-        <div style={{ display: 'flex', flexDirection: 'column', marginTop: 6 }}>
-          {schedules.map((s: ScheduleLoad) => (
+      {months.map((monthKey) => {
+        const period = `${monthKey}-01`
+        const load = loads?.schedules.find((s) => s.period.slice(0, 7) === monthKey)
+        const batch = batches?.find((b) => b.payrollMonth.slice(0, 7) === monthKey && b.batchType === 'deduction')
+        const cycle = cycleList?.cycles.find((c) => c.period.slice(0, 7) === monthKey)
+        const inbound = exchangeList?.exchanges.find(
+          (e) => e.direction === 'inbound' && e.period.slice(0, 7) === monthKey,
+        )
+        const isOpen = openMonth === monthKey
+        const stateWords = cycleStateWords(cycle?.state)
+        const steps = monthSteps({ monthKey, period, load, batch, cycle, inbound, latestCycle })
+        const nextStep = steps.find((s) => s.state === 'current')
+        return (
+          <div key={monthKey} style={{ borderTop: `1px solid ${C.line7}`, marginTop: 12, paddingTop: 12 }}>
             <button
-              key={s.batchId}
               type="button"
-              onClick={() => setPickedId(s.batchId)}
-              title="Open this schedule's load progress and signed record"
+              onClick={() => setExpandedMonth(isOpen ? null : monthKey)}
+              aria-expanded={isOpen}
               style={{
                 display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap',
-                padding: '12px 0', borderBottom: `1px solid ${C.line7}`,
-                background: 'none', borderTop: 'none', borderLeft: 'none', borderRight: 'none',
-                cursor: 'pointer', textAlign: 'left', width: '100%',
-                outline: pickedId === s.batchId ? `2px solid ${C.g}` : 'none',
-                outlineOffset: -2, borderRadius: 6,
+                background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left',
+                width: '100%', padding: 0,
               }}
             >
-              <div style={{ flex: 1, minWidth: 150 }}>
-                <div style={{ fontSize: 14, fontWeight: 600 }}>
-                  {periodLabel(s.period)} · {s.filename ?? 'schedule.csv'}
+              <div style={{ flex: 1, minWidth: 170 }}>
+                <div style={{ fontSize: 14.5, fontWeight: 700 }}>
+                  {periodLabel(period)} · {stateWords}
                 </div>
                 <div style={{ fontSize: 12, color: C.faint, marginTop: 2 }}>
-                  {s.uploadedBy ? `sent by ${s.uploadedBy} · ` : ''}created {dayFirst(s.createdAt)}
+                  {batch
+                    ? `${batch.lineCount.toLocaleString('en-NG')} members · ${naira(batch.totalAmountMinor)} · batch ${batch.status}`
+                    : load
+                      ? `${load.rowCount.toLocaleString('en-NG')} rows scheduled · no batch yet`
+                      : 'Nothing sent yet for this month.'}
+                  {nextStep ? ` · Next: ${nextStep.title.toLowerCase()}` : ''}
                 </div>
               </div>
-              <div style={{ minWidth: 90 }}>
-                <div style={{ fontSize: 13.5, fontWeight: 600 }}>{s.rowCount.toLocaleString('en-NG')} rows</div>
-                <div style={{ fontSize: 12, color: C.mut, marginTop: 1 }}>
-                  {s.loadedCount.toLocaleString('en-NG')} loaded of {s.stagedCount.toLocaleString('en-NG')}
-                </div>
-              </div>
-              <span
-                style={{
-                  flex: 'none', fontSize: 12, fontWeight: 600,
-                  color: s.state === 'failed' ? C.clay : C.gd,
-                  background: s.state === 'failed' ? C.clayBg : C.gTint,
-                  border: `1px solid ${s.state === 'failed' ? C.clayBorder2 : C.gBorder}`,
-                  borderRadius: 99, padding: '3px 10px',
-                }}
-              >
-                {s.state}
-              </span>
+              <Icon name={isOpen ? 'ph ph-caret-up' : 'ph ph-caret-down'} size={16} color={C.mut} />
             </button>
-          ))}
-        </div>
-      )}
-
-      {pickedId !== null && load === undefined && (
-        <div style={{ fontSize: 13, color: C.mut, marginTop: 16 }}>Loading the schedule…</div>
-      )}
-      {load && <BatchProgress batch={load} />}
-      {load?.state === 'complete' && pickedId && (
-        <RollFilePanel sponsorId={sponsorId} batchId={pickedId} />
-      )}
+            {isOpen && (
+              <div style={{ marginTop: 10 }}>
+                {steps.map((step, i) => (
+                  <div
+                    key={step.title}
+                    style={{ display: 'flex', gap: 11, padding: '9px 0', borderTop: i === 0 ? 'none' : `1px solid ${C.line7}` }}
+                  >
+                    <span
+                      style={{
+                        flex: 'none', width: 20, height: 20, borderRadius: '50%', marginTop: 1,
+                        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                        fontSize: 11, fontWeight: 700,
+                        background: step.state === 'done' ? C.g : step.state === 'current' ? C.ochreBg : C.white,
+                        color: step.state === 'done' ? C.white : step.state === 'current' ? C.ochreInk : C.faint,
+                        border: `1.5px solid ${step.state === 'done' ? C.g : step.state === 'current' ? C.ochreBorder : C.line}`,
+                      }}
+                    >
+                      {step.state === 'done' ? '✓' : i + 1}
+                    </span>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: 13.5, fontWeight: step.state === 'todo' ? 500 : 600, color: step.state === 'todo' ? C.mut : C.ink }}>
+                        {step.title}
+                      </div>
+                      <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.mut, marginTop: 1 }}>{step.detail}</div>
+                      {step.action && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-secondary"
+                          style={{ height: 38, gap: 7, marginTop: 8 }}
+                          onClick={step.action.onClick}
+                        >
+                          {step.action.label}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+                {pickedScheduleId !== null && load?.batchId === pickedScheduleId && (
+                  <>
+                    {pickedLoad === undefined && (
+                      <div style={{ fontSize: 13, color: C.mut, marginTop: 12 }}>Loading the schedule…</div>
+                    )}
+                    {pickedLoad && <BatchProgress batch={pickedLoad} />}
+                    {pickedLoad?.state === 'complete' && (
+                      <RollFilePanel sponsorId={sponsorId} batchId={pickedScheduleId} />
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        )
+      })}
     </Panel>
   )
+
+  function monthSteps(args: {
+    monthKey: string
+    period: string
+    load: ScheduleLoad | undefined
+    batch: BatchView | undefined
+    cycle: { state: string } | undefined
+    inbound: DataExchange | undefined
+    latestCycle: SponsorDashboard['cycle']
+  }): { title: string; detail: string; state: 'done' | 'current' | 'todo'; action?: { label: string; onClick: () => void } }[] {
+    const { monthKey, period, load, batch, cycle, inbound, latestCycle } = args
+    const monthLabel = periodLabel(period)
+    const batchStatus = batch?.status ?? null
+    const authorised = batchStatus !== null && batchStatus !== 'draft'
+    const submitted = batch?.submittedAt != null
+    const returnReceived =
+      cycle?.state === 'reconciling' || cycle?.state === 'closed' || inbound !== undefined
+    const reconciled = batchStatus === 'reconciled'
+    const closed = cycle?.state === 'closed'
+    const returnedAt =
+      latestCycle?.period.slice(0, 7) === monthKey ? latestCycle.returnedAt : null
+
+    const steps: { title: string; detail: string; state: 'done' | 'current' | 'todo'; action?: { label: string; onClick: () => void } }[] = [
+      {
+        title: 'Schedule sent',
+        detail: load
+          ? `${load.filename ?? 'schedule.csv'} · sent by ${load.uploadedBy ?? 'an officer'} · ${dayFirst(load.createdAt)} · ${load.rowCount.toLocaleString('en-NG')} rows · ${load.loadedCount.toLocaleString('en-NG')} loaded`
+          : 'No schedule sent yet — send it from the top of this screen.',
+        state: load ? 'done' : 'todo',
+        action: load
+          ? {
+              label: pickedScheduleId === load.batchId ? 'Hide the load' : 'Open the load and signed record',
+              onClick: () => setPickedScheduleId(pickedScheduleId === load.batchId ? null : load.batchId),
+            }
+          : undefined,
+      },
+      {
+        title: 'Payroll batch built',
+        detail: batch
+          ? `${batch.lineCount.toLocaleString('en-NG')} members · ${naira(batch.totalAmountMinor)} · built ${dayFirst(batch.createdAt)}${batch.batchId === selectedBatchId ? ' · open in the panel below' : ''}`
+          : load
+            ? 'Not built yet.'
+            : 'Not built yet — the batch is built from the mandate register, once the schedule is sent.',
+        state: batch ? 'done' : 'todo',
+        action: batch
+          ? { label: 'Open the batch in the panel below', onClick: () => onSelectBatch(batch.batchId) }
+          : onBuildBatchForMonth
+            ? { label: `Build the ${monthLabel} payroll batch`, onClick: () => onBuildBatchForMonth(monthKey) }
+            : undefined,
+      },
+      {
+        title: 'Batch authorised',
+        detail: authorised
+          ? 'Authorised — ready to send.'
+          : batch
+            ? 'Waiting for authorisation.'
+            : 'Waiting for the batch to be built.',
+        state: authorised ? 'done' : 'todo',
+      },
+      {
+        title: 'Deduction instruction sent',
+        detail: submitted
+          ? `Sent ${dayFirst(batch?.submittedAt ?? null)} — waiting for the return file.`
+          : 'Not sent yet.',
+        state: submitted ? 'done' : 'todo',
+      },
+      {
+        title: 'Return file received',
+        detail: returnReceived
+          ? [
+              returnedAt ? `Received ${dayFirst(returnedAt)}` : null,
+              inbound ? `${naira(inbound.totalMinor)} received · ${inbound.lineCount} lines` : null,
+              'Ready to reconcile.',
+            ]
+              .filter(Boolean)
+              .join(' · ')
+          : 'Waiting for the return file.',
+        state: returnReceived ? 'done' : 'todo',
+      },
+      {
+        title: 'Batch reconciled',
+        detail: reconciled
+          ? 'Reconciled — every line accounted for.'
+          : returnReceived
+            ? 'Not reconciled yet.'
+            : 'Waiting for the return file.',
+        state: reconciled ? 'done' : 'todo',
+      },
+      {
+        title: 'Cycle closed',
+        detail: closed
+          ? 'Closed — every member was told their contribution cleared.'
+          : reconciled
+            ? 'Ready to finish and close — see the Reconciliation screen.'
+            : 'Not closed yet.',
+        state: closed ? 'done' : 'todo',
+      },
+    ]
+    // The first step not done is the month's next step.
+    const firstTodo = steps.findIndex((s) => s.state === 'todo')
+    if (firstTodo >= 0) steps[firstTodo].state = 'current'
+    return steps
+  }
 }
 
 /**
@@ -490,9 +766,6 @@ function ScheduleHistory({ sponsorId }: { sponsorId: string }) {
  */
 function ScheduleOversight(props: {
   scheme: SchemeDashboard
-  mdaOptions: string[]
-  selectedMda: string
-  onSelectMda: (mda: string) => void
   batches: BatchView[] | undefined
   batchesFailed: boolean
   selectedBatchId: string | null
@@ -502,9 +775,12 @@ function ScheduleOversight(props: {
   sponsorId: string
 }) {
   const { api } = useApi()
-  const { scheme, mdaOptions, selectedMda, onSelectMda, batches, batchesFailed, selectedBatchId, onSelectBatch, detail, register, sponsorId } = props
+  const { scheme, batches, batchesFailed, selectedBatchId, onSelectBatch, detail, register, sponsorId } = props
   const [instructionProblem, setInstructionProblem] = useState<string | null>(null)
-  const inspected = scheme.sponsors.find((s) => s.sponsor.name === selectedMda) ?? null
+  // The MDA under inspection is the working MDA, picked in the sidebar
+  // (change 20) — this view keeps no dropdown of its own, so the sidebar
+  // picker and this screen can never disagree about which MDA is open.
+  const inspected = scheme.sponsors.find((s) => s.sponsor.id === sponsorId) ?? null
   const batch = detail?.batch ?? null
   const steps = ['draft', 'authorised', 'submitted', 'remitted', 'reconciled'] as const
   const stepIndex = batch === null ? -1 : steps.indexOf(batch.status)
@@ -584,22 +860,10 @@ function ScheduleOversight(props: {
 
       <Panel pad={18} style={{ marginTop: 14 }}>
         <Kicker size={9.5}>MDA · UNDER INSPECTION</Kicker>
-        <div style={{ fontSize: 16, fontWeight: 700, marginTop: 8 }}>One MDA at a time</div>
+        <div style={{ fontSize: 16, fontWeight: 700, marginTop: 8 }}>{inspected?.sponsor.name ?? 'No MDA selected'}</div>
         <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 6, maxWidth: 640 }}>
-          Pick the MDA to inspect — its batches, its mandate register, its instruction file. The list is every sponsor in the scheme, from the operations dashboard.
+          One MDA at a time — its batches, its mandate register, its instruction file. The MDA is the working MDA, picked in the sidebar; change it there to inspect another.
         </div>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 600, color: C.mut, marginTop: 14, maxWidth: 420 }}>
-          MDA
-          <select
-            value={selectedMda}
-            onChange={(e) => onSelectMda(e.target.value)}
-            style={{ height: 46, padding: '0 10px', borderRadius: 8, border: `1px solid ${C.line}`, fontSize: 14, background: C.white, color: C.ink }}
-          >
-            {mdaOptions.map((name) => (
-              <option key={name} value={name}>{name}</option>
-            ))}
-          </select>
-        </label>
 
         {inspected === null && (
           <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 12 }}>
@@ -610,7 +874,7 @@ function ScheduleOversight(props: {
           <>
             <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 12 }}>
               {inspected.cycle
-                ? `${periodLabel(inspected.cycle.period)} cycle, ${inspected.cycle.state} · ${inspected.cycle.scheduledCount.toLocaleString('en-NG')} scheduled · ${naira(inspected.cycle.scheduledMinor)}${inspected.cycle.sentAt ? ` · sent ${dayFirst(inspected.cycle.sentAt)}` : ''}${inspected.cycle.returnedAt ? ` · return file received ${dayFirst(inspected.cycle.returnedAt)}` : ''}`
+                ? `${periodLabel(inspected.cycle.period)} cycle, ${cycleStateWords(inspected.cycle.state)} · ${inspected.cycle.scheduledCount.toLocaleString('en-NG')} scheduled · ${naira(inspected.cycle.scheduledMinor)}${inspected.cycle.sentAt ? ` · sent ${dayFirst(inspected.cycle.sentAt)}` : ''}${inspected.cycle.returnedAt ? ` · return file received ${dayFirst(inspected.cycle.returnedAt)}` : ''}`
                 : 'No cycle has been sent yet for this MDA.'}
             </div>
             <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 4 }}>
@@ -622,59 +886,22 @@ function ScheduleOversight(props: {
               <BatchStatusChart sponsorId={sponsorId} />
             </div>
 
-            <Kicker size={9.5} style={{ marginTop: 20 }}>PAYROLL BATCHES · READ-ONLY</Kicker>
-            {batches === undefined && !batchesFailed && (
-              <div style={{ fontSize: 13, color: C.mut, marginTop: 8 }}>Loading the batches…</div>
-            )}
+            {/* The month timeline is the one list here too, read-only for
+                operations: it replaces the separate batch list and schedule
+                history. Picking a batch step opens the batch detail below.
+                Keyed by sponsor: a picked schedule belongs to one MDA, and
+                the status endpoint loads by batch id alone — remounting on
+                an MDA change drops the pick rather than opening the last
+                MDA's load under the new one. */}
             {batchesFailed && <NotLive what="This sponsor's batches" />}
-            {batches !== undefined && batches.length === 0 && (
-              <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>
-                No payroll batches yet for this MDA. A batch appears here once the sponsor's officers build one — operations does not build them.
-              </div>
-            )}
-            {batches !== undefined && batches.length > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', marginTop: 6 }}>
-                {batches.map((b) => (
-                  <button
-                    key={b.batchId}
-                    type="button"
-                    onClick={() => onSelectBatch(b.batchId)}
-                    title="Open this batch below"
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap',
-                      padding: '12px 0', borderBottom: `1px solid ${C.line7}`,
-                      background: 'none', borderTop: 'none', borderLeft: 'none', borderRight: 'none',
-                      cursor: 'pointer', textAlign: 'left', width: '100%',
-                      outline: selectedBatchId === b.batchId ? `2px solid ${C.g}` : 'none',
-                      outlineOffset: -2, borderRadius: 6,
-                    }}
-                  >
-                    <div style={{ flex: 1, minWidth: 150 }}>
-                      <div style={{ fontSize: 14, fontWeight: 600 }}>
-                        {periodLabel(b.payrollMonth)} · {b.batchType === 'reversal' ? 'Reversal' : 'Deduction'}
-                      </div>
-                      <div style={{ fontSize: 12, color: C.faint, marginTop: 2 }}>
-                        {b.mda}
-                        {b.reversalOf ? ` · reverses ${b.reversalOf.slice(0, 8)}…` : ''}
-                        {b.submittedAt ? ` · sent ${dayFirst(b.submittedAt)}` : ` · created ${dayFirst(b.createdAt)}`}
-                      </div>
-                    </div>
-                    <div style={{ minWidth: 90 }}>
-                      <div style={{ fontSize: 13.5, fontWeight: 600 }}>{b.lineCount.toLocaleString('en-NG')} members</div>
-                      <div style={{ fontSize: 12, color: C.mut, marginTop: 1 }}>{naira(b.totalAmountMinor)}</div>
-                    </div>
-                    <span
-                      style={{
-                        flex: 'none', fontSize: 12, fontWeight: 600, color: C.gd,
-                        background: C.gTint, border: `1px solid ${C.gBorder}`, borderRadius: 99, padding: '3px 10px',
-                      }}
-                    >
-                      {b.status}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
+            <MonthTimeline
+              key={sponsorId}
+              sponsorId={sponsorId}
+              latestCycle={inspected.cycle}
+              batches={batches}
+              selectedBatchId={selectedBatchId}
+              onSelectBatch={onSelectBatch}
+            />
 
             {selectedBatchId !== null && batch === null && (
               <div style={{ fontSize: 13, color: C.mut, marginTop: 16 }}>Loading the batch…</div>
@@ -683,7 +910,8 @@ function ScheduleOversight(props: {
               <div style={{ marginTop: 20, paddingTop: 16, borderTop: `1px solid ${C.line7}` }}>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
                   <div style={{ fontSize: 15, fontWeight: 700 }}>
-                    {periodLabel(batch.payrollMonth)} · {batch.mda}
+                    {periodLabel(batch.payrollMonth)} · {batch.mda} · {naira(batch.totalAmountMinor)}
+                    {batch.batchType === 'reversal' ? ' · Reversal' : ''}
                   </div>
                   <span
                     style={{
@@ -812,12 +1040,6 @@ function ScheduleOversight(props: {
           </>
         )}
       </Panel>
-
-      {/* Keyed by sponsor: a picked schedule belongs to one MDA, and the
-          status endpoint loads by batch id alone — remounting on an MDA
-          change drops the pick rather than opening the last MDA's load
-          under the new one. */}
-      <ScheduleHistory key={sponsorId} sponsorId={sponsorId} />
     </>
   )
 }
@@ -839,14 +1061,9 @@ function ScheduleOversight(props: {
  */
 function PayrollBatchPanel(props: {
   sponsorId: string
-  sponsors: SponsorSummary[]
-  isBackOffice: boolean
-  selectSponsor: (id: string) => void
   month: string
   setMonth: (month: string) => void
-  mdas: string[]
   mda: string
-  setMda: (mda: string) => void
   register: { mandates: MandateRegisterLine[] } | undefined
   selectedBatchId: string | null
   onSelectBatch: (batchId: string) => void
@@ -854,7 +1071,6 @@ function PayrollBatchPanel(props: {
   build: ReturnType<typeof useBuildBatch>
   authorise: ReturnType<typeof useAuthoriseBatch>
   submit: ReturnType<typeof useSubmitBatch>
-  ingest: ReturnType<typeof useIngestRemittance>
   exchangeReturn: ReturnType<typeof useReceiveExchangeReturn>
   reconcile: ReturnType<typeof useReconcileBatch>
   batchProblem: string | null
@@ -862,14 +1078,17 @@ function PayrollBatchPanel(props: {
 }) {
   const { can, session } = useAuth()
   const { api } = useApi()
+  const { go } = useConsole()
   const {
-    sponsorId, sponsors, isBackOffice, selectSponsor,
-    month, setMonth, mdas, mda, setMda, register, selectedBatchId, onSelectBatch, detail,
-    build, authorise, submit, ingest, exchangeReturn, reconcile, batchProblem, setBatchProblem,
+    sponsorId,
+    month, setMonth, mda, register, selectedBatchId, onSelectBatch, detail,
+    build, authorise, submit, exchangeReturn, reconcile, batchProblem, setBatchProblem,
   } = props
-  const remittanceFile = useRef<HTMLInputElement>(null)
-  const [remittanceName, setRemittanceName] = useState('')
-  const [ingestResult, setIngestResult] = useState<IngestResult | null>(null)
+  // What the last action on this batch did, in plain words, keyed by the
+  // batch it belongs to: switching to another batch hides a stale result
+  // rather than letting it describe the wrong month.
+  const [batchResult, setBatchResult] = useState<{ batchId: string; text: string } | null>(null)
+  const [ingestResult, setIngestResult] = useState<{ batchId: string; result: IngestResult } | null>(null)
   // The batch this panel just reconciled, by id. The reconcile call answers
   // with the batch's new status, and the header badge shows that answer at
   // once instead of waiting on the detail refetch behind it: a refetch that
@@ -889,11 +1108,18 @@ function PayrollBatchPanel(props: {
   const buildBatch = () => {
     if (!mayBuild || build.isPending) return
     setBatchProblem(null)
+    setBatchResult(null)
     setIngestResult(null)
     build.mutate(
       { payrollMonth: `${month}-01`, mda },
       {
-        onSuccess: (built) => onSelectBatch(built.batchId),
+        onSuccess: (built) => {
+          onSelectBatch(built.batchId)
+          setBatchResult({
+            batchId: built.batchId,
+            text: `${periodLabel(built.payrollMonth)} batch built — ${built.lineCount.toLocaleString('en-NG')} members, ${naira(built.totalAmountMinor)}. Next: authorisation.`,
+          })
+        },
         onError: (e) => setBatchProblem(friendly(e, 'That batch could not be built.')),
       },
     )
@@ -902,7 +1128,12 @@ function PayrollBatchPanel(props: {
   const doAuthorise = () => {
     if (!batch || !mayAuthorise || authorise.isPending) return
     setBatchProblem(null)
+    setBatchResult(null)
     authorise.mutate(batch.batchId, {
+      onSuccess: () => setBatchResult({
+        batchId: batch.batchId,
+        text: `${periodLabel(batch.payrollMonth)} batch authorised. Next: send the deduction instruction to IPPIS.`,
+      }),
       onError: (e) => setBatchProblem(friendly(e, 'That batch could not be authorised.')),
     })
   }
@@ -910,7 +1141,17 @@ function PayrollBatchPanel(props: {
   const doSubmit = () => {
     if (!batch || !mayBuild || submit.isPending) return
     setBatchProblem(null)
+    setBatchResult(null)
     submit.mutate(batch.batchId, {
+      onSuccess: (sent) => {
+        const at = sent.submittedAt
+          ? new Date(sent.submittedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+          : null
+        setBatchResult({
+          batchId: batch.batchId,
+          text: `Sent to IPPIS${at ? ` at ${at}` : ''} — the batch is now waiting for the return file.`,
+        })
+      },
       onError: (e) => setBatchProblem(friendly(e, 'That batch could not be submitted.')),
     })
   }
@@ -918,9 +1159,10 @@ function PayrollBatchPanel(props: {
   const doReceiveExchange = () => {
     if (!batch || !mayBuild || exchangeReturn.isPending) return
     setBatchProblem(null)
+    setBatchResult(null)
     setIngestResult(null)
     exchangeReturn.mutate(batch.batchId, {
-      onSuccess: (res) => setIngestResult(res),
+      onSuccess: (res) => setIngestResult({ batchId: batch.batchId, result: res }),
       onError: (e) => setBatchProblem(friendly(e, 'Could not pull the IPPIS return extract.')),
     })
   }
@@ -928,9 +1170,14 @@ function PayrollBatchPanel(props: {
   const doReconcile = () => {
     if (!batch || !mayBuild || reconcile.isPending) return
     setBatchProblem(null)
+    setBatchResult(null)
     reconcile.mutate(batch.batchId, {
       onSuccess: (res) => {
         if (res.status === 'reconciled') setReconciledBatchId(batch.batchId)
+        setBatchResult({
+          batchId: batch.batchId,
+          text: `Reconciled — ${res.rejected} line(s) had no return row and ${res.exceptions} exception(s) were raised. The rows that need a decision are on the Reconciliation screen.`,
+        })
       },
       onError: (e) => setBatchProblem(friendly(e, 'That batch could not be reconciled.')),
     })
@@ -952,44 +1199,33 @@ function PayrollBatchPanel(props: {
     }
   }
 
-  const downloadSampleReturn = async () => {
-    if (!batch || !api) return
-    setBatchProblem(null)
-    try {
-      const csv = await api.sampleRemittanceCsv(sponsorId, batch.batchId)
-      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
-      const link = document.createElement('a')
-      link.href = url
-      link.download = `ippis-return-${batch.payrollMonth.slice(0, 7)}.csv`
-      link.click()
-      setTimeout(() => URL.revokeObjectURL(url), 0)
-    } catch (e) {
-      setBatchProblem(friendly(e, 'That return template could not be downloaded.'))
-    }
-  }
-
-  const chooseRemittance = async (chosen: File) => {
-    if (!batch) return
-    setBatchProblem(null)
-    setIngestResult(null)
-    setRemittanceName(chosen.name)
-    try {
-      const csv = await chosen.text()
-      ingest.mutate(
-        { batchId: batch.batchId, csv },
-        {
-          onSuccess: (result) => setIngestResult(result),
-          onError: (e) => setBatchProblem(friendly(e, 'That remittance was refused.')),
-        },
-      )
-    } catch (e) {
-      setBatchProblem(friendly(e, 'That file could not be read.'))
-    }
-  }
-
   const registerTotal = register?.mandates.reduce((sum, m) => sum + m.contributionMinor, 0) ?? 0
   const steps = ['draft', 'authorised', 'submitted', 'remitted', 'reconciled'] as const
   const stepIndex = status === null ? -1 : steps.indexOf(status)
+
+  // A reversal is a correction, not a deduction instruction: it has its own
+  // posting step, and the submit button refuses it with the reason rather
+  // than sending it to payroll.
+  const isReversal = batch?.batchType === 'reversal'
+
+  // Why a button cannot run, in words on the screen — not only in a hover
+  // tip. A button that silently does nothing reads as broken.
+  const authoriseReason = builtByMe
+    ? 'You built this batch — the checker must be someone else.'
+    : status !== 'draft'
+      ? `Only a draft batch can be authorised — this one is ${status}.`
+      : null
+  const submitReason = isReversal
+    ? 'Reversal batches are corrections — they are not sent as a deduction instruction.'
+    : status !== 'authorised'
+      ? status === 'submitted' || status === 'remitted' || status === 'reconciled'
+        ? 'This batch is already submitted.'
+        : `Only an authorised batch can be sent — this one is ${status}.`
+      : null
+  const reconcileReason =
+    status !== 'remitted'
+      ? `Only a batch with a return file can be reconciled — this one is ${status}.`
+      : null
 
   return (
     <Panel pad={18} style={{ marginTop: 14 }}>
@@ -999,27 +1235,15 @@ function PayrollBatchPanel(props: {
         One batch per MDA per month, built from the mandate register below. A maker builds it, a different checker authorises it, it is submitted to IPPIS, and the ledger is posted from the remittance file that comes back — never from the instruction. Re-posting the same remittance changes nothing.
       </div>
 
-      {/* Step 1 — the register. The MDA picker lives here, with the register
-          it selects: it is a read control, not a build control, so a role
-          that cannot build still uses it to look at a register. */}
+      {/* Step 1 — the register, for the working MDA. The MDA is picked in
+          the sidebar (change 20): this panel keeps no dropdown of its own,
+          so there is one picker and one working MDA everywhere. A role
+          that cannot build still reads the register below. */}
       <Kicker size={9.5} style={{ marginTop: 18 }}>STEP 1 · MANDATE REGISTER</Kicker>
-      <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 600, color: C.mut, marginTop: 10, maxWidth: 420 }}>
-        MDA
-        {/* A choice, not a typed name: the backend matches the MDA string
-            exactly, so a typo showed an empty register and built a wrong
-            batch. The options are the MDAs the session can see, from the
-            API — one, for a sponsor officer; every sponsor in the scheme,
-            for operations — so the list grows as MDAs are added. */}
-        <select
-          value={mda}
-          onChange={(e) => setMda(e.target.value)}
-          style={{ height: 42, padding: '0 10px', borderRadius: 8, border: `1px solid ${C.line}`, fontSize: 14, background: C.white, color: C.ink }}
-        >
-          {mdas.map((name) => (
-            <option key={name} value={name}>{name}</option>
-          ))}
-        </select>
-      </label>
+      <div style={{ fontSize: 14, fontWeight: 600, marginTop: 10 }}>{mda || 'Loading…'}</div>
+      <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 2 }}>
+        The working MDA, picked in the sidebar — change it there to look at another register.
+      </div>
       {register === undefined && (
         <div style={{ fontSize: 13, color: C.mut, marginTop: 8 }}>Loading the register…</div>
       )}
@@ -1075,37 +1299,12 @@ function PayrollBatchPanel(props: {
             style={{ height: 42, padding: '0 10px', borderRadius: 8, border: `1px solid ${C.line}`, fontSize: 14, background: C.white, color: C.ink }}
           />
         </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 600, color: C.mut, flex: 1, minWidth: 220 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 600, color: C.mut, flex: 1, minWidth: 220 }}>
           MDA
-          {isBackOffice && sponsors.length > 0 ? (
-            <select
-              value={sponsorId}
-              onChange={(e) => selectSponsor(e.target.value)}
-              style={{ height: 42, padding: '0 10px', borderRadius: 8, border: `1px solid ${C.line}`, fontSize: 14, background: C.white, color: C.ink, fontFamily: 'inherit' }}
-            >
-              {sponsors.map((s) => (
-                <option key={s.id} value={s.id}>{s.name} ({s.railCode})</option>
-              ))}
-            </select>
-          ) : mdas.length > 1 && setMda ? (
-            <select
-              value={mda}
-              onChange={(e) => setMda(e.target.value)}
-              style={{ height: 42, padding: '0 10px', borderRadius: 8, border: `1px solid ${C.line}`, fontSize: 14, background: C.white, color: C.ink, fontFamily: 'inherit' }}
-            >
-              {mdas.map((name) => (
-                <option key={name} value={name}>{name}</option>
-              ))}
-            </select>
-          ) : (
-            <input
-              type="text"
-              readOnly
-              value={mda}
-              style={{ height: 42, padding: '0 10px', borderRadius: 8, border: `1px solid ${C.line}`, fontSize: 14, background: '#FDFDFB', color: C.mut }}
-            />
-          )}
-        </label>
+          <div style={{ height: 42, display: 'flex', alignItems: 'center', padding: '0 10px', borderRadius: 8, border: `1px solid ${C.line}`, fontSize: 14, background: '#FDFDFB', color: C.mut }}>
+            {mda || 'Loading…'}
+          </div>
+        </div>
         <button
           type="button"
           className="btn btn-md btn-primary"
@@ -1129,9 +1328,13 @@ function PayrollBatchPanel(props: {
       )}
       {batch !== null && (
         <div style={{ marginTop: 20, paddingTop: 16, borderTop: `1px solid ${C.line7}` }}>
+          {/* The batch this panel acts on, named in full at the top — month,
+              ministry, amount and status — so no button below can be pressed
+              while looking at another month's batch. */}
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
             <div style={{ fontSize: 15, fontWeight: 700 }}>
-              {periodLabel(batch.payrollMonth)} · {batch.mda}
+              {periodLabel(batch.payrollMonth)} · {batch.mda} · {naira(batch.totalAmountMinor)}
+              {batch.batchType === 'reversal' ? ' · Reversal' : ''}
             </div>
             <span
               style={{
@@ -1141,6 +1344,10 @@ function PayrollBatchPanel(props: {
             >
               {badgeStatus}
             </span>
+          </div>
+          <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.mut, marginTop: 4 }}>
+            Acting on this batch — {batch.lineCount.toLocaleString('en-NG')} members
+            {batch.reversalOf ? ` · reverses ${batch.reversalOf.slice(0, 8)}…` : ''}.
           </div>
           <div style={{ display: 'flex', gap: 6, marginTop: 12, flexWrap: 'wrap' }}>
             {steps.map((step, i) => (
@@ -1208,10 +1415,10 @@ function PayrollBatchPanel(props: {
 
           {/* Steps 3–6 — the actions. A role sees only the actions it may
               perform; within that, each button is gated by the status the
-              batch must be in, and greyed out with the reason when the batch
-              is not there yet. The maker≠checker disable on Authorise stays:
-              it is a control, not a wall — the checker is a different person,
-              and the button says so. */}
+              batch must be in, and the reason it cannot run is written under
+              the row, not only in a hover tip. The maker≠checker disable on
+              Authorise stays: it is a control, not a wall — the checker is
+              a different person, and the button says so. */}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 16 }}>
             {mayAuthorise && (
             <button
@@ -1219,13 +1426,7 @@ function PayrollBatchPanel(props: {
               className="btn btn-md btn-primary"
               style={{ height: 46, gap: 8 }}
               disabled={status !== 'draft' || builtByMe || authorise.isPending}
-              title={
-                builtByMe
-                  ? 'You built this batch — the checker must be someone else.'
-                  : status !== 'draft'
-                    ? `Only a draft batch can be authorised — this one is ${status}.`
-                    : undefined
-              }
+              title={authoriseReason ?? undefined}
               onClick={doAuthorise}
             >
               <Icon name="ph ph-check-circle" size={16} />
@@ -1237,16 +1438,12 @@ function PayrollBatchPanel(props: {
               type="button"
               className="btn btn-md btn-secondary"
               style={{ height: 46, gap: 8 }}
-              disabled={status !== 'authorised' || submit.isPending}
-              title={
-                status !== 'authorised'
-                  ? `Only an authorised batch can be submitted — this one is ${status}.`
-                  : undefined
-              }
+              disabled={isReversal || status !== 'authorised' || submit.isPending}
+              title={submitReason ?? undefined}
               onClick={doSubmit}
             >
               <Icon name="ph ph-paper-plane-tilt" size={16} />
-              {submit.isPending ? 'Submitting…' : 'Submit to IPPIS'}
+              {submit.isPending ? 'Sending…' : 'Send the deduction instruction to IPPIS'}
             </button>
             )}
             {mayBuild && (
@@ -1255,11 +1452,7 @@ function PayrollBatchPanel(props: {
               className="btn btn-md btn-secondary"
               style={{ height: 46, gap: 8 }}
               disabled={status !== 'remitted' || reconcile.isPending}
-              title={
-                status !== 'remitted'
-                  ? `Only a batch with an ingested remittance can be reconciled — this one is ${status}.`
-                  : undefined
-              }
+              title={reconcileReason ?? undefined}
               onClick={doReconcile}
             >
               <Icon name="ph ph-scales" size={16} />
@@ -1277,8 +1470,23 @@ function PayrollBatchPanel(props: {
             </button>
           </div>
           {(mayBuild || mayAuthorise) && (
+            <div style={{ fontSize: 12.5, lineHeight: 1.6, color: C.mut, marginTop: 8 }}>
+              {mayAuthorise && authoriseReason && <div>Authorise — {authoriseReason}</div>}
+              {mayBuild && submitReason && <div>Send the deduction instruction — {submitReason}</div>}
+              {mayBuild && reconcileReason && <div>Reconcile — {reconcileReason}</div>}
+            </div>
+          )}
+          {batchResult !== null && batchResult.batchId === batch.batchId && (
+            <div
+              role="status"
+              style={{ marginTop: 12, padding: '12px 13px', borderRadius: 10, border: `1px solid ${C.gBorder}`, background: C.gTint }}
+            >
+              <div style={{ fontSize: 13.5, fontWeight: 600, color: C.gd }}>{batchResult.text}</div>
+            </div>
+          )}
+          {(mayBuild || mayAuthorise) && (
           <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 8 }}>
-            Authorise is the checker's half — the officer who built this batch can never be the one who authorises it, whatever their role. Submit sends the instruction file to IPPIS; reconcile closes the batch and rejects any line the remittance never mentioned.
+            Authorise is the checker's half — the officer who built this batch can never be the one who authorises it, whatever their role. Send the deduction instruction sends the instruction file to IPPIS; reconcile closes the batch and rejects any line the remittance never mentioned.
           </div>
           )}
 
@@ -1286,22 +1494,11 @@ function PayrollBatchPanel(props: {
             <>
           <Kicker size={9.5} style={{ marginTop: 18 }}>STEP 5 · INBOUND REMITTANCE RETURN (MDA / IPPIS → CSP)</Kicker>
           <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.mut, marginTop: 6 }}>
-            Once the batch is submitted outbound to IPPIS, receive the return remittance either directly through the IPPIS exchange feed or by uploading the return CSV stamped with this batch's UUID. The same upload is on the Remittances page, for the latest submitted batch.
+            Once the batch is submitted to IPPIS, the return file arrives by itself in a couple of minutes — this is a demo simulator playing IPPIS, not a real transmission. The 'Receive from IPPIS exchange' button pulls the same simulated return now if you don't want to wait. Uploading a return CSV by hand is still available on the Remittances page, for when you want a specific return.
           </div>
           <Mono size={11.5} color={C.mut} style={{ display: 'block', marginTop: 6, wordBreak: 'break-all' }}>
             batch UUID: {batch.batchId}
           </Mono>
-          <input
-            ref={remittanceFile}
-            type="file"
-            accept=".csv,text/csv"
-            aria-label="Choose a remittance file"
-            onChange={(e) => {
-              const chosen = e.target.files?.[0]
-              if (chosen) void chooseRemittance(chosen)
-            }}
-            style={{ display: 'none' }}
-          />
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
             <button
               type="button"
@@ -1316,43 +1513,38 @@ function PayrollBatchPanel(props: {
               onClick={doReceiveExchange}
             >
               <Icon name="ph ph-arrows-left-right" size={16} />
-              {exchangeReturn.isPending ? 'Receiving…' : 'Receive from IPPIS exchange'}
+              {exchangeReturn.isPending ? 'Loading…' : 'Load the return file from IPPIS'}
             </button>
             <button
               type="button"
               className="btn btn-secondary"
               style={{ height: 44, fontSize: 13.5, gap: 8 }}
-              disabled={status !== 'submitted' || ingest.isPending}
-              title={
-                status !== 'submitted'
-                  ? `A remittance is ingested once the batch is submitted — this one is ${status}.`
-                  : undefined
-              }
-              onClick={() => remittanceFile.current?.click()}
+              onClick={() => go('remit')}
             >
               <Icon name="ph ph-upload-simple" size={16} />
-              {ingest.isPending ? 'Ingesting…' : remittanceName || 'Upload return CSV'}
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              style={{ height: 44, fontSize: 13.5, gap: 8 }}
-              onClick={() => void downloadSampleReturn()}
-            >
-              <Icon name="ph ph-download-simple" size={16} />
-              Sample return CSV
+              Upload a return file on the Remittances page
             </button>
           </div>
-          {ingestResult !== null && (
+          {status !== 'submitted' && (
+            <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.mut, marginTop: 8 }}>
+              Load the return file — {status === 'draft' || status === 'authorised'
+                ? 'available once this batch is sent to IPPIS.'
+                : status === 'remitted' || status === 'reconciled'
+                  ? 'the return file is already in for this batch.'
+                  : `this batch is ${status}.`}
+            </div>
+          )}
+          {ingestResult !== null && ingestResult.batchId === batch.batchId && (
             <div
               role="status"
               style={{ marginTop: 12, padding: '12px 13px', borderRadius: 10, border: `1px solid ${C.gBorder}`, background: C.gTint }}
             >
               <div style={{ fontSize: 13.5, fontWeight: 600, color: C.gd }}>
-                Remittance posted — {ingestResult.posted} matched · {ingestResult.partial} partial · {ingestResult.rejected} rejected · {ingestResult.exceptions} exception(s)
+                {ingestResultBanner(ingestResult.result)}
               </div>
               <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.mut, marginTop: 4 }}>
-                Posted from the remittance, never from the instruction. A partial line posted what arrived; a rejected line posted nothing. Re-uploading the same file changes nothing.
+                Matched means the full amount arrived; partial means some money arrived; rejected means nothing
+                arrived. Posted from the remittance, never from the instruction. Re-uploading the same file changes nothing.
               </div>
             </div>
           )}
@@ -1417,157 +1609,6 @@ function LatestBatch({ batches }: { batches: BatchView[] }) {
   )
 }
 
-/** Every payroll batch, newest month first, with what came back for each one.
- *
- * A row is picked, not just read: picking one opens it in the batch panel above,
- * where it is authorised, submitted, and reconciled. Schedule files sent above
- * are a separate load and never appear here — that is the panel's own note, and
- * this list is deduction batches only. */
-function DataExchangeLog({
-  exchanges,
-  mdaName,
-}: {
-  exchanges: DataExchange[] | undefined
-  mdaName: string
-}) {
-  const [page, setPage] = useState(0)
-  const pageSize = 6
-  if (!exchanges) return null
-  const totalPages = Math.max(1, Math.ceil(exchanges.length / pageSize))
-  const safePage = Math.min(page, totalPages - 1)
-  const slice = exchanges.slice(safePage * pageSize, (safePage + 1) * pageSize)
-
-  return (
-    <Panel pad={18} style={{ marginTop: 14 }}>
-      <Kicker size={9.5}>DATA EXCHANGE TRAIL · {mdaName.toUpperCase()}</Kicker>
-      <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.mut, marginTop: 6 }}>
-        Two-way movement between Civil Servant Protect and the MDA / IPPIS unit: outbound deduction instructions sent to payroll and inbound remittance returns credited to members.
-      </div>
-      {exchanges.length === 0 ? (
-        <div style={{ fontSize: 13, color: C.mut, marginTop: 12 }}>No file exchanges recorded yet for this ministry.</div>
-      ) : (
-        <>
-          <div style={{ display: 'flex', flexDirection: 'column', marginTop: 10 }}>
-            {slice.map((ex, i) => {
-              const inbound = ex.direction === 'inbound'
-              return (
-                <div
-                  key={`${ex.id}-${ex.direction}-${i}`}
-                  style={{
-                    display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap',
-                    padding: '11px 0', borderBottom: `1px solid ${C.line7}`,
-                  }}
-                >
-                  <span
-                    style={{
-                      flex: 'none', display: 'inline-flex', alignItems: 'center', gap: 5,
-                      padding: '4px 9px', borderRadius: 99, fontSize: 11, fontWeight: 700,
-                      background: inbound ? C.gTint : C.ochreBg,
-                      color: inbound ? C.gd : C.ochreInk,
-                      border: `1px solid ${inbound ? C.gBorder : C.ochreBorder}`,
-                    }}
-                  >
-                    <Icon name={inbound ? 'ph ph-arrow-down-left' : 'ph ph-arrow-up-right'} size={12} />
-                    {ex.channel}
-                  </span>
-                  <div style={{ flex: 1, minWidth: 180 }}>
-                    <div style={{ fontSize: 13.5, fontWeight: 600 }}>{periodLabel(ex.period)} · {ex.note}</div>
-                    <Mono size={11} color={C.faint} style={{ display: 'block', marginTop: 2 }}>
-                      {dayFirst(ex.occurredAt)} · hash {ex.hashTotal.slice(0, 12)}…
-                    </Mono>
-                  </div>
-                  <div style={{ flex: 'none', textAlign: 'right', minWidth: 110 }}>
-                    <Mono size={12.5} weight={600}>{naira(ex.totalMinor)}</Mono>
-                    <div style={{ fontSize: 11.5, color: C.faint }}>{ex.lineCount} lines · {ex.status}</div>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-          {exchanges.length > pageSize && (
-            <Pagination page={safePage} pageSize={pageSize} total={exchanges.length} noun="exchanges" onPageChange={setPage} />
-          )}
-        </>
-      )}
-    </Panel>
-  )
-}
-
-function BatchHistory({ batches, onSelectBatch, selectedBatchId }: {
-  batches: BatchView[] | undefined
-  onSelectBatch: (batchId: string) => void
-  selectedBatchId: string | null
-}) {
-  const [page, setPage] = useState(0)
-  const pageSize = 8
-  if (batches === undefined) return null
-  if (batches.length === 0) {
-    return (
-      <Panel pad={18} style={{ marginTop: 14 }}>
-        <Kicker size={9.5}>PAYROLL BATCH HISTORY · DEDUCTION BATCHES</Kicker>
-        <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>
-          No payroll batches yet. Build the month's batch in the panel above — a schedule file sent above is a separate load and does not appear here.
-        </div>
-      </Panel>
-    )
-  }
-  const totalPages = Math.max(1, Math.ceil(batches.length / pageSize))
-  const safePage = Math.min(page, totalPages - 1)
-  const pagedBatches = batches.slice(safePage * pageSize, (safePage + 1) * pageSize)
-
-  return (
-    <Panel pad={18} style={{ marginTop: 14 }}>
-      <Kicker size={9.5}>PAYROLL BATCH HISTORY · DEDUCTION BATCHES</Kicker>
-      <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint, marginTop: 6 }}>
-        Pick a batch to open it in the panel above. Schedule files sent above are a separate load and do not appear here.
-      </div>
-      <div style={{ display: 'flex', flexDirection: 'column', marginTop: 6 }}>
-        {pagedBatches.map((b) => (
-          <button
-            key={b.batchId}
-            type="button"
-            onClick={() => onSelectBatch(b.batchId)}
-            title="Open this batch in the panel above"
-            style={{
-              display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap',
-              padding: '12px 0', borderBottom: `1px solid ${C.line7}`,
-              background: 'none', borderTop: 'none', borderLeft: 'none', borderRight: 'none',
-              cursor: 'pointer', textAlign: 'left', width: '100%',
-              outline: selectedBatchId === b.batchId ? `2px solid ${C.g}` : 'none',
-              outlineOffset: -2, borderRadius: 6,
-            }}
-          >
-            <div style={{ flex: 1, minWidth: 150 }}>
-              <div style={{ fontSize: 14, fontWeight: 600 }}>
-                {periodLabel(b.payrollMonth)} · {b.batchType === 'reversal' ? 'Reversal' : 'Deduction'}
-              </div>
-              <div style={{ fontSize: 12, color: C.faint, marginTop: 2 }}>
-                {b.mda}
-                {b.reversalOf ? ` · reverses ${b.reversalOf.slice(0, 8)}…` : ''}
-                {b.submittedAt ? ` · sent ${dayFirst(b.submittedAt)}` : ` · created ${dayFirst(b.createdAt)}`}
-              </div>
-            </div>
-            <div style={{ minWidth: 90 }}>
-              <div style={{ fontSize: 13.5, fontWeight: 600 }}>{b.lineCount.toLocaleString('en-NG')} members</div>
-              <div style={{ fontSize: 12, color: C.mut, marginTop: 1 }}>{naira(b.totalAmountMinor)}</div>
-            </div>
-            <span
-              style={{
-                flex: 'none', fontSize: 12, fontWeight: 600, color: C.gd,
-                background: C.gTint, border: `1px solid ${C.gBorder}`, borderRadius: 99, padding: '3px 10px',
-              }}
-            >
-              {b.status}
-            </span>
-          </button>
-        ))}
-      </div>
-      {batches.length > pageSize && (
-        <Pagination page={safePage} pageSize={pageSize} total={batches.length} noun="batches" onPageChange={setPage} />
-      )}
-    </Panel>
-  )
-}
 
 /** Something is wrong with the file, said plainly enough to fix it. */
 function Problem({ message }: { message: string }) {

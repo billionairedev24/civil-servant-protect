@@ -1,11 +1,12 @@
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../api/auth'
 import { ConsoleSignIn } from '../console/SignIn'
 import { Icon } from '../../components/Icon'
 import { Mono } from '../../components/primitives'
 import { initialsOf } from '../../api/format'
-import { useSponsorBenefitCases, useSponsorDashboard } from '../../api/queries'
+import { useSponsorBenefitCases, useAttention, useSponsorDashboard } from '../../api/queries'
+import { assessingBadgeCount } from '../console/attention'
 import { useLive } from '../../api/live'
 import { BP, useMediaQuery } from '../../components/useMediaQuery'
 import { C } from '../../theme/tokens'
@@ -23,7 +24,7 @@ import { ConsoleException, ConsoleRecon } from '../console/screens/Recon'
 import { ConsoleBenefitCases, ConsoleMembers, ConsoleRoster } from '../console/screens/People'
 import { ConsoleReviewQueue } from '../console/screens/ReviewQueue'
 import { ConsoleRemit } from '../console/screens/Money'
-import { ConsoleReports, ConsoleSettings } from '../console/screens/Admin'
+import { ConsoleReports, ConsoleSettings, ConsoleStuckCalls } from '../console/screens/Admin'
 import { ConsoleAssessing } from '../console/screens/Assessing'
 
 const SCREENS: Record<ConsoleScreen, () => JSX.Element> = {
@@ -39,6 +40,7 @@ const SCREENS: Record<ConsoleScreen, () => JSX.Element> = {
   assessing: ConsoleAssessing,
   settings: ConsoleSettings,
   reports: ConsoleReports,
+  stuck: ConsoleStuckCalls,
 }
 
 /**
@@ -151,13 +153,21 @@ function Shell() {
 
 function SideNav() {
   const { screen, activeSponsorId, sponsors, isBackOffice, selectSponsor, go } = useConsole()
-  const { can } = useAuth()
+  const { can, session } = useAuth()
   const officer = useOfficer()
   const { data: dash } = useLive(useSponsorDashboard(activeSponsorId || undefined))
   const { data: claims } = useLive(useSponsorBenefitCases(dash?.sponsor.id ?? ''))
+  const { data: attention } = useLive(useAttention())
 
-  const badgeFor = (badge?: 'recon' | 'claims') => {
-    const n = badge === 'recon' ? (dash?.exceptions.open ?? 0) : badge === 'claims' ? (claims?.open ?? 0) : 0
+  const badgeFor = (badge?: 'recon' | 'claims' | 'assessing') => {
+    const n =
+      badge === 'recon'
+        ? (dash?.exceptions.open ?? 0)
+        : badge === 'claims'
+          ? (claims?.open ?? 0)
+          : badge === 'assessing'
+            ? assessingBadgeCount(attention, can)
+            : 0
     return n > 0 ? String(n) : ''
   }
 
@@ -228,7 +238,7 @@ function SideNav() {
               {group}
             </Mono>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-              {ADMIN_NAV.filter((n) => n.group === group && (!n.needs || can(n.needs))).map((it) => {
+              {ADMIN_NAV.filter((n) => n.group === group && (!n.needs || can(n.needs)) && (!n.role || session?.role === n.role)).map((it) => {
                 const on = screen === it.id
                 const badge = badgeFor(it.badge)
                 return (
@@ -300,9 +310,50 @@ function MobileHeader() {
   )
 }
 
+/**
+ * The tabs a handset gets, with "More" as a menu rather than a screen — the
+ * same change as the HR console (change 22): the tabs cannot reach Schedule
+ * oversight, the Joining review or Settings, so More lists them (plus Reports,
+ * which More used to open directly). An item is only listed when the session
+ * may open that screen, read from the same map as the route guard.
+ */
+const ADMIN_MORE_ITEMS: readonly { id: ConsoleScreen; label: string; icon: string; role?: string }[] = [
+  { id: 'upload', label: 'Schedule oversight', icon: 'ph ph-upload-simple' },
+  { id: 'reviews', label: 'Joining review', icon: 'ph ph-user-check' },
+  { id: 'settings', label: 'Users and audit trail — read-only', icon: 'ph ph-sliders-horizontal' },
+  { id: 'reports', label: 'Reports', icon: 'ph ph-chart-bar' },
+  { id: 'stuck', label: 'Stuck integration calls', icon: 'ph ph-plug', role: 'csp_admin' },
+]
+
 function MobileTabs() {
   const { screen, go } = useConsole()
-  const { can } = useAuth()
+  const { can, session } = useAuth()
+  const [moreOpen, setMoreOpen] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+
+  // Outside click or Escape closes the menu; it also closes after a choice.
+  useEffect(() => {
+    if (!moreOpen) return
+    const onPointerDown = (e: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setMoreOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMoreOpen(false)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [moreOpen])
+
+  const moreItems = ADMIN_MORE_ITEMS.filter((it) => {
+    const needs = ADMIN_SCREEN_NEEDS[it.id]
+    return (!needs || can(needs)) && (!it.role || session?.role === it.role)
+  })
+  const moreOn = ADMIN_MORE_ITEMS.some((it) => it.id === screen)
+
   return (
     <nav
       aria-label="Main"
@@ -313,7 +364,7 @@ function MobileTabs() {
         borderTop: `1px solid ${C.line}`,
       }}
     >
-      {ADMIN_TABS.filter((tb) => !tb.needs || can(tb.needs)).map((tb) => {
+      {ADMIN_TABS.filter((tb) => tb.label !== 'More' && (!tb.needs || can(tb.needs))).map((tb) => {
         const on = screen === tb.to
         return (
           <button
@@ -331,6 +382,57 @@ function MobileTabs() {
           </button>
         )
       })}
+      {moreItems.length > 0 && (
+        <div ref={rootRef} style={{ flex: 1, position: 'relative', display: 'flex' }}>
+          <button
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded={moreOpen}
+            aria-current={moreOn ? 'page' : undefined}
+            onClick={() => setMoreOpen((o) => !o)}
+            style={{
+              flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
+              minHeight: 44, padding: '5px 2px', border: 0, background: 'transparent', cursor: 'pointer',
+            }}
+          >
+            <Icon name={`${moreOn ? 'ph-fill ph-' : 'ph ph-'}dots-three-circle`} size={22} color={moreOn ? C.g : C.faint} />
+            <span style={{ fontSize: 10.5, fontWeight: moreOn ? 600 : 500, color: moreOn ? C.g : C.faint }}>More</span>
+          </button>
+          {moreOpen && (
+            <div
+              role="menu"
+              aria-label="More screens"
+              style={{
+                position: 'absolute', bottom: 'calc(100% + 8px)', left: 2, right: 2,
+                background: C.white, border: `1px solid ${C.line}`, borderRadius: 12,
+                boxShadow: '0 8px 24px rgba(20, 24, 27, .14)', padding: 6, zIndex: 50,
+              }}
+            >
+              {moreItems.map((it) => (
+                <button
+                  key={it.id}
+                  type="button"
+                  role="menuitem"
+                  aria-current={screen === it.id ? 'page' : undefined}
+                  onClick={() => {
+                    setMoreOpen(false)
+                    go(it.id)
+                  }}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 10, width: '100%',
+                    minHeight: 44, padding: '10px', border: 0, borderRadius: 8, background: 'transparent',
+                    color: screen === it.id ? C.gd : C.ink, fontSize: 13.5,
+                    fontWeight: screen === it.id ? 600 : 500, textAlign: 'left', cursor: 'pointer',
+                  }}
+                >
+                  <Icon name={it.icon} size={16} color={screen === it.id ? C.g : C.faint} />
+                  {it.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </nav>
   )
 }

@@ -19,9 +19,15 @@ export interface AdminNavItem {
   group: 'OVERSIGHT' | 'BENEFIT CASES' | 'SCHEME'
   icon: string
   /** Which live count, if any, rides on this item. */
-  badge?: 'recon' | 'claims'
+  badge?: 'recon' | 'claims' | 'assessing'
   /** A permission the session must hold for this item to appear at all. */
   needs?: string
+  /**
+   * A role the session must hold for this item to appear — for a screen one
+   * role alone may open. The stuck-calls list is Ops-only: Ibrahim also
+   * holds ROLES_MANAGE, so the permission alone would offer it to him.
+   */
+  role?: string
 }
 
 export const ADMIN_NAV: readonly AdminNavItem[] = [
@@ -29,13 +35,14 @@ export const ADMIN_NAV: readonly AdminNavItem[] = [
   { id: 'upload', label: 'Schedule oversight', group: 'OVERSIGHT', icon: 'ph ph-upload-simple', needs: 'SPONSOR_READ' },
   { id: 'recon', label: 'Reconciliation oversight', group: 'OVERSIGHT', icon: 'ph ph-git-diff', badge: 'recon', needs: 'SPONSOR_READ' },
   { id: 'remit', label: 'Remittances', group: 'OVERSIGHT', icon: 'ph ph-receipt', needs: 'SPONSOR_READ' },
+  { id: 'stuck', label: 'Stuck integration calls', group: 'OVERSIGHT', icon: 'ph ph-plug', needs: 'ROLES_MANAGE', role: 'csp_admin' },
   /*
    * Deciding benefit cases is the scheme admin's queue, not an HR officer's:
    * every MDA's cases, the evidence itself, and the decision. The nav only
    * offers it to an account that holds BENEFIT_CASE_READ_ANY.
    */
-  { id: 'assessing', label: 'Decide benefit cases', group: 'BENEFIT CASES', icon: 'ph ph-gavel', needs: 'BENEFIT_CASE_READ_ANY' },
-  { id: 'settings', label: 'Tiers, rules and roles', group: 'SCHEME', icon: 'ph ph-sliders-horizontal', needs: 'ROLES_MANAGE' },
+  { id: 'assessing', label: 'Decide benefit cases', group: 'BENEFIT CASES', icon: 'ph ph-gavel', badge: 'assessing', needs: 'BENEFIT_CASE_READ_ANY' },
+  { id: 'settings', label: 'Users and audit trail — read-only', group: 'SCHEME', icon: 'ph ph-sliders-horizontal', needs: 'ROLES_MANAGE' },
   { id: 'reports', label: 'Reports', group: 'SCHEME', icon: 'ph ph-chart-bar', needs: 'SPONSOR_READ' },
 ]
 
@@ -61,6 +68,7 @@ export const ADMIN_SCREEN_NEEDS: Record<ConsoleScreen, string | null> = {
   assessing: 'BENEFIT_CASE_READ_ANY',
   settings: 'ROLES_MANAGE',
   reports: 'SPONSOR_READ',
+  stuck: 'ROLES_MANAGE',
 }
 
 export const ADMIN_GROUPS = ['OVERSIGHT', 'BENEFIT CASES', 'SCHEME'] as const
@@ -89,6 +97,7 @@ export const ADMIN_URLS: Record<ConsoleScreen, string> = {
   assessing: '/admin/assessing',
   settings: '/admin/settings',
   reports: '/admin/reports',
+  stuck: '/admin/operations/stuck-calls',
 }
 
 /** Longest match wins, so /admin/members/add does not resolve to the roster. */

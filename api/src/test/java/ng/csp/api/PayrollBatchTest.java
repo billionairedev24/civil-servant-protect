@@ -181,6 +181,44 @@ class PayrollBatchTest {
   }
 
   @Test
+  @DisplayName("submitting moves the cycle to awaiting return")
+  void submitMovesCycleToAwaitingReturn() {
+    var batch = batches.buildBatch(preparer, sponsorId, MONTH, MDA);
+    // No schedule was uploaded in this test, so the cycle starts as a draft.
+    assertThat(cycleState()).isEqualTo("draft");
+
+    batches.authoriseBatch(approver, batch.batchId());
+    batches.submitBatch(preparer, batch.batchId());
+
+    assertThat(cycleState()).isEqualTo("awaiting_return");
+  }
+
+  @Test
+  @DisplayName("ingesting the return records its arrival on the cycle")
+  void ingestRecordsReturnArrival() {
+    var batch = submittedBatch();
+    assertThat(cycleState()).isEqualTo("awaiting_return");
+    assertThat(cycleHasReturn()).isFalse();
+
+    batches.ingestRemittance(
+        preparer,
+        batch.batchId(),
+        List.of(
+            new IppisDeduction.RemittanceLine("5512001", 250_000L,
+                IppisDeduction.RemittanceStatus.MATCHED, null),
+            new IppisDeduction.RemittanceLine("5512002", 250_000L,
+                IppisDeduction.RemittanceStatus.MATCHED, null),
+            new IppisDeduction.RemittanceLine("5512003", 150_000L,
+                IppisDeduction.RemittanceStatus.PARTIAL, "PARTIAL - net-pay floor applied"),
+            new IppisDeduction.RemittanceLine("5512005", 0L,
+                IppisDeduction.RemittanceStatus.REJECTED,
+                "REJECTED - service number not on December payroll")));
+
+    assertThat(cycleState()).isEqualTo("reconciling");
+    assertThat(cycleHasReturn()).isTrue();
+  }
+
+  @Test
   @DisplayName("the instruction file carries the batch's own lines and totals")
   void instructionCsvMatchesBatch() {
     var batch = batches.buildBatch(preparer, sponsorId, MONTH, MDA);
@@ -244,6 +282,65 @@ class PayrollBatchTest {
     var reconciled = batches.reconcileBatch(preparer, batch.batchId());
     assertThat(reconciled.status()).isEqualTo("reconciled");
     assertThat(reconciled.rejected()).isZero();
+  }
+
+  @Test
+  @DisplayName("the demo IPPIS simulator pulls the fixture's per-member rules, keyed by service number")
+  void demoIppisSimulatorAppliesFixtureRules() {
+    // Halima (5512015) and Mariam (5512033) carry the planted fixture outcomes — partial
+    // and rejected — so they join the register for this test.
+    var halima = member("5512015", "CSP-WKS-00015", "Halima Sani Ahmed");
+    var mariam = member("5512033", "CSP-WKS-00033", "Mariam Suleiman Bello");
+    mandate(halima, MONTH, true);
+    mandate(mariam, MONTH, true);
+
+    var batch = submittedBatch();
+    assertThat(batch.lineCount()).isEqualTo(6);
+
+    // The stub adapter has no return file for a freshly built batch, so the Receive path
+    // falls back to the simulator — the same pull the automated job makes.
+    var result = batches.ingestMockRemittance(preparer, batch.batchId());
+    assertThat(result.posted()).isEqualTo(5);
+    assertThat(result.partial()).isEqualTo(1);
+    assertThat(result.rejected()).isEqualTo(1);
+    assertThat(result.exceptions()).isEqualTo(2);
+    assertThat(result.status()).isEqualTo("remitted");
+
+    var lines = batches.lines(batch.batchId());
+    assertThat(line(lines, "5512015").status()).isEqualTo("partial");
+    assertThat(line(lines, "5512015").actualAmountMinor()).isEqualTo(150_000L);
+    assertThat(line(lines, "5512015").reason()).contains("net-pay floor");
+    assertThat(line(lines, "5512033").status()).isEqualTo("rejected");
+    assertThat(line(lines, "5512033").actualAmountMinor()).isZero();
+    assertThat(line(lines, "5512033").reason()).contains("not on December payroll");
+    // Everyone else is matched in full: the fallback for members with no fixture outcome.
+    assertThat(line(lines, "5512001").status()).isEqualTo("matched");
+    assertThat(line(lines, "5512002").status()).isEqualTo("matched");
+    assertThat(line(lines, "5512003").status()).isEqualTo("matched");
+    assertThat(line(lines, "5512005").status()).isEqualTo("matched");
+    assertThat(sumContributions(batch.batchId())).isEqualTo(1_150_000L);
+
+    // The audit record says the return was simulator-generated (D11).
+    var detail =
+        db.sql(
+                """
+                SELECT detail::text FROM audit_log
+                 WHERE action = 'batch.remittance_ingested' AND subject_id = :id
+                 ORDER BY created_at DESC LIMIT 1
+                """)
+            .param("id", batch.batchId().toString())
+            .query(String.class)
+            .single();
+    assertThat(detail).contains("demo-ippis-simulator");
+
+    // Pulling again changes nothing: the return is already in, and the ingest will
+    // not decide a line twice.
+    var again = batches.ingestMockRemittance(preparer, batch.batchId());
+    assertThat(again.posted()).isZero();
+    assertThat(again.partial()).isZero();
+    assertThat(again.rejected()).isZero();
+    assertThat(again.exceptions()).isZero();
+    assertThat(countContributions(batch.batchId())).isEqualTo(5);
   }
 
   @Test
@@ -488,6 +585,27 @@ class PayrollBatchTest {
     assertThat(countContributions(reversal.batchId())).isEqualTo(1);
   }
 
+  @Test
+  @DisplayName("a reversal batch cannot be sent through the deduction submit")
+  void reversalCannotBeSubmittedToIppis() {
+    var batch = reconciledBatchWithPartial();
+    var reversal =
+        batches.createReversalBatch(
+            preparer,
+            batch.batchId(),
+            List.of(
+                new PayrollBatchService.ReversalLine(
+                    memberThree, 150_000L, "Deducted in error — member was on unpaid leave.")));
+    batches.authoriseBatch(approver, reversal.batchId());
+
+    assertThatThrownBy(() -> batches.submitBatch(preparer, reversal.batchId()))
+        .hasMessageContaining("reversal")
+        .hasMessageContaining("cannot be sent");
+    // Refused, not half-sent: the reversal is still authorised, waiting for
+    // its own posting step.
+    assertThat(batches.getBatch(reversal.batchId()).status()).isEqualTo("authorised");
+  }
+
   // ── Helpers ────────────────────────────────────────────────────────────────
 
   /** Build → authorise → submit, the happy path every remittance test starts from. */
@@ -597,6 +715,32 @@ class PayrollBatchTest {
     return db.sql("SELECT count(*)::int FROM contributions WHERE batch_id = :b")
         .param("b", batchId)
         .query(Integer.class)
+        .single();
+  }
+
+  /** The test month's cycle state, as the close gate and the screens read it. */
+  private String cycleState() {
+    return db.sql(
+                """
+                SELECT state::text FROM collection_cycles
+                 WHERE sponsor_id = :s AND period = :p
+                """)
+        .param("s", sponsorId)
+        .param("p", MONTH)
+        .query(String.class)
+        .single();
+  }
+
+  /** Whether the test month's cycle has a recorded return-file arrival. */
+  private boolean cycleHasReturn() {
+    return db.sql(
+                """
+                SELECT returned_at IS NOT NULL FROM collection_cycles
+                 WHERE sponsor_id = :s AND period = :p
+                """)
+        .param("s", sponsorId)
+        .param("p", MONTH)
+        .query(Boolean.class)
         .single();
   }
 

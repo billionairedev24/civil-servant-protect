@@ -8,14 +8,14 @@
  * possible rather than aspirational.
  */
 import type {
-  AddedDependant, AssistedJoining, AuditEntry, BatchDetail, BatchView, BenefitCase, BenefitCaseQueueItem,
+  AddedDependant, AssistedJoining, Attention, AuditEntry, BatchDetail, BatchView, BenefitCase, BenefitCaseQueueItem,
   BenefitCaseUpload, BenefitSchedule, BeneficiarySet, ConsentPreview, ConsentReadBack, Consented, ConsoleUser,
   CycleRow, DataExchange, DemoOutbox, Dependant, Enrolled, ExceptionDetail, ExceptionRangeSummary,
   JoiningChallenge, JoiningResolved, JoiningStatus, JoiningVerified, Leaver, Ledger, MandateRegister, MandateView, MemberDetail, MemberSummary, MyBenefitCase,
   IngestResult, Paid, PayrollBatches,
   ProtectionCard,
   ReconcileResult, Reconciliation, RemovedDependant, Remittance, ReviewItem, RollFile, Roster, ScheduleBatch, ScheduleLoads, ScheduleRow, SchemeDashboard, Session,
-  SponsorBenefitCases, SponsorDashboard, SponsorSummary, Tokens,
+  SponsorBenefitCases, SponsorDashboard, SponsorSummary, StuckIntegrationCall, Tokens,
 } from './types'
 import { UserFacingError } from './problems'
 
@@ -871,6 +871,16 @@ export class CspApi {
   }
 
   /**
+   * What needs this officer, across the whole scheme — the "Needs your
+   * decision" card and the navigation badges. The server returns only what
+   * the caller's role may act on (or, for a viewer, read-only summaries),
+   * so the client renders what it is given and never filters by role.
+   */
+  attention(): Promise<Attention> {
+    return this.call('GET', '/v1/attention')
+  }
+
+  /**
    * The benefit officer's decision.
    *
    * `amountMinor` is optional and, if given, must match the amount the tier rules
@@ -949,6 +959,15 @@ export class CspApi {
   /** The sponsor's own audit trail. */
   auditTrail(sponsorId: string): Promise<{ entries: AuditEntry[] }> {
     return this.call('GET', `/v1/sponsors/${sponsorId}/audit`)
+  }
+
+  /**
+   * Calls to outside systems that are stuck or failed. Operations only — the
+   * endpoint refuses any session that is not scheme operations, so this is
+   * never called for another role.
+   */
+  stuckIntegrationCalls(): Promise<{ calls: StuckIntegrationCall[] }> {
+    return this.call('GET', '/v1/operations/integration-calls/stuck')
   }
 
   /** Benefit cases on one sponsor's members, thinned to what an MDA may see. */

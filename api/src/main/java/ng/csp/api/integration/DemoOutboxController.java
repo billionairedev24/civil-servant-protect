@@ -51,7 +51,26 @@ public class DemoOutboxController {
     this.env = env;
   }
 
-  public record OutboxMessage(String id, String kind, String msisdn, String body, Instant sentAt) {}
+  /**
+   * One message, as the outbox screen renders it: a proper email or SMS, not a raw text dump.
+   *
+   * <p>{@code msisdn} is the address it went to — a phone number for SMS, an email address for
+   * officer mail. {@code subject} is the subject line; {@code recipientName} the person it went
+   * to; {@code channel} is "sms" or "email"; {@code template} is one of the six template ids
+   * ("otp", "return_arrived", "exceptions_waiting", "batch_authorised", "enrolled",
+   * "left_payroll"). The old fields stay as they were, so the sign-in screens that read the
+   * code out of {@code body} keep working unchanged.
+   */
+  public record OutboxMessage(
+      String id,
+      String kind,
+      String msisdn,
+      String body,
+      Instant sentAt,
+      String recipientName,
+      String subject,
+      String channel,
+      String template) {}
 
   /**
    * What the mock gateway "sent", oldest first.
@@ -70,7 +89,17 @@ public class DemoOutboxController {
       if (msisdn != null && !msisdn.equals(sent.msisdn())) {
         continue;
       }
-      messages.add(new OutboxMessage("msg-" + i, sent.kind(), sent.msisdn(), sent.text(), sent.sentAt()));
+      messages.add(
+          new OutboxMessage(
+              "msg-" + i,
+              sent.kind(),
+              sent.msisdn(),
+              sent.text(),
+              sent.sentAt(),
+              sent.recipientName(),
+              sent.subject(),
+              sent.channel(),
+              sent.template()));
     }
     return Map.of("messages", messages);
   }

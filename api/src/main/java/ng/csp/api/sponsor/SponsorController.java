@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.UUID;
 import ng.csp.api.identity.Role;
 import ng.csp.api.identity.SessionUser;
+import ng.csp.api.integration.OfficerNotifications;
 import ng.csp.api.benefit.api.BenefitCaseService;
 import ng.csp.api.member.api.MemberService;
 import ng.csp.api.sponsor.api.ReportService;
@@ -38,12 +39,17 @@ public class SponsorController {
   private final SponsorService sponsors;
   private final BenefitCaseService benefitCases;
   private final ReportService reports;
+  private final OfficerNotifications notifications;
 
   public SponsorController(
-      SponsorService sponsors, BenefitCaseService benefitCases, ReportService reports) {
+      SponsorService sponsors,
+      BenefitCaseService benefitCases,
+      ReportService reports,
+      OfficerNotifications notifications) {
     this.sponsors = sponsors;
     this.benefitCases = benefitCases;
     this.reports = reports;
+    this.notifications = notifications;
   }
 
   @GetMapping("/sponsors")
@@ -222,6 +228,9 @@ public class SponsorController {
   public Map<String, Object> propose(
       SessionUser session, @PathVariable UUID id, @Valid @RequestBody ProposeBody body) {
     sponsors.propose(session, id, body.action(), body.note());
+    // Template 3, to the approver: the proposal is the moment this exception starts
+    // needing his decision.
+    notifications.notifyExceptionsAwaitingDecision(id, body.action(), session.userId());
     return Map.of("proposed", body.action(), "awaiting", "approver");
   }
 

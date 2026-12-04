@@ -15,6 +15,7 @@ import {
 } from '../../../api/queries'
 import { NotLive, dayFirst, naira, periodLabel, useLive } from '../../../api/live'
 import type { IngestResult } from '../../../api/types'
+import { ingestResultBanner } from './Schedule'
 
 /**
  * Remittances. One transfer covers thousands of members, so the credit alone
@@ -225,7 +226,7 @@ export function ConsoleRemit() {
         <div style={{ fontSize: 16, fontWeight: 700, marginTop: 8 }}>Upload the return file</div>
         <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 6, maxWidth: 640 }}>
           {awaitingBatch
-            ? `The return file for ${periodLabel(awaitingBatch.payrollMonth)} · ${awaitingBatch.mda} — submitted, waiting for what IPPIS actually deducted. Upload the return CSV stamped with this batch's UUID, or pull it from the IPPIS exchange feed.`
+            ? `The return file for ${periodLabel(awaitingBatch.payrollMonth)} · ${awaitingBatch.mda} — submitted, waiting for what IPPIS actually deducted. In the demo it arrives by itself a couple of minutes after submit (a simulator playing IPPIS). Upload a return CSV here only if you want a specific return instead.`
             : 'No batch is waiting for a return file — one appears here once a batch is submitted.'}
         </div>
         {awaitingBatch && (
@@ -258,7 +259,7 @@ export function ConsoleRemit() {
             onClick={receiveFromExchange}
           >
             <Icon name="ph ph-arrows-left-right" size={16} />
-            {exchangeReturn.isPending ? 'Receiving…' : 'Receive from IPPIS exchange'}
+            {exchangeReturn.isPending ? 'Loading…' : 'Load the return file from IPPIS'}
           </button>
           <button
             type="button"
@@ -293,10 +294,11 @@ export function ConsoleRemit() {
             style={{ marginTop: 12, padding: '12px 13px', borderRadius: 10, border: `1px solid ${C.gBorder}`, background: C.gTint }}
           >
             <div style={{ fontSize: 13.5, fontWeight: 600, color: C.gd }}>
-              Remittance posted — {ingestResult.posted} matched · {ingestResult.partial} partial · {ingestResult.rejected} rejected · {ingestResult.exceptions} exception(s)
+              {ingestResultBanner(ingestResult)}
             </div>
             <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.mut, marginTop: 4 }}>
-              Posted from the remittance, never from the instruction. A partial line posted what arrived; a rejected line posted nothing. Re-uploading the same file changes nothing.
+              Matched means the full amount arrived; partial means some money arrived; rejected means nothing
+              arrived. Posted from the remittance, never from the instruction. Re-uploading the same file changes nothing.
             </div>
           </div>
         )}

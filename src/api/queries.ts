@@ -9,11 +9,11 @@ import type { CspApi } from './client'
 import { useAuth } from './auth'
 import { useApi } from './provider'
 import type {
-  AssistedJoining, BatchDetail, BenefitCase, BenefitCaseQueueItem, BeneficiarySet,
+  AssistedJoining, Attention, BatchDetail, BenefitCase, BenefitCaseQueueItem, BeneficiarySet,
   ConsentReadBack, CycleRow, DataExchange, DemoOutbox, ExceptionDetail, ExceptionRangeSummary, IngestResult, Leaver,
   Ledger, MandateRegister, MandateView, MemberDetail, MemberSummary, MyBenefitCase, OutboxMessage, PayrollBatches, ProtectionCard, ReconcileResult, Reconciliation, ReviewItem, RollFile,
   Roster,
-  ScheduleBatch, ScheduleLoads, ScheduleRow, SchemeDashboard, SponsorBenefitCases, SponsorDashboard, SponsorSummary,
+  ScheduleBatch, ScheduleLoads, ScheduleRow, SchemeDashboard, SponsorBenefitCases, SponsorDashboard, SponsorSummary, StuckIntegrationCall,
 } from './types'
 
 /**
@@ -66,6 +66,7 @@ export const keys = {
     [...keys.sponsor(), 'exceptions-summary', sponsorId, params] as const,
   exchanges: (sponsorId: string) => [...keys.sponsor(), 'exchanges', sponsorId] as const,
   audit: (sponsorId: string) => [...keys.sponsor(), 'audit', sponsorId] as const,
+  stuckIntegrationCalls: () => ['operations', 'integration-calls', 'stuck'] as const,
   scheduleBatch: (batchId: string) => [...keys.sponsor(), 'schedule', batchId] as const,
   schedules: (sponsorId: string) => [...keys.sponsor(), 'schedules', sponsorId] as const,
   rollFile: (batchId: string) => [...keys.sponsor(), 'roll-file', batchId] as const,
@@ -73,6 +74,7 @@ export const keys = {
     [...keys.sponsor(), 'reconciliation', sponsorId, cycleId] as const,
   exceptionDetail: (sponsorId: string, ref: string) =>
     [...keys.sponsor(), 'exception', sponsorId, ref] as const,
+  attention: () => ['attention'] as const,
 }
 
 /**
@@ -993,6 +995,25 @@ export function useAuditTrail(sponsorId: string) {
   })
 }
 
+/**
+ * Calls to outside systems that are stuck or failed, for scheme operations.
+ *
+ * The endpoint refuses any session that is not scheme operations, so the
+ * query only fires for Ops — another role never sends a request the server
+ * would refuse. There is no replay here, on purpose: replaying a payout is
+ * a decision with a bank statement behind it, not a click.
+ */
+export function useStuckIntegrationCalls(): UseQueryResult<{ calls: StuckIntegrationCall[] }> {
+  const { api } = useApi()
+  const { session } = useAuth()
+  return useQuery({
+    queryKey: keys.stuckIntegrationCalls(),
+    queryFn: () => api!.stuckIntegrationCalls(),
+    staleTime: 30_000,
+    enabled: api !== null && session?.role === 'csp_admin',
+  })
+}
+
 /** The maker's half. */
 export function useProposeResolution() {
   const { api } = useApi()
@@ -1022,5 +1043,32 @@ export function useCloseCycle() {
     mutationFn: (input: { sponsorId: string; cycleId: string }) =>
       api!.closeCycle(input.sponsorId, input.cycleId),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.sponsor() }),
+  })
+}
+
+/**
+ * What needs this officer, across the whole scheme — the "Needs your
+ * decision" card and the navigation badges (workflow proposal, changes 1–2).
+ *
+ * Polled like the dashboard, for the same reason: work lands in another
+ * officer's session, and the officer reading this card is usually a
+ * different person who should see it within a minute without reloading.
+ * The server decides what the caller's role may see, so the hook only gates
+ * on holding a console permission at all — a member session never fires it,
+ * and a role the server refuses never gets data to display.
+ */
+export function useAttention(): UseQueryResult<Attention> {
+  const { api } = useApi()
+  const { session } = useAuth()
+  return useQuery({
+    queryKey: keys.attention(),
+    queryFn: () => api!.attention(),
+    staleTime: 15_000,
+    refetchInterval: 60_000,
+    enabled:
+      api !== null &&
+      session != null &&
+      (session.permissions.includes('SPONSOR_READ') ||
+        session.permissions.includes('BENEFIT_CASE_READ_ANY')),
   })
 }

@@ -1,7 +1,7 @@
 export type ConsoleScreen =
   | 'dash' | 'upload' | 'recon' | 'exception' | 'remit'
   | 'roster' | 'members' | 'reviews' | 'claims' | 'assessing'
-  | 'settings' | 'reports'
+  | 'settings' | 'reports' | 'stuck'
 
 export interface ConsoleNavItem {
   id: ConsoleScreen
@@ -9,7 +9,7 @@ export interface ConsoleNavItem {
   group: 'COLLECT' | 'PEOPLE' | 'ADMIN'
   icon: string
   /** Which live count, if any, rides on this item. */
-  badge?: 'recon' | 'claims'
+  badge?: 'recon' | 'claims' | 'schedule' | 'reviews'
   /** A permission the session must hold for this item to appear at all. */
   needs?: string
 }
@@ -25,15 +25,15 @@ export interface ConsoleNavItem {
  */
 export const CONSOLE_NAV: readonly ConsoleNavItem[] = [
   { id: 'dash', label: 'Dashboard', group: 'COLLECT', icon: 'ph ph-squares-four', needs: 'SPONSOR_READ' },
-  { id: 'upload', label: 'Monthly schedule', group: 'COLLECT', icon: 'ph ph-upload-simple', needs: 'SPONSOR_READ' },
+  { id: 'upload', label: 'Monthly schedule', group: 'COLLECT', icon: 'ph ph-upload-simple', badge: 'schedule', needs: 'SPONSOR_READ' },
   { id: 'recon', label: 'Reconciliation', group: 'COLLECT', icon: 'ph ph-git-diff', badge: 'recon', needs: 'SPONSOR_READ' },
-  { id: 'exception', label: 'Exception detail', group: 'COLLECT', icon: 'ph ph-warning-diamond', needs: 'SPONSOR_READ' },
   { id: 'remit', label: 'Remittances', group: 'COLLECT', icon: 'ph ph-receipt', needs: 'SPONSOR_READ' },
   { id: 'roster', label: 'Members', group: 'PEOPLE', icon: 'ph ph-users-three', needs: 'SPONSOR_READ' },
   { id: 'members', label: 'Add / remove', group: 'PEOPLE', icon: 'ph ph-user-plus', needs: 'MEMBERS_MANAGE' },
-  { id: 'reviews', label: 'Review queue', group: 'PEOPLE', icon: 'ph ph-user-check', needs: 'MEMBERS_MANAGE' },
-  { id: 'claims', label: 'Benefit requests', group: 'PEOPLE', icon: 'ph ph-first-aid-kit', badge: 'claims', needs: 'SPONSOR_READ' },
+  { id: 'reviews', label: 'Joining review', group: 'PEOPLE', icon: 'ph ph-user-check', badge: 'reviews', needs: 'MEMBERS_MANAGE' },
+  { id: 'claims', label: 'Benefit cases — my ministry (read-only)', group: 'PEOPLE', icon: 'ph ph-first-aid-kit', badge: 'claims', needs: 'SPONSOR_READ' },
   { id: 'reports', label: 'Reports', group: 'ADMIN', icon: 'ph ph-chart-bar', needs: 'SPONSOR_READ' },
+  { id: 'settings', label: 'Users and audit trail — read-only', group: 'ADMIN', icon: 'ph ph-sliders-horizontal', needs: 'SPONSOR_READ' },
 ]
 
 /**
@@ -55,8 +55,9 @@ export const CONSOLE_SCREEN_NEEDS: Record<ConsoleScreen, string | null> = {
   reviews: 'MEMBERS_MANAGE',
   claims: 'SPONSOR_READ',
   assessing: 'BENEFIT_CASE_READ_ANY',
-  settings: 'ROLES_MANAGE',
+  settings: 'SPONSOR_READ',
   reports: 'SPONSOR_READ',
+  stuck: 'ROLES_MANAGE',
 }
 
 /**
@@ -98,6 +99,7 @@ export const CONSOLE_URLS: Record<ConsoleScreen, string> = {
   assessing: '/admin/assessing',
   settings: '/admin/settings',
   reports: '/console/reports',
+  stuck: '/console/operations/stuck-calls',
 }
 
 /** Longest match wins, so /console/members/add does not resolve to the roster. */

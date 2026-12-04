@@ -221,8 +221,16 @@ public class MockIntegrations {
                     "No phone number on record for this member — join with HR assistance.");
               }
               // The code itself is never logged: it is in the mock outbox for
-              // the demo screen to show, and that is the only copy.
-              outbox.add(msisdn, "otp", "otp", "Your Civil Servant Protect code is " + code);
+              // the demo screen to show, and that is the only copy. The message
+              // is the designed OTP email (template 1): the code is the first
+              // — and only — 6-digit number in the body, so the sign-in
+              // screens' extractor ("first 6-digit number") keeps working
+              // unchanged. The greeting carries no name: the code is sent
+              // before any session exists, and the sender knows the number,
+              // not the person behind it.
+              var rendered = NotificationTemplates.otp(code);
+              outbox.add(
+                  msisdn, "otp", "otp", rendered.body(), null, rendered.subject(), "sms");
               log.info("SMS (mock) to {}: one-time code sent", Redacted.maskMsisdn(msisdn));
               return new Accepted("mock-" + UUID.randomUUID(), "accepted");
             });
@@ -240,7 +248,25 @@ public class MockIntegrations {
                 throw new IntegrationException.Refused(
                     "comms", "NO_PHONE", "No phone number on record for this member.");
               }
-              outbox.add(msisdn, "notify", template, template + " " + values);
+              // The message is rendered from one of the six templates, not
+              // dumped as "template {values}": the outbox screen shows it as
+              // the SMS the member would have received. Unknown templates keep
+              // the old raw shape rather than failing the send — a notification
+              // that did not render is worse than one that rendered plainly.
+              var rendered =
+                  switch (template) {
+                    case "enrolled" -> NotificationTemplates.enrolled(values);
+                    case "left_payroll" -> NotificationTemplates.leftPayroll(values);
+                    default -> new NotificationTemplates.Rendered(template, template + " " + values);
+                  };
+              outbox.add(
+                  msisdn,
+                  "notify",
+                  template,
+                  rendered.body(),
+                  values.get("name"),
+                  rendered.subject(),
+                  "sms");
               log.info("SMS (mock) to {}: [{}] {}", Redacted.maskMsisdn(msisdn), template, values);
               return new Accepted("mock-" + UUID.randomUUID(), "accepted");
             });

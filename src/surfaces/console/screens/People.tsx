@@ -866,8 +866,8 @@ export function ConsoleBenefitCases() {
   if (!cases) {
     return (
       <>
-        <PageTitle>Benefit requests</PageTitle>
-        {failed ? <NotLive what="These benefit requests" /> : <PageSub>Loading…</PageSub>}
+        <PageTitle>Benefit cases — my ministry (read-only)</PageTitle>
+        {failed ? <NotLive what="These benefit cases" /> : <PageSub>Loading…</PageSub>}
       </>
     )
   }
@@ -881,9 +881,9 @@ export function ConsoleBenefitCases() {
 
   return (
     <>
-      <PageTitle>Benefit requests</PageTitle>
+      <PageTitle>Benefit cases — my ministry (read-only)</PageTitle>
       <PageSub style={{ lineHeight: 1.55, maxWidth: 660 }}>
-        Benefit requests are between the member's family and the Benefit Fund. You see that a case exists, so you can
+        Benefit cases are between the member's family and the Benefit Fund. You see that a case exists, so you can
         support the family — nothing more.
       </PageSub>
 
@@ -914,7 +914,7 @@ export function ConsoleBenefitCases() {
         ))}
       </div>
 
-      {failed && <NotLive what="These benefit requests" />}
+      {failed && <NotLive what="These benefit cases" />}
 
       <Kicker size={9.5} style={{ marginTop: 24 }}>OPEN BENEFIT CASES ON YOUR MEMBERS</Kicker>
       <div style={{ marginTop: 9, display: 'flex', flexDirection: 'column', gap: 8 }}>

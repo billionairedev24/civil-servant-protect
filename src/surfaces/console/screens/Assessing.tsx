@@ -231,7 +231,7 @@ function BenefitCaseDetail({
   if (!benefitCase) {
     return (
       <div style={{ padding: '0 15px 15px', borderTop: `1px solid ${C.line7}` }}>
-        {failed ? <NotLive what="This benefit request" /> : <div style={{ fontSize: 13, color: C.faint, marginTop: 12 }}>Loading…</div>}
+        {failed ? <NotLive what="This benefit case" /> : <div style={{ fontSize: 13, color: C.faint, marginTop: 12 }}>Loading…</div>}
       </div>
     )
   }
@@ -287,7 +287,7 @@ function BenefitCaseDetail({
 
   return (
     <div style={{ padding: '0 15px 15px', borderTop: `1px solid ${C.line7}` }}>
-      {failed && <NotLive what="This benefit request" />}
+      {failed && <NotLive what="This benefit case" />}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))', gap: 16, marginTop: 14 }}>
         <div>
@@ -412,11 +412,24 @@ function BenefitCaseDetail({
                 >
                   Approve
                 </button>
+                {/*
+                 * Asking for more is not available in this demo (decision
+                 * D17). Today it would only leave a note on the case trail:
+                 * the family is not told, and they get no new upload prompt
+                 * — the member app's track screen is read-only, the wizard
+                 * is one-shot, and the decide call takes no document to
+                 * re-request. Building the follow-through needs a backend
+                 * re-request step, a family message and an upload prompt on
+                 * the track screen, which is a bigger piece of work than
+                 * this button. So the button is shown disabled with the
+                 * reason, rather than left looking like it works.
+                 */}
                 <button
                   type="button"
                   className="btn btn-secondary"
                   style={{ height: 42, padding: '0 18px', fontSize: 14 }}
-                  disabled={noteTooShort || decideCase.isPending}
+                  disabled
+                  title="Asking for more is not available in this demo."
                   onClick={() => decide('request_more')}
                 >
                   Ask for more
@@ -435,6 +448,10 @@ function BenefitCaseDetail({
                     Say why first — a decision with no reason on the record is the one an ombudsman asks about.
                   </span>
                 )}
+              </div>
+              <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.mut, marginTop: 10 }}>
+                Asking for more is not available in this demo: the family would not be told, and they would have no
+                new upload prompt for what was asked for. Approve or decline instead, with a reason.
               </div>
             </>
           )}

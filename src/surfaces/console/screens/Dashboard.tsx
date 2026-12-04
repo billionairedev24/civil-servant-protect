@@ -3,12 +3,14 @@ import { Icon } from '../../../components/Icon'
 import { MonthlyContributionsChart } from '../../../components/charts'
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
-import { usePayrollBatches, useRoster, useSponsorDashboard } from '../../../api/queries'
+import { usePayrollBatches, useAttention, useRoster, useSponsorDashboard } from '../../../api/queries'
 import { NotLive, dayFirst, monthName, naira, periodLabel, useLive } from '../../../api/live'
 import { useAuth } from '../../../api/auth'
 import { C } from '../../../theme/tokens'
 import { tone } from '../data'
 import { useConsole } from '../state'
+import { attentionCardItem } from '../attention'
+import type { ConsoleScreen } from '../nav'
 import { SchemeDashboardView } from './SchemeDashboard'
 
 /**
@@ -21,26 +23,124 @@ import { SchemeDashboardView } from './SchemeDashboard'
 export function ConsoleDashboard() {
   const { session } = useAuth()
   const { isBackOffice, sponsors } = useConsole()
+  // Back-office staff work across ministries (D1b), so home defaults to the
+  // all-ministries view with the "Needs your decision" card on top (D6).
+  // A sponsor-scoped officer has one ministry and lands on its workspace.
   const [viewMode, setViewMode] = useState<'mda' | 'scheme'>(() =>
-    session?.role === 'csp_admin' && session?.sponsorId == null ? 'scheme' : 'mda',
+    session?.sponsorId == null ? 'scheme' : 'mda',
   )
 
-  if (isBackOffice && viewMode === 'scheme') {
+  return (
+    <>
+      <NeedsYourDecisionCard />
+      {isBackOffice && viewMode === 'scheme' ? (
+        <>
+          <ScopeSwitch mode={viewMode} setMode={setViewMode} count={sponsors.length} />
+          <SchemeDashboardView onPickMda={() => setViewMode('mda')} />
+        </>
+      ) : (
+        <>
+          {isBackOffice && (
+            <ScopeSwitch mode={viewMode} setMode={setViewMode} count={sponsors.length} />
+          )}
+          <SponsorDashboardView />
+        </>
+      )}
+    </>
+  )
+}
+
+/**
+ * "Needs your decision" — the scheme-wide card at the top of every
+ * officer's home screen (workflow proposal, change 1).
+ *
+ * It lists only items needing this officer, across all ministries they work
+ * on — never only the working MDA. Each item names the ministry, the month,
+ * the amount, and who built or proposed it, and its button opens the right
+ * screen with the right ministry already selected. A viewer gets the same
+ * list read-only — what is waiting, and on whom — with no buttons at all.
+ * When nothing needs the officer, it says so in plain words, and never
+ * offers a next step that does not exist.
+ */
+function NeedsYourDecisionCard() {
+  const { data: attention, failed } = useLive(useAttention())
+  const { selectSponsor, go } = useConsole()
+  if (!attention) {
+    if (!failed) return null
     return (
-      <>
-        <ScopeSwitch mode={viewMode} setMode={setViewMode} count={sponsors.length} />
-        <SchemeDashboardView onPickMda={() => setViewMode('mda')} />
-      </>
+      <div style={{ fontSize: 12.5, color: C.faint, marginBottom: 14 }}>
+        Could not load what needs your decision — open the screens to check.
+      </div>
     )
   }
 
   return (
-    <>
-      {isBackOffice && (
-        <ScopeSwitch mode={viewMode} setMode={setViewMode} count={sponsors.length} />
-      )}
-      <SponsorDashboardView />
-    </>
+    <div style={{ marginBottom: 18 }}>
+      <Kicker size={9.5}>
+        {attention.readOnly ? 'WHAT IS WAITING, AND ON WHOM' : 'NEEDS YOUR DECISION'}
+      </Kicker>
+      <Panel pad={16} style={{ marginTop: 9 }}>
+        {attention.items.length === 0 ? (
+          <div style={{ fontSize: 13.5, color: C.mut }}>Nothing needs your decision right now.</div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+            {attention.items.map((item, i) => {
+              const text = attentionCardItem(item)
+              const key = `${item.kind}-${item.ref ?? ''}-${item.sponsorId ?? ''}-${item.payrollMonth ?? ''}-${i}`
+              const open = () => {
+                if (!item.target) return
+                if (item.sponsorId) selectSponsor(item.sponsorId)
+                go(item.target as ConsoleScreen)
+              }
+              const body = (
+                <>
+                  <Icon
+                    name={text.action ? 'ph-fill ph-arrow-circle-right' : 'ph ph-eye'}
+                    size={20}
+                    color={text.action ? C.g : C.faint}
+                  />
+                  <span style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
+                    <span style={{ display: 'block', fontSize: 14, fontWeight: 600 }}>{text.title}</span>
+                    {text.sub && (
+                      <span style={{ display: 'block', fontSize: 12, lineHeight: 1.4, color: C.mut, marginTop: 2 }}>
+                        {text.sub}
+                      </span>
+                    )}
+                  </span>
+                  {text.action && (
+                    <span style={{ flex: 'none', fontSize: 12.5, fontWeight: 700, color: C.g }}>
+                      {text.action}
+                    </span>
+                  )}
+                </>
+              )
+              return text.action ? (
+                <button
+                  key={key}
+                  type="button"
+                  className="pick"
+                  onClick={open}
+                  style={{ gap: 12, padding: '14px 15px', border: `1px solid ${C.gBorder}`, background: C.white }}
+                >
+                  {body}
+                </button>
+              ) : (
+                <div
+                  key={key}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 12, width: '100%',
+                    padding: '14px 15px', border: `1px solid ${C.line}`, borderRadius: 12,
+                    background: C.white, textAlign: 'left',
+                  }}
+                >
+                  {body}
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </Panel>
+    </div>
   )
 }
 
@@ -95,13 +195,15 @@ function SponsorDashboardView() {
      `status` field, so an invited member is one the server says is invited. */
   const { data: roster } = useLive(useRoster(dash?.sponsor.id ?? '', '', 200))
   /*
-   * Draft batches, for the next step below: what is waiting for an
-   * authoriser, and whether the maker still has a batch to build. Read only
-   * for the two roles that work a batch — a viewer has no next step here,
-   * and the read is not fired for them.
+   * The month's batches, for the next step below: the step follows the
+   * batch through its whole life — draft, authorised, submitted, remitted,
+   * reconciled — not only the draft stage. Read only for the two roles that
+   * work a batch; a viewer has no next step here, and the read is not fired
+   * for them.
    */
-  const { data: drafts } = useLive(
-    usePayrollBatches(dash?.sponsor.id ?? '', { status: 'draft' }, can('BATCH_BUILD') || can('BATCH_AUTHORISE')),
+  const canWorkBatch = can('BATCH_BUILD') || can('BATCH_AUTHORISE')
+  const { data: batchList } = useLive(
+    usePayrollBatches(dash?.sponsor.id ?? '', {}, canWorkBatch),
   )
   if (!dash) {
     return (
@@ -122,45 +224,83 @@ function SponsorDashboardView() {
 
   /*
    * Your next step, by role — the first screen shows what this officer
-   * actually does, not the same generic page for everyone. The approver's
-   * is the batch waiting for a checker; the preparer's is the batch to
-   * build, or the draft waiting for an approver once it is built; the
-   * sponsor admin's is the starters still to enrol. A viewer has no next
-   * step: the status cards below are the whole of their view, and a button
-   * that led nowhere they may go would be the old dead end again.
+   * actually does, not the same generic page for everyone. The step follows
+   * the batch for the month on screen through its whole life, so once a
+   * batch exists for a ministry and month, nobody is ever told to build
+   * another one for that month: a draft waits for its checker, an authorised
+   * batch waits to be sent, a submitted one waits for the return file, a
+   * remitted one waits to be reconciled, and a reconciled one waits for its
+   * exceptions to clear — or, with none open, for the month to be closed.
+   * A viewer has no next step: the status cards below are the whole of their
+   * view, and a button that led nowhere they may go would be the old dead
+   * end again.
    */
-  const draftCount = drafts?.batches.length ?? 0
-  const draftMonth = drafts?.batches[0]?.payrollMonth
+  const batch = (batchList?.batches ?? []).find((b) => b.payrollMonth === dash.cycle?.period)
   const nextStep =
-    can('BATCH_AUTHORISE') && draftCount > 0
+    batch?.status === 'draft' && can('BATCH_AUTHORISE')
       ? {
-          title: `${draftCount} batch${draftCount === 1 ? '' : 'es'} waiting for authorisation`,
-          sub: 'You are the checker — a maker built these, and only a different approver can sign them off.',
+          title: `Batch for ${periodLabel(batch.payrollMonth)} waiting for authorisation`,
+          sub: 'You are the checker — a maker built this, and only a different approver can sign it off.',
           action: 'Authorise the batch',
           to: 'upload' as const,
         }
-      : can('BATCH_BUILD') && draftCount > 0
+      : batch?.status === 'draft' && can('BATCH_BUILD')
         ? {
-            title: `Draft batch for ${periodLabel(draftMonth)} is waiting for an approver`,
+            title: `Draft batch for ${periodLabel(batch.payrollMonth)} is waiting for an approver`,
             sub: 'Built and waiting. The checker cannot be the person who built it.',
             action: 'Open the batch panel',
             to: 'upload' as const,
           }
-        : can('BATCH_BUILD')
+        : batch?.status === 'authorised' && can('BATCH_BUILD')
           ? {
-              title: 'Build this month’s batch',
-              sub: 'From the mandate register — one batch per MDA per month, built once.',
-              action: 'Build the batch',
+              title: `Authorised batch for ${periodLabel(batch.payrollMonth)} is ready to send`,
+              sub: 'Authorised and waiting. Next: send the deduction instruction to IPPIS.',
+              action: 'Send the deduction instruction',
               to: 'upload' as const,
             }
-          : can('MEMBERS_MANAGE')
+          : batch?.status === 'submitted'
             ? {
-                title: 'New starters to enrol',
-                sub: 'Workers who were invited and have not joined yet — enrol them with HR assistance.',
-                action: 'Add or remove members',
-                to: 'members' as const,
+                title: 'Sent to IPPIS — waiting for the return file',
+                sub: `The ${periodLabel(batch.payrollMonth)} instruction is with IPPIS. The return file arrives on its own; the manual upload lives on Remittances.`,
+                action: 'Open Remittances',
+                to: 'remit' as const,
               }
-            : null
+            : batch?.status === 'remitted'
+              ? {
+                  title: 'Return file received — ready to reconcile',
+                  sub: `The ${periodLabel(batch.payrollMonth)} return is in. Reconcile the batch to account for every line.`,
+                  action: 'Open the batch panel',
+                  to: 'upload' as const,
+                }
+              : batch?.status === 'reconciled' && dash.exceptions.open > 0
+                ? {
+                    title: `Reconciled — ${dash.exceptions.open} exceptions to clear`,
+                    sub: 'Every line is accounted for. Clear the exceptions before the month can close.',
+                    action: 'Open reconciliation',
+                    to: 'recon' as const,
+                  }
+                : batch?.status === 'reconciled' && can('CYCLE_CLOSE')
+                  ? {
+                      title: `${periodLabel(batch.payrollMonth)} reconciled — ready to finish and close`,
+                      sub: 'No exceptions are open. Finishing the month tells every member their contribution cleared.',
+                      action: 'Open reconciliation',
+                      to: 'recon' as const,
+                    }
+                  : !batch && can('BATCH_BUILD')
+                    ? {
+                        title: 'Build this month’s batch',
+                        sub: 'From the mandate register — one batch per MDA per month, built once.',
+                        action: 'Build the batch',
+                        to: 'upload' as const,
+                      }
+                    : can('MEMBERS_MANAGE')
+                      ? {
+                          title: 'New starters to enrol',
+                          sub: 'Workers who were invited and have not joined yet — enrol them with HR assistance.',
+                          action: 'Add or remove members',
+                          to: 'members' as const,
+                        }
+                      : null
 
   const scheduled = dash.cycle?.scheduledCount ?? 0
   // Of what was scheduled, how much came back accounted for. Derived rather

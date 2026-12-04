@@ -7,6 +7,7 @@ import type { SponsorId } from './api/sponsor'
 import { MemberMobileApp } from './surfaces/phone/MemberMobileApp'
 import { MemberWebApp } from './surfaces/web/MemberWebApp'
 import { SponsorConsoleApp } from './surfaces/console/SponsorConsoleApp'
+import { DemoOutboxPage } from './surfaces/console/screens/Outbox'
 import { SchemeAdminApp } from './surfaces/admin/SchemeAdminApp'
 
 const LANGS: Lang[] = ['en', 'ha', 'yo', 'ig', 'pcm']
@@ -62,6 +63,14 @@ export function App() {
           <Route path="/m/:screen" element={<MemberMobileApp {...shared} />} />
           <Route path="/console/*" element={<SponsorConsoleApp sponsorId={SPONSOR_ID} demo={demo} />} />
           <Route path="/admin/*" element={<SchemeAdminApp demo={demo} />} />
+          {/*
+           * The designed demo outbox (§4.6): a separate demo route, opened in a
+           * second tab so the demoer can keep it on the side while driving the
+           * console. It takes no session — console tokens live in memory in
+           * their own tab — and the endpoint behind it is double-gated
+           * server-side, so where the gates are closed this page says so.
+           */}
+          <Route path="/demo/outbox" element={<DemoOutboxPage />} />
           <Route path="/*" element={<MemberWebApp {...shared} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

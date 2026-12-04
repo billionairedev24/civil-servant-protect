@@ -134,7 +134,7 @@ export function ConsoleReviewQueue() {
 
   return (
     <>
-      <PageTitle>Review queue</PageTitle>
+      <PageTitle>Joining review</PageTitle>
       <PageSub style={{ lineHeight: 1.55, maxWidth: 640 }}>
         Joining attempts the system could not resolve on its own wait here for a person to check
         them — never a hard fail on a name alone. Verify the worker with documents, then decide.

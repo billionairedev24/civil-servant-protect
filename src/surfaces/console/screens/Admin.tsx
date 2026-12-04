@@ -14,8 +14,9 @@ import { C } from '../../../theme/tokens'
 import { REPORTS, tone } from '../data'
 import { useConsole } from '../state'
 import {
-  useAuditTrail, useConsoleUsers, useReport, useSponsorDashboard,
+  useAuditTrail, useConsoleUsers, useReport, useSponsorDashboard, useStuckIntegrationCalls,
 } from '../../../api/queries'
+import { useAuth } from '../../../api/auth'
 import { LONG_MONTHS, NotLive, dayFirst, useLive } from '../../../api/live'
 import { initialsOf } from '../../../api/format'
 
@@ -36,14 +37,25 @@ function lastSeen(at: string | null): string {
 
 export function ConsoleSettings() {
   const { activeSponsorId, profile, sponsor } = useConsole()
+  const { can } = useAuth()
   const { data: dash } = useLive(useSponsorDashboard(activeSponsorId || undefined))
-  const { data: people, failed } = useLive(useConsoleUsers(dash?.sponsor.id ?? ''))
-  const { data: trail } = useLive(useAuditTrail(dash?.sponsor.id ?? ''))
-  if (!dash || !people || !trail) {
+  /*
+   * The users list is the one read on this screen that needs ROLES_MANAGE.
+   * The audit trail underneath needs only SPONSOR_READ, which a read-only
+   * officer already holds (decision D19) — so the list is only asked for
+   * when the session may see it, and a viewer never fires a request the
+   * server would refuse. The screen renders the trail without the list.
+   */
+  const mayManageRoles = can('ROLES_MANAGE')
+  const { data: people, failed: peopleFailed } = useLive(
+    useConsoleUsers(mayManageRoles ? (dash?.sponsor.id ?? '') : ''),
+  )
+  const { data: trail, failed: trailFailed } = useLive(useAuditTrail(dash?.sponsor.id ?? ''))
+  if (!dash || !trail) {
     return (
       <>
-        <PageTitle>Sponsor settings</PageTitle>
-        {failed ? <NotLive what="This list" /> : <PageSub>Loading…</PageSub>}
+        <PageTitle>Users and audit trail — read-only</PageTitle>
+        {trailFailed ? <NotLive what="This audit trail" /> : <PageSub>Loading…</PageSub>}
       </>
     )
   }
@@ -57,7 +69,7 @@ export function ConsoleSettings() {
 
   return (
     <>
-      <PageTitle>Sponsor settings</PageTitle>
+      <PageTitle>Users and audit trail — read-only</PageTitle>
       <PageSub style={{ lineHeight: 1.55, maxWidth: 640 }}>
         Who can act on behalf of {dash.sponsor.name ?? sponsor?.org ?? 'this MDA'}, and the details that decide how money is collected.
       </PageSub>
@@ -69,8 +81,10 @@ export function ConsoleSettings() {
         Roles are read-only here — this lists who can do what; it cannot grant or change a role.
       </div>
 
-      {failed && <NotLive what="This list" />}
+      {mayManageRoles && peopleFailed && <NotLive what="This list" />}
 
+      {people && (
+        <>
       <Kicker size={9.5} style={{ marginTop: 22 }}>PEOPLE WITH ACCESS</Kicker>
       <div style={{ marginTop: 9, display: 'flex', flexDirection: 'column', gap: 7 }}>
         {people.users.map((u) => {
@@ -130,6 +144,14 @@ export function ConsoleSettings() {
           )
         })}
       </div>
+        </>
+      )}
+      {!mayManageRoles && (
+        <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.faint, marginTop: 22, maxWidth: 640 }}>
+          Who can act here is listed for role managers. Your role reads the audit trail below — who did what, and
+          when — but cannot change who can do what.
+        </div>
+      )}
 
       {/* The control an internal auditor asks about first. */}
       <div style={{ marginTop: 14, padding: '15px 16px', border: `1px solid ${C.gBorder}`, borderRadius: 12, background: C.white }}>
@@ -168,6 +190,15 @@ export function ConsoleSettings() {
                   what somebody will search for. */}
               {e.action.replace(/[._]/g, ' ')}
             </span>
+            {e.origin === 'demo-ippis-simulator' && (
+              <Mono
+                size={10.5}
+                color={C.clayInk}
+                style={{ flex: 'none', background: C.clayBg, borderRadius: 99, padding: '2px 7px' }}
+              >
+                simulator-generated return
+              </Mono>
+            )}
             <span style={{ flex: 'none', fontSize: 12.5, color: C.mut }}>
               {e.actorName ?? 'System'}
             </span>
@@ -245,7 +276,7 @@ const PRESETS: { id: Exclude<RangePreset, 'custom'>; label: string }[] = [
 ]
 
 export function ConsoleReports() {
-  const { activeSponsorId, isBackOffice, sponsors, selectSponsor } = useConsole()
+  const { activeSponsorId, isBackOffice, selectSponsor } = useConsole()
   const { data: dash } = useLive(useSponsorDashboard(activeSponsorId || undefined))
   const sponsorId = dash?.sponsor.id ?? ''
   const report = useReport(sponsorId)
@@ -408,34 +439,12 @@ export function ConsoleReports() {
               />
             </div>
 
-            {isBackOffice && sponsors.length > 1 && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <label htmlFor="reports-mda-select" style={{ fontSize: 12, fontWeight: 600, color: C.mut }}>
-                  MDA
-                </label>
-                <select
-                  id="reports-mda-select"
-                  value={sponsorId}
-                  onChange={(e) => selectSponsor(e.target.value)}
-                  style={{
-                    height: 36,
-                    padding: '0 10px',
-                    borderRadius: 8,
-                    border: `1px solid ${C.line3}`,
-                    background: C.white,
-                    fontSize: 12.5,
-                    fontWeight: 600,
-                    color: C.ink,
-                  }}
-                >
-                  {sponsors.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} ({s.tag})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
+            {/*
+             * No MDA picker here: the shell's picker is the one ministry
+             * picker (change 20), and this screen follows the ministry it
+             * names. A second picker on this screen was a second truth
+             * about which ministry the reports were for.
+             */}
           </div>
         </div>
       </Panel>
@@ -526,6 +535,154 @@ export function ConsoleReports() {
         })}
       </div>
 
+    </>
+  )
+}
+
+/**
+ * How long a call has been stuck, in the words Ops uses when they chase it.
+ */
+function ageOf(startedAt: string): string {
+  const ms = Date.now() - new Date(startedAt).getTime()
+  if (!Number.isFinite(ms) || ms < 0) return ''
+  const mins = Math.floor(ms / 60_000)
+  if (mins < 1) return 'just now'
+  if (mins < 60) return `${mins} min${mins === 1 ? '' : 's'} ago`
+  const hours = Math.floor(mins / 60)
+  if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'} ago`
+  const days = Math.floor(hours / 24)
+  return `${days} day${days === 1 ? '' : 's'} ago`
+}
+
+/**
+ * Calls to outside systems that are stuck or failed, for scheme operations.
+ *
+ * Decision D18. The list is read-only on purpose: a payout that timed out
+ * sits here as `attempting`, and until a person checks with the bank and
+ * decides, that benefit case is neither paid nor safe to pay again. There is
+ * no replay button — replaying a payout is a decision with a bank statement
+ * behind it, not a click — and no way to re-send a call from this screen.
+ *
+ * The endpoint refuses any session that is not scheme operations, and the
+ * query only fires for Ops, so another role opening this screen sees the
+ * explanation instead of a request the server would refuse.
+ *
+ * Not wired into the navigation yet: the screen id, URLs and nav entry live
+ * in the nav files, which belong to the coordinator this round. Wire
+ * `ConsoleStuckCalls` into the SCREENS maps once the `stuck` screen exists
+ * there; until then this screen is built and verified but unreachable.
+ */
+export function ConsoleStuckCalls() {
+  const { session } = useAuth()
+  const { data, failed } = useLive(useStuckIntegrationCalls())
+  const isOps = session?.role === 'csp_admin'
+
+  if (!isOps) {
+    return (
+      <>
+        <PageTitle>Stuck integration calls</PageTitle>
+        <PageSub style={{ lineHeight: 1.55, maxWidth: 660 }}>
+          Calls to outside systems that never finished, or finished badly.
+        </PageSub>
+        <div
+          style={{
+            display: 'flex', alignItems: 'flex-start', gap: 9, marginTop: 16, padding: '14px 15px',
+            border: `1px solid ${C.line}`, borderRadius: 12, background: C.white, maxWidth: 660,
+          }}
+        >
+          <Icon name="ph-fill ph-info" size={16} color={C.mut} style={{ marginTop: 1 }} />
+          <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut }}>
+            Only scheme operations can open this list — the calls carry case references from every MDA, which a
+            sponsor must not see. If a payment looks stuck, operations is the team to ask.
+          </div>
+        </div>
+      </>
+    )
+  }
+
+  if (!data) {
+    return (
+      <>
+        <PageTitle>Stuck integration calls</PageTitle>
+        {failed ? <NotLive what="This list" /> : <PageSub>Loading…</PageSub>}
+      </>
+    )
+  }
+
+  return (
+    <>
+      <PageTitle>Stuck integration calls</PageTitle>
+      <PageSub style={{ lineHeight: 1.55, maxWidth: 680 }}>
+        Calls to outside systems that never finished, or finished badly — oldest first. A payout that timed out sits
+        here until a person checks with the bank and decides; that benefit case is neither paid nor safe to pay again
+        until then.
+      </PageSub>
+
+      <div
+        style={{
+          display: 'flex', alignItems: 'flex-start', gap: 9, marginTop: 16, padding: '14px 15px',
+          border: `1px solid ${C.gBorder}`, borderRadius: 12, background: C.gTint, maxWidth: 680,
+        }}
+      >
+        <Icon name="ph-fill ph-info" size={16} color={C.g} style={{ marginTop: 1 }} />
+        <div style={{ fontSize: 13, lineHeight: 1.55, color: C.gd }}>
+          Read-only, and deliberately so. There is no replay button here: replaying a payout is a decision with a
+          bank statement behind it, not a click. Retrying a call means calling the operation again, through the same
+          idempotency key that stops it happening twice.
+        </div>
+      </div>
+
+      {failed && <NotLive what="This list" />}
+
+      <Kicker size={9.5} style={{ marginTop: 24 }}>
+        {data.calls.length > 0 ? `${data.calls.length} STUCK OR FAILED` : 'NOTHING STUCK'}
+      </Kicker>
+      <div style={{ marginTop: 9, display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {data.calls.map((call) => {
+          const isFailed = call.state === 'failed'
+          return (
+            <div
+              key={call.id}
+              style={{ padding: 15, border: `1px solid ${isFailed ? C.clay : C.ochreBorder}`, borderRadius: 11, background: C.white }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                <span style={{ flex: 1, minWidth: 180 }}>
+                  <span style={{ display: 'block', fontSize: 14, fontWeight: 600 }}>
+                    {call.system} · {call.operation}
+                  </span>
+                  <span style={{ display: 'block', fontSize: 12, color: C.faint, marginTop: 1 }}>
+                    <Mono size={11.5} color={C.faint}>{call.subject}</Mono>
+                    {' '}· started {dayFirst(call.startedAt)}
+                    {ageOf(call.startedAt) ? ` (${ageOf(call.startedAt)})` : ''}
+                    {' '}· attempt {call.attempt}
+                  </span>
+                </span>
+                <span
+                  style={{
+                    flex: 'none', fontSize: 12.5, fontWeight: 600,
+                    color: isFailed ? C.clayInk : C.ochreInk,
+                    background: isFailed ? C.clayBg : C.ochreBg,
+                    border: `1px solid ${isFailed ? C.clay : C.ochreBorder}`,
+                    borderRadius: 99, padding: '4px 11px',
+                  }}
+                >
+                  {isFailed ? 'Failed' : 'Stuck — still trying'}
+                </span>
+              </div>
+              {call.error && (
+                <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.mut, marginTop: 9, wordBreak: 'break-word' }}>
+                  {call.error}
+                </div>
+              )}
+            </div>
+          )
+        })}
+        {data.calls.length === 0 && (
+          <div style={{ fontSize: 13.5, color: C.mut, padding: '14px 0' }}>
+            Nothing stuck. Every call to an outside system finished, or none has been made yet.
+          </div>
+        )}
+      </div>
     </>
   )
 }

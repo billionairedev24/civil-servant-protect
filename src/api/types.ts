@@ -293,6 +293,27 @@ export interface AuditEntry {
   subjectId: string | null
   actorName: string | null
   actorRole: string | null
+  /** The return's origin marker, when one was recorded — 'demo-ippis-simulator' for a return the demo simulator generated (D11). */
+  origin: string | null
+}
+
+/**
+ * One call to an outside system that never finished, or finished badly.
+ *
+ * From {@code GET /v1/operations/integration-calls/stuck}: the replay log's
+ * rows in state `attempting` or `failed`, oldest first. Read-only by design —
+ * there is no replay here, because replaying a payout is a decision with a
+ * bank statement behind it, not a click.
+ */
+export interface StuckIntegrationCall {
+  id: string
+  system: string
+  operation: string
+  subject: string
+  state: string
+  attempt: number
+  error: string | null
+  startedAt: string
 }
 
 export interface RosterMember {
@@ -717,6 +738,58 @@ export interface PayrollBatches {
   batches: BatchView[]
 }
 
+/**
+ * One thing waiting for a console officer, across the whole scheme — the
+ * "Needs your decision" card and the navigation badges (workflow proposal,
+ * changes 1–2, D15, D16, D20).
+ *
+ * The server decides which kinds a role may see, so the client never has to
+ * guess: a batch item is one batch, an exception item groups a cycle's open
+ * exceptions under `count`, a review item groups a ministry's waiting cases,
+ * and a benefit item is one case. `target` is the console screen the item
+ * opens, with `sponsorId` already the ministry to select; a read-only item
+ * (Ngozi) has no target — there is nothing for her to open and do.
+ */
+export type AttentionKind =
+  | 'batch_authorisation'
+  | 'exception_decision'
+  | 'cycle_close'
+  | 'batch_waiting_approver'
+  | 'batch_waiting_send'
+  | 'batch_waiting_return'
+  | 'exception_propose'
+  | 'review_case'
+  | 'benefit_decision'
+  | 'benefit_payment'
+  | 'waiting_summary'
+
+export interface AttentionItem {
+  kind: AttentionKind
+  sponsorId: string | null
+  sponsorName: string | null
+  /** First day of the payroll month, or null when the item is not monthly. */
+  payrollMonth: string | null
+  /** Kobo, or null when the item carries no amount — never shown to the assessor. */
+  amountMinor: number | null
+  /** Who built the batch or proposed the fix, or null when nobody did. */
+  actorName: string | null
+  /** The member a benefit case is about, or null. */
+  memberName: string | null
+  /** Plain words for a read-only item: who the work is waiting on. */
+  waitingOn: string | null
+  count: number
+  target: string | null
+  /** The benefit-case reference, for items that open one case. */
+  ref: string | null
+  /** The plain-words subject, for read-only items whose kind alone does not say what waits. */
+  label: string | null
+}
+
+export interface Attention {
+  readOnly: boolean
+  items: AttentionItem[]
+}
+
 /** One line of a payroll batch (§10 BatchLine): what was instructed, what arrived. */
 export interface BatchLineView {
   lineId: string
@@ -858,6 +931,15 @@ export interface ConsentReadBack {
  * Demo-only and in-memory on the server: the outbox exists only under the
  * seed/demo profile with mock integrations, and answers 404 anywhere else.
  * `id` is the message's index in the full list (`msg-0`, `msg-1`, …).
+ *
+ * Since the designed outbox (§4.6) a message carries what the screen needs to
+ * render it as a proper email or SMS: `subject`, `recipientName`, `channel`
+ * ("sms" for the member messages, "email" for officer mail) and `template`
+ * (one of "otp", "return_arrived", "exceptions_waiting", "batch_authorised",
+ * "enrolled", "left_payroll"). `msisdn` is the address it went to — a phone
+ * number for SMS, an email address for officer mail. The new fields are
+ * optional so older payloads — and the OTP extractor, which reads only `kind`
+ * and `body` — keep working.
  */
 export interface OutboxMessage {
   id: string
@@ -865,6 +947,10 @@ export interface OutboxMessage {
   msisdn: string
   body: string
   sentAt: string
+  recipientName?: string | null
+  subject?: string | null
+  channel?: 'sms' | 'email' | null
+  template?: string | null
 }
 
 export interface DemoOutbox {

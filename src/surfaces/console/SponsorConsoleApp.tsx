@@ -5,7 +5,8 @@ import { ConsoleSignIn } from './SignIn'
 import { Icon } from '../../components/Icon'
 import { Mono } from '../../components/primitives'
 import { initialsOf } from '../../api/format'
-import { useSponsorBenefitCases, useSponsorDashboard } from '../../api/queries'
+import { useSponsorBenefitCases, useAttention, useSponsorDashboard } from '../../api/queries'
+import { reviewsBadgeCount, scheduleBadgeCount } from './attention'
 import { useLive } from '../../api/live'
 import { BP, useMediaQuery } from '../../components/useMediaQuery'
 import type { SponsorId } from '../../api/sponsor'
@@ -23,7 +24,7 @@ import { ConsoleException, ConsoleRecon } from './screens/Recon'
 import { ConsoleBenefitCases, ConsoleMembers, ConsoleRoster } from './screens/People'
 import { ConsoleReviewQueue } from './screens/ReviewQueue'
 import { ConsoleRemit } from './screens/Money'
-import { ConsoleReports, ConsoleSettings } from './screens/Admin'
+import { ConsoleReports, ConsoleSettings, ConsoleStuckCalls } from './screens/Admin'
 import { ConsoleAssessing } from './screens/Assessing'
 
 const SCREENS: Record<ConsoleScreen, () => JSX.Element> = {
@@ -39,6 +40,7 @@ const SCREENS: Record<ConsoleScreen, () => JSX.Element> = {
   assessing: ConsoleAssessing,
   settings: ConsoleSettings,
   reports: ConsoleReports,
+  stuck: ConsoleStuckCalls,
 }
 
 /**
@@ -99,6 +101,12 @@ function Shell() {
   const allowed = scopeOk && (!needs || can(needs))
   const first = firstAvailableScreen(CONSOLE_NAV, can)
 
+  // When the app sends an officer to their home screen because the screen
+  // they asked for is not for their role, the landing screen says so —
+  // landing silently on the Dashboard reads as the button they pressed
+  // doing nothing. The notice belongs to the landing screen only.
+  const [roleRedirect, setRoleRedirect] = useState<ConsoleScreen | null>(null)
+
   useEffect(() => {
     if (loading || !session || scopeOk || !isConsoleOfficer) return
     nav({ pathname: ADMIN_URLS[screen] }, { replace: true })
@@ -111,8 +119,15 @@ function Shell() {
   // that their role cannot open it.
   useEffect(() => {
     if (loading || !session || !scopeOk || screen !== 'dash' || allowed || !first) return
+    setRoleRedirect(first)
     go(first)
   }, [loading, session, scopeOk, screen, allowed, first, go])
+
+  // The notice belongs to the landing screen: navigating anywhere else
+  // drops it rather than carrying a stale explanation onto another screen.
+  useEffect(() => {
+    if (roleRedirect !== null && screen !== roleRedirect) setRoleRedirect(null)
+  }, [screen, roleRedirect])
 
   // While the session loads, or while the redirect above is about to fire:
   // no nav, no screen, nothing that flashes into something else a beat later.
@@ -161,6 +176,28 @@ function Shell() {
             padding: wide ? '26px clamp(20px, 2.5vw, 30px) 40px' : '16px 16px 30px',
           }}
         >
+          {roleRedirect !== null && screen === roleRedirect && (
+            <div
+              role="status"
+              style={{
+                display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
+                marginBottom: 16, padding: '12px 14px', borderRadius: 10,
+                border: `1px solid ${C.gBorder}`, background: C.gTint,
+              }}
+            >
+              <span style={{ flex: 1, minWidth: 200, fontSize: 13.5, lineHeight: 1.45, color: C.gInk }}>
+                This screen is not for your role — here is your home screen.
+              </span>
+              <button
+                type="button"
+                className="btn btn-sm btn-secondary"
+                style={{ height: 36, padding: '0 14px' }}
+                onClick={() => setRoleRedirect(null)}
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
           {content}
         </main>
         {!wide && <MobileTabs />}
@@ -175,9 +212,23 @@ function SideNav() {
   const officer = useOfficer()
   const { data: dash } = useLive(useSponsorDashboard(activeSponsorId || undefined))
   const { data: claims } = useLive(useSponsorBenefitCases(dash?.sponsor.id ?? ''))
+  const { data: attention } = useLive(useAttention())
 
-  const badgeFor = (badge?: 'recon' | 'claims') => {
-    const n = badge === 'recon' ? (dash?.exceptions.open ?? 0) : badge === 'claims' ? (claims?.open ?? 0) : 0
+  const badgeFor = (badge?: 'recon' | 'claims' | 'schedule' | 'reviews') => {
+    // The exception and benefit-case badges stay as they were: they follow
+    // the working MDA. The new badges are scheme-wide by design (D20) —
+    // they count the same items the home-screen card shows, across every
+    // ministry the officer works on.
+    const n =
+      badge === 'recon'
+        ? (dash?.exceptions.open ?? 0)
+        : badge === 'claims'
+          ? (claims?.open ?? 0)
+          : badge === 'schedule'
+            ? scheduleBadgeCount(attention, can)
+            : badge === 'reviews'
+              ? reviewsBadgeCount(attention)
+              : 0
     return n > 0 ? String(n) : ''
   }
 
@@ -289,6 +340,31 @@ function SideNav() {
         ))}
       </div>
 
+      {/*
+        * The designed demo outbox (§4.6): a separate demo route, opened in a
+        * second tab so the demoer can keep it on the side while driving the
+        * console. It is a plain link, not a nav item — the outbox is not a
+        * console screen and belongs to no role's work.
+        */}
+      <div style={{ flex: 'none', padding: '10px 10px 4px' }}>
+        <a
+          href="/demo/outbox"
+          target="_blank"
+          rel="noreferrer"
+          style={{
+            display: 'flex', alignItems: 'center', gap: 9, textAlign: 'left',
+            minHeight: 40, padding: '8px 9px', borderRadius: 8,
+            color: C.mut, fontSize: 13, fontWeight: 500, textDecoration: 'none',
+          }}
+        >
+          <Icon name="ph ph-envelope" size={16} color={C.faint} />
+          <span style={{ flex: 1 }}>Demo outbox</span>
+          <Mono size={9} color={C.ochreInk} style={{ background: C.ochreBg, borderRadius: 99, padding: '2px 7px', letterSpacing: '.08em' }}>
+            DEMO
+          </Mono>
+        </a>
+      </div>
+
       {officer && <OfficerMenu officer={officer} variant="sidebar" />}
     </nav>
   )
@@ -323,6 +399,28 @@ function MobileHeader() {
         </div>
         {officer && <OfficerMenu officer={officer} variant="mobile" />}
       </div>
+      {/*
+        * The designed demo outbox (§4.6), on a phone: the same second-tab link
+        * as the sidebar footer — the mobile tabs cannot carry it (they are the
+        * role's screens, and the outbox belongs to no role).
+        */}
+      <div>
+        <a
+          href="/demo/outbox"
+          target="_blank"
+          rel="noreferrer"
+          style={{
+            display: 'inline-flex', alignItems: 'center', gap: 6,
+            fontSize: 12, fontWeight: 600, color: C.g, textDecoration: 'none',
+          }}
+        >
+          <Icon name="ph ph-envelope" size={14} color={C.g} />
+          Demo outbox
+          <Mono size={9} color={C.ochreInk} style={{ background: C.ochreBg, borderRadius: 99, padding: '2px 7px', letterSpacing: '.08em' }}>
+            DEMO
+          </Mono>
+        </a>
+      </div>
       {isBackOffice && sponsors.length > 0 && (
         <select
           aria-label="Select working MDA"
@@ -345,9 +443,53 @@ function MobileHeader() {
   )
 }
 
+/**
+ * The four tabs a handset gets, with "More" as a menu rather than a screen.
+ *
+ * Change 22: the tabs cannot reach the Schedule screen, the Joining review or
+ * Settings, so More lists them (plus Reports, which More used to open
+ * directly) instead of navigating anywhere itself. An item is only listed
+ * when the session may open that screen — the need is read from the same
+ * map as the route guard, so the list follows any gate change (for example
+ * the D19 flip that lets a read-only officer open Settings) with no second
+ * edit. More reads as the current tab while one of its screens is open.
+ */
+const MORE_ITEMS: readonly { id: ConsoleScreen; label: string; icon: string }[] = [
+  { id: 'upload', label: 'Monthly schedule', icon: 'ph ph-upload-simple' },
+  { id: 'reviews', label: 'Joining review', icon: 'ph ph-user-check' },
+  { id: 'settings', label: 'Users and audit trail — read-only', icon: 'ph ph-sliders-horizontal' },
+  { id: 'reports', label: 'Reports', icon: 'ph ph-chart-bar' },
+]
+
 function MobileTabs() {
   const { screen, go } = useConsole()
   const { can } = useAuth()
+  const [moreOpen, setMoreOpen] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+
+  // Outside click or Escape closes the menu; it also closes after a choice.
+  useEffect(() => {
+    if (!moreOpen) return
+    const onPointerDown = (e: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setMoreOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMoreOpen(false)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [moreOpen])
+
+  const moreItems = MORE_ITEMS.filter((it) => {
+    const needs = CONSOLE_SCREEN_NEEDS[it.id]
+    return !needs || can(needs)
+  })
+  const moreOn = MORE_ITEMS.some((it) => it.id === screen)
+
   return (
     <nav
       aria-label="Main"
@@ -358,7 +500,7 @@ function MobileTabs() {
         borderTop: `1px solid ${C.line}`,
       }}
     >
-      {CONSOLE_TABS.filter((tb) => !tb.needs || can(tb.needs)).map((tb) => {
+      {CONSOLE_TABS.filter((tb) => tb.label !== 'More' && (!tb.needs || can(tb.needs))).map((tb) => {
         const on = screen === tb.to
         return (
           <button
@@ -376,6 +518,57 @@ function MobileTabs() {
           </button>
         )
       })}
+      {moreItems.length > 0 && (
+        <div ref={rootRef} style={{ flex: 1, position: 'relative', display: 'flex' }}>
+          <button
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded={moreOpen}
+            aria-current={moreOn ? 'page' : undefined}
+            onClick={() => setMoreOpen((o) => !o)}
+            style={{
+              flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
+              minHeight: 44, padding: '5px 2px', border: 0, background: 'transparent', cursor: 'pointer',
+            }}
+          >
+            <Icon name={`${moreOn ? 'ph-fill ph-' : 'ph ph-'}dots-three-circle`} size={22} color={moreOn ? C.g : C.faint} />
+            <span style={{ fontSize: 10.5, fontWeight: moreOn ? 600 : 500, color: moreOn ? C.g : C.faint }}>More</span>
+          </button>
+          {moreOpen && (
+            <div
+              role="menu"
+              aria-label="More screens"
+              style={{
+                position: 'absolute', bottom: 'calc(100% + 8px)', left: 2, right: 2,
+                background: C.white, border: `1px solid ${C.line}`, borderRadius: 12,
+                boxShadow: '0 8px 24px rgba(20, 24, 27, .14)', padding: 6, zIndex: 50,
+              }}
+            >
+              {moreItems.map((it) => (
+                <button
+                  key={it.id}
+                  type="button"
+                  role="menuitem"
+                  aria-current={screen === it.id ? 'page' : undefined}
+                  onClick={() => {
+                    setMoreOpen(false)
+                    go(it.id)
+                  }}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 10, width: '100%',
+                    minHeight: 44, padding: '10px', border: 0, borderRadius: 8, background: 'transparent',
+                    color: screen === it.id ? C.gd : C.ink, fontSize: 13.5,
+                    fontWeight: screen === it.id ? 600 : 500, textAlign: 'left', cursor: 'pointer',
+                  }}
+                >
+                  <Icon name={it.icon} size={16} color={screen === it.id ? C.g : C.faint} />
+                  {it.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </nav>
   )
 }

@@ -92,8 +92,8 @@ class SeparationOfDutiesTest {
     cycleId =
         db.sql(
                 """
-                INSERT INTO collection_cycles (sponsor_id, period, state, rail_ref)
-                VALUES (:s, :p, 'reconciling', 'CSP-114/09') RETURNING id
+                INSERT INTO collection_cycles (sponsor_id, period, state, rail_ref, returned_at)
+                VALUES (:s, :p, 'reconciling', 'CSP-114/09', now()) RETURNING id
                 """)
             .param("s", sponsorId).param("p", period)
             .query(UUID.class)
@@ -109,6 +109,23 @@ class SeparationOfDutiesTest {
             .param("c", cycleId).param("m", memberId)
             .query(UUID.class)
             .single();
+
+    // The seeded month is one whose return arrived and whose deduction batch
+    // was reconciled — the state the close gate requires. Without it the
+    // happy-path close below would be refused for the wrong reason.
+    db.sql(
+            """
+            INSERT INTO payroll_batches
+              (cycle_id, batch_type, payroll_month, mda, line_count,
+               total_amount_minor, hash_total, status, created_by, authorised_by, submitted_at)
+            VALUES (:c, 'deduction', :p, 'Fed. Min. of Education', 1,
+                    250000, 'seed', 'reconciled', :maker, :checker, now())
+            """)
+        .param("c", cycleId)
+        .param("p", period)
+        .param("maker", preparer.userId())
+        .param("checker", approver.userId())
+        .update();
   }
 
   @AfterEach
@@ -189,6 +206,45 @@ class SeparationOfDutiesTest {
   void openExceptionsBlockTheCycle() {
     assertThatThrownBy(() -> sponsors.closeCycle(approver, cycleId, sponsorId))
         .hasMessageContaining("need a decision");
+  }
+
+  @Test
+  @DisplayName("a cycle cannot close before the return file has arrived")
+  void closeRequiresTheReturnFile() {
+    var sentCycle =
+        db.sql(
+                """
+                INSERT INTO collection_cycles (sponsor_id, period, state, rail_ref)
+                VALUES (:s, :p, 'sent', 'CSP-114/10') RETURNING id
+                """)
+            .param("s", sponsorId)
+            .param("p", LocalDate.now().withDayOfMonth(1).plusMonths(1))
+            .query(UUID.class)
+            .single();
+
+    // Zero exceptions, freshly sent — the exact cycle the old code would
+    // have closed with nothing behind it.
+    assertThatThrownBy(() -> sponsors.closeCycle(approver, sentCycle, sponsorId))
+        .hasMessageContaining("return file");
+  }
+
+  @Test
+  @DisplayName("a cycle cannot close while its batch is not reconciled")
+  void closeRequiresAReconciledBatch() {
+    var returnedCycle =
+        db.sql(
+                """
+                INSERT INTO collection_cycles (sponsor_id, period, state, rail_ref, returned_at)
+                VALUES (:s, :p, 'reconciling', 'CSP-114/11', now()) RETURNING id
+                """)
+            .param("s", sponsorId)
+            .param("p", LocalDate.now().withDayOfMonth(1).plusMonths(2))
+            .query(UUID.class)
+            .single();
+
+    // The return arrived, but no deduction batch was reconciled for it.
+    assertThatThrownBy(() -> sponsors.closeCycle(approver, returnedCycle, sponsorId))
+        .hasMessageContaining("not been reconciled");
   }
 
   // ── Scope ──────────────────────────────────────────────────────────────────

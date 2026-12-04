@@ -399,7 +399,14 @@ public interface SponsorService {
 
   record AuditEntry(
       Instant at, String action, String subjectType, String subjectId,
-      String actorName, String actorRole) {}
+      String actorName, String actorRole,
+      /**
+       * The audit detail's {@code origin} marker, if one was recorded — the
+       * demo IPPIS simulator's returns carry {@code demo-ippis-simulator},
+       * so the trail itself says the return was simulator-generated (D11).
+       * Null for rows recorded without an origin.
+       */
+      String origin) {}
 
   List<AuditEntry> auditTrail(UUID sponsorId);
 }

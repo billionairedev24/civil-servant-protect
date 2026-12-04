@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.UUID;
 import ng.csp.api.identity.SessionUser;
 import ng.csp.api.integration.IppisDeduction;
+import ng.csp.api.integration.OfficerNotifications;
 import ng.csp.api.payroll.api.PayrollBatchService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -38,9 +39,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class PayrollBatchController {
 
   private final PayrollBatchService batches;
+  private final OfficerNotifications notifications;
 
-  public PayrollBatchController(PayrollBatchService batches) {
+  public PayrollBatchController(
+      PayrollBatchService batches, OfficerNotifications notifications) {
     this.batches = batches;
+    this.notifications = notifications;
   }
 
   public record BuildBody(
@@ -123,7 +127,10 @@ public class PayrollBatchController {
   public PayrollBatchService.IngestResult receiveExchangeReturn(
       SessionUser session, @PathVariable UUID sponsorId, @PathVariable UUID batchId) {
     session.assertSponsorScope(sponsorId);
-    return batches.ingestMockRemittance(session, batchId);
+    var wasSubmitted = batches.getBatch(batchId).status();
+    var result = batches.ingestMockRemittance(session, batchId);
+    notifyReturnArrived(batchId, wasSubmitted, result);
+    return result;
   }
 
   /** Authorise a draft batch. The checker's half — guarded by the maker–checker aspect. */
@@ -132,7 +139,10 @@ public class PayrollBatchController {
   public PayrollBatchService.BatchView authorise(
       SessionUser session, @PathVariable UUID sponsorId, @PathVariable UUID batchId) {
     session.assertSponsorScope(sponsorId);
-    return batches.authoriseBatch(session, batchId);
+    var authorised = batches.authoriseBatch(session, batchId);
+    // Template 4, to the maker: her batch was authorised, ready to submit.
+    notifications.notifyBatchAuthorised(authorised, session.userId());
+    return authorised;
   }
 
   /** Submit an authorised batch to IPPIS. */
@@ -161,18 +171,22 @@ public class PayrollBatchController {
       @PathVariable UUID batchId,
       @Valid @RequestBody RemittanceBody body) {
     session.assertSponsorScope(sponsorId);
-    return batches.ingestRemittance(
-        session,
-        batchId,
-        body.lines().stream()
-            .map(
-                l ->
-                    new IppisDeduction.RemittanceLine(
-                        l.serviceNo(),
-                        l.deductedAmountMinor(),
-                        IppisDeduction.RemittanceStatus.valueOf(l.status()),
-                        l.reason()))
-            .toList());
+    var wasSubmitted = batches.getBatch(batchId).status();
+    var result =
+        batches.ingestRemittance(
+            session,
+            batchId,
+            body.lines().stream()
+                .map(
+                    l ->
+                        new IppisDeduction.RemittanceLine(
+                            l.serviceNo(),
+                            l.deductedAmountMinor(),
+                            IppisDeduction.RemittanceStatus.valueOf(l.status()),
+                            l.reason()))
+                .toList());
+    notifyReturnArrived(batchId, wasSubmitted, result);
+    return result;
   }
 
   /** Ingest a remittance file (§12.3 CSV), as it arrived from IPPIS. */
@@ -184,7 +198,27 @@ public class PayrollBatchController {
       @PathVariable UUID batchId,
       @RequestBody String csv) {
     session.assertSponsorScope(sponsorId);
-    return batches.ingestRemittanceCsv(session, batchId, csv);
+    var wasSubmitted = batches.getBatch(batchId).status();
+    var result = batches.ingestRemittanceCsv(session, batchId, csv);
+    notifyReturnArrived(batchId, wasSubmitted, result);
+    return result;
+  }
+
+  /**
+   * Template 2, to the maker and the authoriser: the return file arrived.
+   *
+   * <p>Only when the batch was still "submitted" before this ingest — a re-uploaded file changes
+   * nothing, and must not notify twice. The automated demo job ingests through the service
+   * rather than this controller, so it calls
+   * {@code OfficerNotifications.notifyReturnArrived} itself after its ingest; the same
+   * "was submitted" guard applies there.
+   */
+  private void notifyReturnArrived(
+      UUID batchId, String wasSubmitted, PayrollBatchService.IngestResult result) {
+    if (!"submitted".equals(wasSubmitted)) {
+      return;
+    }
+    notifications.notifyReturnArrived(batches.getBatch(batchId), result);
   }
 
   /** Reconcile a batch against its remittance: every line ends matched, partial, or rejected. */
