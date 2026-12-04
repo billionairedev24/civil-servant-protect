@@ -59,7 +59,8 @@ public class SpaFallbackController {
 
   @GetMapping({"/{page:" + PAGE_SEGMENT + "}", "/{first:" + PAGE_SEGMENT + "}/{*rest}"})
   public String spaRoutes(
-      @PathVariable(required = false) String rest, HttpServletRequest request) {
+      @PathVariable(required = false) String rest, HttpServletRequest request)
+      throws NoResourceFoundException {
     if (rest != null && rest.contains(".")) {
       // A file-like tail under a page prefix — a stale hashed asset, a mistyped file path.
       // Not a page: answer the same quiet 404 the static resource handler gives a missing
