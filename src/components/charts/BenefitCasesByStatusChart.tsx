@@ -2,15 +2,16 @@ import { useBenefitCaseCounts } from '../../api/charts'
 import { C } from '../../theme/tokens'
 import { ChartCard } from './ChartCard'
 import { PipelineFunnel } from './svg'
+import { fill, useT } from '../../i18n'
 
 /**
  * Benefit claims pipeline funnel: Reported -> Verifying -> Approved -> Paid, plus Declined.
  */
-const FUNNEL_STAGES: { status: string; label: string; color: string }[] = [
-  { status: 'reported', label: 'Reported', color: C.ochreInk },
-  { status: 'verifying', label: 'Verifying', color: C.gInk },
-  { status: 'approved', label: 'Approved', color: C.g },
-  { status: 'paid', label: 'Paid', color: C.gd },
+const FUNNEL_STAGES: { status: string; color: string }[] = [
+  { status: 'reported', color: C.ochreInk },
+  { status: 'verifying', color: C.gInk },
+  { status: 'approved', color: C.g },
+  { status: 'paid', color: C.gd },
 ]
 
 export function BenefitCasesByStatusChart({
@@ -20,32 +21,42 @@ export function BenefitCasesByStatusChart({
   scope: 'sponsor' | 'scheme'
   sponsorId?: string
 }) {
+  const t = useT()
   const { allowed, loading, failed, data } = useBenefitCaseCounts(scope, sponsorId)
   if (!allowed) return null
   if (loading) {
-    return <ChartCard title="BENEFIT CLAIMS FUNNEL" state="loading" />
+    return <ChartCard title={t.con_ch_funnel} state="loading" />
   }
   if (failed) {
-    return <ChartCard title="BENEFIT CLAIMS FUNNEL" state="failed" />
+    return <ChartCard title={t.con_ch_funnel} state="failed" />
   }
   if (!data) return null
   if (data.total === 0) {
     return (
       <ChartCard
-        title="BENEFIT CLAIMS FUNNEL"
+        title={t.con_ch_funnel}
         state="empty"
         emptyText={
           scope === 'sponsor'
-            ? 'No benefit cases recorded for members here yet.'
-            : 'The queue is clear — no open benefit cases.'
+            ? t.con_ch_no_cases_sponsor
+            : t.con_ch_no_cases_scheme
         }
       />
     )
   }
 
   const countOf = (s: string) => data.byStatus.find((c) => c.status === s)?.count ?? 0
+  const stageLabel = (status: string): string => {
+    switch (status) {
+      case 'reported': return t.con_ppl_case_reported
+      case 'verifying': return t.con_ch_verifying
+      case 'approved': return t.con_ppl_case_approved
+      case 'paid': return t.con_ppl_paid
+      default: return status
+    }
+  }
   const stages = FUNNEL_STAGES.map((st) => ({
-    label: st.label,
+    label: stageLabel(st.status),
     count: countOf(st.status),
     color: st.color,
   }))
@@ -53,28 +64,29 @@ export function BenefitCasesByStatusChart({
 
   const sub =
     scope === 'sponsor'
-      ? `${data.total} cases across stages · ${data.paidThisYear ?? 0} families paid this year`
-      : `${data.total} open cases · ${data.outstandingDocs ?? 0} missing documents`
+      ? fill(t.con_ch_funnel_sub_sponsor, { total: String(data.total), paid: String(data.paidThisYear ?? 0) })
+      : fill(t.con_ch_funnel_sub_scheme, { total: String(data.total), docs: String(data.outstandingDocs ?? 0) })
   const kpi =
     scope === 'sponsor'
-      ? { value: String(data.paidThisYear ?? 0), label: 'paid this year', tone: 'green' as const }
+      ? { value: String(data.paidThisYear ?? 0), label: t.con_ch_paid_year, tone: 'green' as const }
       : {
           value: String(data.outstandingDocs ?? 0),
-          label: 'missing docs',
+          label: t.con_ch_missing_docs,
           tone: (data.outstandingDocs ?? 0) > 0 ? ('ochre' as const) : ('green' as const),
         }
-  const summary = `Benefit claims funnel: ${stages
-    .map((s) => `${s.count} ${s.label.toLowerCase()}`)
-    .join(', ')}, ${declined} declined.`
+  const summary = fill(t.con_ch_funnel_summary, {
+    list: stages.map((s) => `${s.count} ${s.label.toLowerCase()}`).join(', '),
+    declined: String(declined),
+  })
 
   return (
     <ChartCard
-      title="BENEFIT CLAIMS FUNNEL"
+      title={t.con_ch_funnel}
       sub={sub}
       kpi={kpi}
       note={
         scope === 'scheme'
-          ? 'Open queue only — settled (paid/declined) claims leave the assessor queue.'
+          ? t.con_ch_funnel_note
           : undefined
       }
       state="ready"

@@ -16,7 +16,7 @@ import { NotLive, dayFirst, naira, periodLabel, titleCase, useLive } from '../..
 import { useAuth } from '../../../api/auth'
 import { initialsOf } from '../../../api/format'
 import type { Enrolled, Leaver, MemberDetail, RosterMember, SponsorBenefitCase } from '../../../api/types'
-import { useT } from '../../../i18n'
+import { fill, useT, type Strings } from '../../../i18n'
 
 /**
  * What a member's month looks like, as a row.
@@ -27,7 +27,7 @@ import { useT } from '../../../i18n'
  * who is paying and has nobody nominated is the one whose family will wait a
  * year.
  */
-function standingOf(m: RosterMember): {
+function standingOf(t: Strings, m: RosterMember): {
   label: string
   tone: 'green' | 'ochre' | 'clay'
   icon: string
@@ -41,27 +41,27 @@ function standingOf(m: RosterMember): {
    */
   if (m.leftOn) {
     return {
-      label: m.graceUntil ? `Left · membership until ${dayFirst(m.graceUntil)}` : 'Left the payroll',
+      label: m.graceUntil ? fill(t.con_ppl_left_until, { date: dayFirst(m.graceUntil) }) : t.con_ppl_left,
       tone: 'ochre',
       icon: 'ph ph-sign-out',
     }
   }
   if (!m.hasBeneficiary) {
-    return { label: 'No beneficiary named', tone: 'ochre', icon: 'ph ph-user-minus' }
+    return { label: t.con_ppl_no_bene, tone: 'ochre', icon: 'ph ph-user-minus' }
   }
   switch (m.collectionState) {
     case 'confirmed':
-      return { label: 'Paid', tone: 'green', icon: 'ph-fill ph-check-circle' }
+      return { label: t.con_ppl_paid, tone: 'green', icon: 'ph-fill ph-check-circle' }
     case 'failed':
-      return { label: 'Collection failed', tone: 'clay', icon: 'ph ph-warning-circle' }
+      return { label: t.con_ppl_coll_failed, tone: 'clay', icon: 'ph ph-warning-circle' }
     case 'expected':
-      return { label: 'Not in the last file', tone: 'ochre', icon: 'ph ph-clock-countdown' }
+      return { label: t.con_ppl_not_in_file, tone: 'ochre', icon: 'ph ph-clock-countdown' }
     case 'reversed':
-      return { label: 'Reversed', tone: 'clay', icon: 'ph ph-arrow-u-up-left' }
+      return { label: t.con_ppl_reversed, tone: 'clay', icon: 'ph ph-arrow-u-up-left' }
     default:
       // Never collected from at all — enrolled but never deducted, which is a
       // different problem from a missed month and should not read as one.
-      return { label: 'Never collected', tone: 'clay', icon: 'ph ph-question' }
+      return { label: t.con_ppl_never, tone: 'clay', icon: 'ph ph-question' }
   }
 }
 
@@ -75,10 +75,11 @@ function MemberDetailSheetBody({
   detail: MemberDetail | null
   loading: boolean
 }) {
+  const t = useT()
   if (loading || !detail) {
     return (
       <div style={{ padding: '24px 0', color: C.mut, fontSize: 13.5 }}>
-        Loading member record…
+        {t.con_ppl_loading_record}
       </div>
     )
   }
@@ -91,55 +92,56 @@ function MemberDetailSheetBody({
           gap: 12,
         }}
       >
-        <DetailFact label="Grade" value={detail.grade ?? '—'} />
+        <DetailFact label={t.con_recon_grade} value={detail.grade ?? '—'} />
         <DetailFact label="MDA" value={detail.mda} />
-        <DetailFact label="Status" value={titleCase(detail.status)} />
-        <DetailFact label="Plan" value={titleCase(detail.tier)} />
-        <DetailFact label="Member since" value={detail.memberSince ? dayFirst(detail.memberSince) : 'Not enrolled yet'} />
+        <DetailFact label={t.con_ppl_status} value={titleCase(detail.status)} />
+        <DetailFact label={t.mw_plan_row} value={titleCase(detail.tier)} />
+        <DetailFact label={t.con_recon_member_since} value={detail.memberSince ? dayFirst(detail.memberSince) : t.con_ppl_not_enrolled} />
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 12, marginTop: 18 }}>
         <div style={{ padding: '13px 14px', border: `1px solid ${C.line}`, borderRadius: 11, background: '#FDFDFB' }}>
-          <Kicker size={9.5}>CONSENT</Kicker>
+          <Kicker size={9.5}>{t.con_ppl_consent}</Kicker>
           {detail.consent ? (
             <div style={{ fontSize: 13, lineHeight: 1.6, color: C.mut, marginTop: 7 }}>
-              {detail.consent.tierId ? `${titleCase(detail.consent.tierId)} plan · ` : ''}
-              agreed {dayFirst(detail.consent.consentedAt)}
+              {detail.consent.tierId
+                ? fill(t.con_ppl_consent_line, { plan: titleCase(detail.consent.tierId), date: dayFirst(detail.consent.consentedAt) })
+                : fill(t.con_ppl_consent_agreed, { date: dayFirst(detail.consent.consentedAt) })}
               <br />
-              Method: {detail.consent.method.replace(/_/g, ' ')}
+              {fill(t.con_ppl_consent_method, { method: detail.consent.method.replace(/_/g, ' ') })}
               <Mono size={11} color={C.faint} style={{ display: 'block', marginTop: 3, wordBreak: 'break-all' }}>
                 {detail.consent.consentRecordId}
               </Mono>
             </div>
           ) : (
             <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 7 }}>
-              No consent record yet — this member has not agreed to join.
+              {t.con_ppl_no_consent}
             </div>
           )}
         </div>
         <div style={{ padding: '13px 14px', border: `1px solid ${C.line}`, borderRadius: 11, background: '#FDFDFB' }}>
-          <Kicker size={9.5}>DEDUCTION MANDATE</Kicker>
+          <Kicker size={9.5}>{t.ph_contrib_mandate_kicker}</Kicker>
           {detail.mandate ? (
             <div style={{ fontSize: 13, lineHeight: 1.6, color: C.mut, marginTop: 7 }}>
-              {titleCase(detail.mandate.status)} · {naira(detail.mandate.contributionMinor)} a month
+              {fill(t.con_ppl_mandate_line, { status: titleCase(detail.mandate.status), amount: naira(detail.mandate.contributionMinor) })}
               <br />
-              From {dayFirst(detail.mandate.effectiveFrom)}
+              {fill(t.con_ppl_mandate_from, { date: dayFirst(detail.mandate.effectiveFrom) })}
               <Mono size={11} color={C.faint} style={{ display: 'block', marginTop: 3, wordBreak: 'break-all' }}>
                 {detail.mandate.mandateId}
               </Mono>
             </div>
           ) : (
             <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 7 }}>
-              No mandate yet — nothing is deducted from this member's pay.
+              {t.con_ppl_no_mandate}
             </div>
           )}
         </div>
       </div>
 
-      <Kicker size={9.5} style={{ marginTop: 22 }}>RECENT CONTRIBUTIONS</Kicker>
+      <Kicker size={9.5} style={{ marginTop: 22 }}>{t.con_ppl_recent}</Kicker>
       {detail.contributions.length === 0 ? (
         <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 7 }}>
-          No contributions yet.
+          {t.con_ppl_no_contrib}
         </div>
       ) : (
         <div style={{ marginTop: 6 }}>
@@ -210,7 +212,7 @@ export function ConsoleRoster() {
   if (!roster) {
     return (
       <>
-        <PageTitle>Members</PageTitle>
+        <PageTitle>{t.con_nav_members}</PageTitle>
         {failed ? <NotLive what={t.sh_notlive_what_roster} /> : <PageSub>{t.loading}</PageSub>}
       </>
     )
@@ -222,21 +224,24 @@ export function ConsoleRoster() {
   const selectedIndex = selectedId ? shown.findIndex((m) => m.id === selectedId) : -1
   const selectedSummary = selectedIndex >= 0 ? shown[selectedIndex] : null
   const filters: [string, string][] = [
-    ['All', counts.all.toLocaleString('en-NG')],
-    ['Paid', counts.paid.toLocaleString('en-NG')],
-    ['Not deducted', counts.notDeducted.toLocaleString('en-NG')],
-    ['No beneficiary', counts.noBeneficiary.toLocaleString('en-NG')],
+    [t.mw_all, counts.all.toLocaleString('en-NG')],
+    [t.con_ppl_paid, counts.paid.toLocaleString('en-NG')],
+    [t.con_ppl_not_deducted, counts.notDeducted.toLocaleString('en-NG')],
+    [t.con_ppl_no_bene_short, counts.noBeneficiary.toLocaleString('en-NG')],
   ]
 
   return (
     <>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
         <div>
-          <PageTitle>Members · {dash?.sponsor.name ?? 'Roster'}</PageTitle>
+          <PageTitle>{t.con_nav_members} · {dash?.sponsor.name ?? t.con_ppl_roster}</PageTitle>
           <PageSub style={{ lineHeight: 1.5 }}>
-            {counts.all.toLocaleString('en-NG')} on {dash?.sponsor.shortName ?? 'this MDA'} ·{' '}
-            {counts.noBeneficiary.toLocaleString('en-NG')} with no beneficiary named ·{' '}
-            {counts.notDeducted.toLocaleString('en-NG')} not deducted in the last cycle
+            {fill(t.con_ppl_roster_sub, {
+              all: counts.all.toLocaleString('en-NG'),
+              sponsor: dash?.sponsor.shortName ?? t.con_ppl_this_mda,
+              noBene: counts.noBeneficiary.toLocaleString('en-NG'),
+              notDed: counts.notDeducted.toLocaleString('en-NG'),
+            })}
           </PageSub>
         </div>
         {can('MEMBERS_MANAGE') && (
@@ -247,7 +252,7 @@ export function ConsoleRoster() {
             onClick={() => go('members')}
           >
             <Icon name="ph ph-user-plus" size={16} />
-            Add members
+            {t.con_ppl_add_members}
           </button>
         )}
       </div>
@@ -261,14 +266,14 @@ export function ConsoleRoster() {
         <Icon name="ph ph-magnifying-glass" size={17} color={C.faint} />
         <input
           type="text"
-          aria-label="Search members"
-          placeholder="Name, service number or CSP-ID"
+          aria-label={t.con_ppl_search_aria}
+          placeholder={t.con_ppl_search_ph}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           style={{ flex: 1, minWidth: 0, border: 0, background: 'transparent', fontSize: 14, color: C.ink, outline: 'none' }}
         />
         <Mono size={11} color={C.faint}>
-          {totalMatching.toLocaleString('en-NG')} matching
+          {fill(t.con_ppl_matching, { n: totalMatching.toLocaleString('en-NG') })}
         </Mono>
       </div>
 
@@ -300,7 +305,7 @@ export function ConsoleRoster() {
 
       <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 7 }}>
         {shown.map((m) => {
-          const standing = standingOf(m)
+          const standing = standingOf(t, m)
           const skin = tone(standing.tone)
           const active = selectedId === m.id
           return (
@@ -309,7 +314,7 @@ export function ConsoleRoster() {
               type="button"
               onClick={() => setSelectedId(m.id)}
               aria-expanded={active}
-              aria-label={`Open member record for ${m.name}`}
+              aria-label={fill(t.con_ppl_open_record, { name: m.name })}
               style={{
                 display: 'flex', alignItems: 'center', gap: 13, padding: '13px 15px',
                 border: active ? `1.5px solid ${C.g}` : `1px solid ${C.line}`,
@@ -353,7 +358,7 @@ export function ConsoleRoster() {
                   fontSize: 12, fontWeight: 600, color: active ? C.gd : C.mut,
                 }}
               >
-                View
+                {t.con_ppl_view}
                 <Icon name="ph ph-caret-right" size={14} color={active ? C.g : C.faint} />
               </span>
             </button>
@@ -380,8 +385,8 @@ export function ConsoleRoster() {
       <Sheet
         open={selectedId !== null}
         onClose={() => setSelectedId(null)}
-        kicker="MEMBER RECORD"
-        title={detail?.name ?? selectedSummary?.name ?? 'Member record'}
+        kicker={t.con_ppl_member_record}
+        title={detail?.name ?? selectedSummary?.name ?? t.con_ppl_member_record_title}
         subtitle={
           detail
             ? `${detail.cspId ? `CSP ${detail.cspId}` : titleCase(detail.status)}${detail.serviceNo ? ` · SVC ${detail.serviceNo}` : ''}`
@@ -391,7 +396,7 @@ export function ConsoleRoster() {
         }
         positionLabel={
           selectedIndex >= 0
-            ? `Record ${page * pageSize + selectedIndex + 1} of ${totalMatching.toLocaleString('en-NG')}`
+            ? fill(t.con_ppl_record_of, { n: String(page * pageSize + selectedIndex + 1), total: totalMatching.toLocaleString('en-NG') })
             : undefined
         }
         onPrev={selectedIndex > 0 ? () => setSelectedId(shown[selectedIndex - 1].id) : undefined}
@@ -417,12 +422,15 @@ const BLANK = { nin: '', serviceNo: '' }
  * for leaving a payroll would let an officer close the record of somebody
  * whose family is owed five million naira. The server refuses it too.
  */
-const LEAVE_REASONS = [
-  { code: 'retired', label: 'Retired' },
-  { code: 'transferred', label: 'Transferred' },
-  { code: 'resigned', label: 'Resigned' },
-  { code: 'dismissed', label: 'Dismissed' },
-] as const satisfies readonly { code: Leaver['reason']; label: string }[]
+/** Labels for the leave reasons, in the active locale. */
+function leaveReasons(t: Strings): { code: Leaver['reason']; label: string }[] {
+  return [
+    { code: 'retired', label: t.con_ppl_retired },
+    { code: 'transferred', label: t.con_ppl_transferred },
+    { code: 'resigned', label: t.con_ppl_resigned },
+    { code: 'dismissed', label: t.con_ppl_dismissed },
+  ]
+}
 
 /** Green for the ones who keep membership easily, clay for the one who may not. */
 function reasonTone(reason: Leaver['reason']) {
@@ -443,6 +451,7 @@ function reasonTone(reason: Leaver['reason']) {
  */
 export function ConsoleMembers() {
   const { tier, activeSponsorId, set, go } = useConsole()
+  const t = useT()
   const { can } = useAuth()
   const { data: dash } = useLive(useSponsorDashboard(activeSponsorId || undefined))
   const { data: schedule } = useLive(useSchedule())
@@ -510,7 +519,7 @@ export function ConsoleMembers() {
         // Cleared on success, and the NIN with it: this screen holds L3 data for
         // as long as somebody is typing it and no longer.
         onSuccess: () => setForm(BLANK),
-        onError: (e) => setProblem(friendly(e, 'That did not work.')),
+        onError: (e) => setProblem(friendly(e, t.con_ppl_enrol_fail)),
       },
     )
   }
@@ -527,7 +536,7 @@ export function ConsoleMembers() {
           setSearch('')
         },
         onError: (e) =>
-          setLeaveProblem(friendly(e, 'That could not be recorded.')),
+          setLeaveProblem(friendly(e, t.con_ppl_leave_fail)),
       },
     )
   }
@@ -538,13 +547,12 @@ export function ConsoleMembers() {
     <>
       <button type="button" className="btn-back" onClick={() => go('roster')} style={{ padding: '2px 0 10px' }}>
         <Icon name="ph ph-arrow-left" size={16} />
-        Members
+        {t.con_nav_members}
       </button>
 
-      <PageTitle>Add and remove members</PageTitle>
+      <PageTitle>{t.con_ppl_add_remove}</PageTitle>
       <PageSub style={{ lineHeight: 1.55, maxWidth: 640 }}>
-        Changes here take effect on the next schedule, not today. Anyone added after the payroll cut-off starts on the
-        following month.
+        {t.con_ppl_add_remove_sub}
       </PageSub>
 
       <div
@@ -556,12 +564,10 @@ export function ConsoleMembers() {
         <div style={{ padding: 18, border: `1px solid ${C.gBorder}`, borderRadius: 12, background: C.white }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Icon name="ph ph-user-plus" size={18} color={C.g} />
-            <div style={{ fontSize: 16, fontWeight: 700 }}>Enrol with HR assistance</div>
+            <div style={{ fontSize: 16, fontWeight: 700 }}>{t.con_ppl_enrol_hr}</div>
           </div>
           <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 7 }}>
-            For a worker who cannot join on their own phone — no number on the record, or they need
-            help in person. You verify them with documents; their agreement is recorded as
-            assisted consent, with your name on it. They must already be on the invited roster.
+            {t.con_ppl_enrol_hr_body}
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 11, marginTop: 16 }}>
@@ -569,7 +575,7 @@ export function ConsoleMembers() {
                 is the field's only name, and a placeholder is not one. */}
             <Field
               label="NIN"
-              placeholder="11 digits"
+              placeholder={t.con_ppl_nin_ph}
               value={form.nin}
               onChange={field('nin')}
               /* Never filled from the browser's saved data and never offered
@@ -577,17 +583,17 @@ export function ConsoleMembers() {
                  not store in the clear, and autofill is a copy of it kept
                  somewhere nobody decided to keep it. */
               autoComplete="off"
-              note="11 digits, or a 16-character vNIN token. Checked against the roster before anyone is enrolled."
+              note={t.con_ppl_nin_note}
             />
             <Field
-              label="SERVICE / IPPIS NUMBER"
+              label={t.con_ppl_service_label}
               placeholder="4471208"
               value={form.serviceNo}
               onChange={field('serviceNo')}
-              note="Either the NIN or the service number is enough."
+              note={t.con_ppl_either_note}
             />
             <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-              <Mono size={10} color={C.faint} style={{ letterSpacing: '.1em' }}>STARTING PLAN</Mono>
+              <Mono size={10} color={C.faint} style={{ letterSpacing: '.1em' }}>{t.con_ppl_starting_plan}</Mono>
               <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                 {(schedule?.tiers ?? []).map((plan, i) => {
                   const on = tier === i
@@ -623,10 +629,10 @@ export function ConsoleMembers() {
             className="btn btn-md btn-primary"
             style={{ width: '100%', marginTop: 16, height: 46, gap: 8 }}
             disabled={!mayEnrol || !complete || enrol.isPending}
-            title={can('MEMBERS_MANAGE') ? undefined : 'Your role cannot enrol members.'}
+            title={can('MEMBERS_MANAGE') ? undefined : t.con_ppl_cannot_enrol}
             onClick={assistOne}
           >
-            {enrol.isPending ? 'Enrolling…' : 'Verify and enrol'}
+            {enrol.isPending ? t.con_ppl_enrolling : t.con_ppl_verify_enrol}
           </button>
 
         </div>
@@ -634,34 +640,33 @@ export function ConsoleMembers() {
         <div style={{ padding: 18, border: `1px solid ${C.clayBorder}`, borderRadius: 12, background: C.white }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Icon name="ph ph-user-minus" size={18} color={C.clay} />
-            <div style={{ fontSize: 16, fontWeight: 700 }}>Remove from the schedule</div>
+            <div style={{ fontSize: 16, fontWeight: 700 }}>{t.con_ppl_remove_title}</div>
           </div>
           <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 7 }}>
-            Removing someone stops the payroll deduction. It does <strong>not</strong> end their membership — what happens
-            next depends on why they left.
+            {t.con_ppl_remove_body_a}<strong>{t.con_ppl_remove_body_not}</strong>{t.con_ppl_remove_body_b}
           </div>
 
           {/* Who to take off, found the way an officer knows them: by name, by
               CSP-ID, or by the service number on the payroll file. */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 11, marginTop: 14 }}>
             <Field
-              label="WHO IS LEAVING"
-              placeholder="Name, service number or CSP-ID"
+              label={t.con_ppl_who_leaving}
+              placeholder={t.con_ppl_search_ph}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               note={
                 found
                   ? `${found.name} · ${found.cspId}${found.grade ? ` · ${found.grade}` : ''}`
                   : search.length > 1
-                    ? 'Nobody in this MDA matches that.'
+                    ? t.con_ppl_no_match
                     : undefined
               }
             />
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-              <Mono size={10} color={C.faint} style={{ letterSpacing: '.1em' }}>WHY</Mono>
+              <Mono size={10} color={C.faint} style={{ letterSpacing: '.1em' }}>{t.con_ppl_why}</Mono>
               <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                {LEAVE_REASONS.map((r) => {
+                {leaveReasons(t).map((r) => {
                   const on = reason === r.code
                   return (
                     <button
@@ -684,17 +689,16 @@ export function ConsoleMembers() {
               {/* A death is a benefit case. Said here, on the screen where somebody
                   would otherwise look for it, rather than only in the 400. */}
               <span style={{ fontSize: 11.5, lineHeight: 1.45, color: C.faint }}>
-                Someone who has died is not removed here — the family benefit pays out. Start a
-                benefit case instead.
+                {t.con_ppl_death_note}
               </span>
             </div>
 
             <Field
-              label="LAST DAY ON THE PAYROLL"
+              label={t.con_ppl_last_day}
               type="date"
               value={lastDay}
               onChange={(e) => setLastDay(e.target.value)}
-              note="Membership continues for sixty days from this date, whatever happens next."
+              note={t.con_ppl_sixty_days}
             />
           </div>
 
@@ -706,17 +710,17 @@ export function ConsoleMembers() {
               background: C.white, color: C.clay,
             }}
             disabled={!mayEnrol || !found || !lastDay || leave.isPending}
-            title={can('MEMBERS_MANAGE') ? undefined : 'Your role cannot remove members.'}
+            title={can('MEMBERS_MANAGE') ? undefined : t.con_ppl_cannot_remove}
             onClick={removeOne}
           >
-            {leave.isPending ? 'Taking them off…' : 'Take off the schedule'}
+            {leave.isPending ? t.con_ppl_taking_off : t.con_ppl_take_off}
           </button>
 
           {leaveProblem && <Problem message={leaveProblem} />}
           {leave.data && <LeftNote leaver={leave.data} />}
 
           <Kicker size={9.5} style={{ marginTop: 18 }}>
-            {leavers.length > 0 ? 'IN GRACE, SOONEST LAST' : 'NOBODY HAS LEFT'}
+            {leavers.length > 0 ? t.con_ppl_in_grace : t.con_ppl_nobody_left}
           </Kicker>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
             {leavers.map((lv) => (
@@ -798,6 +802,7 @@ function Problem({ message }: { message: string }) {
  * because that is when the first deduction is made.
  */
 function EnrolledNote({ enrolled }: { enrolled: Enrolled }) {
+  const t = useT()
   return (
     <div
       role="status"
@@ -808,13 +813,16 @@ function EnrolledNote({ enrolled }: { enrolled: Enrolled }) {
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <Icon name="ph-fill ph-check-circle" size={17} color={C.g} />
-        <span style={{ fontSize: 13.5, fontWeight: 700, color: C.gd }}>Enrolled</span>
+        <span style={{ fontSize: 13.5, fontWeight: 700, color: C.gd }}>{t.ph_nav_enrolled}</span>
         <Mono size={12.5} color={C.gd}>{enrolled.cspId}</Mono>
       </div>
       <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.mut, marginTop: 6 }}>
-        {titleCase(enrolled.tier)} plan, {naira(enrolled.contributionMinor)} a month from{' '}
-        {dayFirst(enrolled.memberSince)}, collected by payroll deduction.
-        {enrolled.beneficiariesNamed ? '' : ' They still need to name who should be paid.'}
+        {fill(t.con_ppl_enrolled_line, {
+          tier: titleCase(enrolled.tier),
+          amount: naira(enrolled.contributionMinor),
+          date: dayFirst(enrolled.memberSince),
+        })}
+        {enrolled.beneficiariesNamed ? '' : t.con_ppl_enrolled_no_bene}
       </div>
     </div>
   )
@@ -828,6 +836,7 @@ function EnrolledNote({ enrolled }: { enrolled: Enrolled }) {
  * removing a retiree is a kind of damage.
  */
 function LeftNote({ leaver }: { leaver: Leaver }) {
+  const t = useT()
   return (
     <div
       role="status"
@@ -839,12 +848,12 @@ function LeftNote({ leaver }: { leaver: Leaver }) {
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <Icon name="ph-fill ph-check-circle" size={17} color={C.g} />
         <span style={{ fontSize: 13.5, fontWeight: 700, color: C.gd }}>
-          {leaver.name} comes off the schedule
+          {fill(t.con_ppl_left_note, { name: leaver.name })}
         </span>
         <Mono size={12.5} color={C.gd}>{leaver.cspId}</Mono>
       </div>
       <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.mut, marginTop: 6 }}>
-        Last day {dayFirst(leaver.leftOn)}. {leaver.outcome} They have been texted.
+        {fill(t.con_ppl_left_note_body, { date: dayFirst(leaver.leftOn), outcome: leaver.outcome })}
       </div>
     </div>
   )
@@ -869,25 +878,24 @@ export function ConsoleBenefitCases() {
   if (!cases) {
     return (
       <>
-        <PageTitle>Benefit cases — my ministry (read-only)</PageTitle>
+        <PageTitle>{t.con_nav_claims}</PageTitle>
         {failed ? <NotLive what={t.sh_notlive_what_benefit_cases} /> : <PageSub>{t.loading}</PageSub>}
       </>
     )
   }
 
   const stats = [
-    { v: String(cases.open), k: 'Open on your members', alert: false },
-    { v: String(cases.paidThisYear), k: 'Paid this year', alert: false, green: true },
+    { v: String(cases.open), k: t.con_ppl_open_members, alert: false },
+    { v: String(cases.paidThisYear), k: t.con_ppl_paid_year, alert: false, green: true },
     // Aggregate only. What any one family received is not the employer's to know.
-    { v: millions(cases.paidThisYearMinor), k: 'Paid to families this year', alert: false, green: true },
+    { v: millions(cases.paidThisYearMinor), k: t.con_ppl_paid_families, alert: false, green: true },
   ]
 
   return (
     <>
-      <PageTitle>Benefit cases — my ministry (read-only)</PageTitle>
+      <PageTitle>{t.con_nav_claims}</PageTitle>
       <PageSub style={{ lineHeight: 1.55, maxWidth: 660 }}>
-        Benefit cases are between the member's family and the Benefit Fund. You see that a case exists, so you can
-        support the family — nothing more.
+        {t.con_ppl_cases_sub}
       </PageSub>
 
       <div
@@ -898,10 +906,9 @@ export function ConsoleBenefitCases() {
       >
         <Icon name="ph-fill ph-eye-slash" size={19} color={C.g} />
         <div>
-          <div style={{ fontSize: 13.5, fontWeight: 700, color: C.gd }}>What is hidden from you</div>
+          <div style={{ fontSize: 13.5, fontWeight: 700, color: C.gd }}>{t.con_ppl_hidden}</div>
           <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.mut, marginTop: 3 }}>
-            Cause of death, medical documents, hospital names, diagnoses and beneficiary bank details are never shown to
-            a sponsor. Members are told this during enrolment — it is why they trust the scheme with a NIN.
+            {t.con_ppl_hidden_body}
           </div>
         </div>
       </div>
@@ -919,10 +926,10 @@ export function ConsoleBenefitCases() {
 
       {failed && <NotLive what={t.sh_notlive_what_benefit_cases} />}
 
-      <Kicker size={9.5} style={{ marginTop: 24 }}>OPEN BENEFIT CASES ON YOUR MEMBERS</Kicker>
+      <Kicker size={9.5} style={{ marginTop: 24 }}>{t.con_ppl_open_cases}</Kicker>
       <div style={{ marginTop: 9, display: 'flex', flexDirection: 'column', gap: 8 }}>
         {cases.cases.map((cl) => {
-          const look = caseLook(cl)
+          const look = caseLook(t, cl)
           const skin = tone(look.tone)
           return (
             <div key={cl.ref} style={{ padding: 15, border: `1px solid ${skin.bc}`, borderRadius: 11, background: C.white }}>
@@ -930,12 +937,12 @@ export function ConsoleBenefitCases() {
                 <Mono size={11.5} color={C.faint} style={{ minWidth: 110 }}>{cl.ref}</Mono>
                 <span style={{ flex: 1, minWidth: 150 }}>
                   <span style={{ display: 'block', fontSize: 14, fontWeight: 600 }}>
-                    Late {cl.memberName}
+                    {fill(t.con_ppl_late, { name: cl.memberName })}
                   </span>
                   <span style={{ display: 'block', fontSize: 12, color: C.faint, marginTop: 1 }}>
                     {/* One string: the same line read "reported30.11.2026" live when the
                         date sat in an expression between two words. */}
-                    {`${look.kind} · reported ${dayFirst(cl.reportedAt)}`}
+                    {fill(t.con_ppl_case_reported_line, { kind: look.kind, date: dayFirst(cl.reportedAt) })}
                   </span>
                 </span>
                 {/* No amount. See SponsorBenefitCase — what a family is paid is
@@ -961,12 +968,10 @@ export function ConsoleBenefitCases() {
                   <Icon name="ph-fill ph-info" size={16} color={C.mut} style={{ marginTop: 1 }} />
                   <div style={{ flex: 1, minWidth: 160 }}>
                     <div style={{ fontSize: 12.5, fontWeight: 600, color: C.ink }}>
-                      Nothing is asked of you
+                      {t.con_ppl_nothing_asked}
                     </div>
                     <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.mut, marginTop: 2 }}>
-                      The Benefit Fund verifies the death certificate and the beneficiary's identity, and checks
-                      membership against the contribution ledger. If the family comes to you, point them to the
-                      Benefit Fund.
+                      {t.con_ppl_nothing_asked_body}
                     </div>
                   </div>
                 </div>
@@ -977,9 +982,7 @@ export function ConsoleBenefitCases() {
       </div>
 
       <div style={{ marginTop: 14, fontSize: 12.5, lineHeight: 1.55, color: C.faint, maxWidth: 640 }}>
-        The Benefit Fund decides the case from its own records — the death certificate, the nominated beneficiary, and
-        the contribution ledger. Your part is the human one: knowing a case exists, so a family walking into your
-        office is met with an answer, not a shrug.
+        {t.con_ppl_cases_footer}
       </div>
     </>
   )
@@ -993,27 +996,27 @@ export function ConsoleBenefitCases() {
  * and `reported` means newly reported — still with the Benefit Fund, and
  * nothing is asked of the sponsor.
  */
-function caseLook(cl: SponsorBenefitCase): {
+function caseLook(t: Strings, cl: SponsorBenefitCase): {
   kind: string
   state: string
   tone: 'green' | 'ochre' | 'clay' | 'neutral'
   icon: string
 } {
-  const kind = 'Family benefit · family requesting'
+  const kind = t.con_ppl_case_kind
 
   // `awaitingSponsor` is the projection's name for status 'reported' — a newly
   // reported case, not a case waiting on the sponsor. Nothing is asked of
   // them, so the badge says so plainly instead of "Awaiting you".
   if (cl.awaitingSponsor) {
-    return { kind, state: 'Reported', tone: 'neutral', icon: 'ph-fill ph-circle-notch' }
+    return { kind, state: t.con_ppl_case_reported, tone: 'neutral', icon: 'ph-fill ph-circle-notch' }
   }
   if (cl.status === 'approved') {
-    return { kind, state: 'Approved', tone: 'green', icon: 'ph-fill ph-check-circle' }
+    return { kind, state: t.con_ppl_case_approved, tone: 'green', icon: 'ph-fill ph-check-circle' }
   }
   if (cl.status === 'declined') {
-    return { kind, state: 'Declined', tone: 'clay', icon: 'ph ph-x-circle' }
+    return { kind, state: t.con_ppl_case_declined, tone: 'clay', icon: 'ph ph-x-circle' }
   }
-  return { kind, state: 'With the Benefit Fund', tone: 'neutral', icon: 'ph-fill ph-circle-notch' }
+  return { kind, state: t.con_ppl_case_fund, tone: 'neutral', icon: 'ph-fill ph-circle-notch' }
 }
 
 /** "₦18.4m" — the scale a sponsor reads a year's benefit cases at. */

@@ -597,7 +597,7 @@ export function WebFamily() {
                 type="text"
                 value={person.relation}
                 onChange={(e) => setPerson({ ...person, relation: e.target.value })}
-                placeholder="Spouse"
+                placeholder={t.mw_placeholder_spouse}
                 style={FIELD}
               />
             </label>

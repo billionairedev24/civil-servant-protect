@@ -5,6 +5,7 @@ import { LONG_MONTHS } from '../../../api/format'
 import { C } from '../../../theme/tokens'
 import { Icon } from '../../../components/Icon'
 import { Mono } from '../../../components/primitives'
+import { fill, useT, type Strings } from '../../../i18n'
 
 /**
  * The designed demo outbox (proposal §4.6) — a separate demo route, opened in
@@ -33,24 +34,24 @@ export function DemoOutboxPage() {
 
 type Filter = 'all' | 'email' | 'sms'
 
-const TEMPLATE_LABELS: Record<string, string> = {
-  otp: 'Sign-in code',
-  return_arrived: 'Return file arrived',
-  exceptions_waiting: 'Exceptions waiting',
-  batch_authorised: 'Batch authorised',
-  enrolled: 'Enrolled',
-  left_payroll: 'Left payroll',
+const TEMPLATE_KEYS: Record<string, keyof Pick<Strings, 'con_out_tpl_otp' | 'con_out_tpl_return' | 'con_out_tpl_exc' | 'con_out_tpl_auth' | 'con_out_tpl_left'>> = {
+  otp: 'con_out_tpl_otp',
+  return_arrived: 'con_out_tpl_return',
+  exceptions_waiting: 'con_out_tpl_exc',
+  batch_authorised: 'con_out_tpl_auth',
+  left_payroll: 'con_out_tpl_left',
 }
 
-function templateLabel(message: OutboxMessage): string {
-  if (message.template && TEMPLATE_LABELS[message.template]) return TEMPLATE_LABELS[message.template]
-  if (message.kind === 'otp') return 'Sign-in code'
-  return 'Notification'
+function templateLabel(t: Strings, message: OutboxMessage): string {
+  if (message.template === 'enrolled') return t.ph_nav_enrolled
+  if (message.template && TEMPLATE_KEYS[message.template]) return t[TEMPLATE_KEYS[message.template]]
+  if (message.kind === 'otp') return t.con_out_tpl_otp
+  return t.con_out_tpl_default
 }
 
-function subjectOf(message: OutboxMessage): string {
+function subjectOf(t: Strings, message: OutboxMessage): string {
   if (message.subject) return message.subject
-  return message.channel === 'email' ? 'Message from Civil Servant Protect' : 'SMS from Civil Servant Protect'
+  return message.channel === 'email' ? t.con_out_subject_email : t.con_out_subject_sms
 }
 
 /** "4 Dec 2026, 09:41" — the time is local, as the demoer reads the clock. */
@@ -62,6 +63,7 @@ function sentLabel(iso: string): string {
 }
 
 function ConsoleOutboxScreen() {
+  const t = useT()
   const outbox = useDemoOutbox(undefined, true)
   const [filter, setFilter] = useState<Filter>('all')
   const [openId, setOpenId] = useState<string | null>(null)
@@ -90,25 +92,22 @@ function ConsoleOutboxScreen() {
       <header>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <h1 style={{ fontSize: 22, fontWeight: 700, letterSpacing: '-.01em', margin: 0 }}>
-            Demo outbox
+            {t.con_shell_outbox}
           </h1>
           <Mono
             size={10}
             color={C.ochreInk}
             style={{ background: C.ochreBg, border: `1px solid ${C.ochreBorder}`, borderRadius: 99, padding: '3px 9px', letterSpacing: '.1em' }}
           >
-            DEMO
+            {t.con_shell_demo}
           </Mono>
         </div>
         <p style={{ fontSize: 14, lineHeight: 1.55, color: C.mut, margin: '10px 0 0', maxWidth: 620 }}>
-          The messages the demo sent, as the people who would have received them see them. No
-          real email or SMS is sent — everything here lives in the demo outbox only. Officer
-          messages are emails to their @csp.ng addresses; member messages are the SMS they
-          would have received, addressed by name and phone.
+          {t.con_out_sub}
         </p>
         <p style={{ fontSize: 13, margin: '12px 0 0' }}>
           <a href="/console" style={{ color: C.g, fontWeight: 600, textDecoration: 'none' }}>
-            ← Back to the console
+            {t.con_out_back}
           </a>
         </p>
       </header>
@@ -119,13 +118,13 @@ function ConsoleOutboxScreen() {
           marginTop: 22, paddingBottom: 14, borderBottom: `1px solid ${C.line}`,
         }}
         role="group"
-        aria-label="Filter messages"
+        aria-label={t.con_out_filter}
       >
         {(
           [
-            ['all', `All (${counts.all})`],
-            ['email', `Officer email (${counts.email})`],
-            ['sms', `Member SMS (${counts.sms})`],
+            ['all', fill(t.con_out_all, { n: String(counts.all) })],
+            ['email', fill(t.con_out_email, { n: String(counts.email) })],
+            ['sms', fill(t.con_out_sms, { n: String(counts.sms) })],
           ] as [Filter, string][]
         ).map(([value, label]) => {
           const on = filter === value
@@ -160,12 +159,12 @@ function ConsoleOutboxScreen() {
           }}
         >
           <Icon name="ph ph-arrow-clockwise" size={14} color={C.mut} />
-          {outbox.isFetching ? 'Checking…' : 'Refresh'}
+          {outbox.isFetching ? t.con_out_checking : t.con_out_refresh}
         </button>
       </div>
 
       {outbox.isPending && (
-        <p style={{ fontSize: 14, color: C.mut, marginTop: 24 }}>Checking the outbox…</p>
+        <p style={{ fontSize: 14, color: C.mut, marginTop: 24 }}>{t.con_out_checking_outbox}</p>
       )}
 
       {failed && (
@@ -175,11 +174,9 @@ function ConsoleOutboxScreen() {
             border: `1px solid ${C.line}`,
           }}
         >
-          <div style={{ fontSize: 15, fontWeight: 700 }}>The demo outbox is not available here</div>
+          <div style={{ fontSize: 15, fontWeight: 700 }}>{t.con_out_unavailable}</div>
           <p style={{ fontSize: 13.5, lineHeight: 1.55, color: C.mut, margin: '8px 0 0' }}>
-            The outbox only answers in the demo — with the seed or demo profile running and
-            mock integrations on. In any other deployment there is no outbox to read, and
-            this screen stays empty rather than showing messages that were never sent.
+            {t.con_out_unavailable_body}
           </p>
         </div>
       )}
@@ -191,13 +188,13 @@ function ConsoleOutboxScreen() {
             border: `1px solid ${C.line}`,
           }}
         >
-          <div style={{ fontSize: 15, fontWeight: 700 }}>Nothing sent yet</div>
+          <div style={{ fontSize: 15, fontWeight: 700 }}>{t.con_out_nothing}</div>
           <p style={{ fontSize: 13.5, lineHeight: 1.55, color: C.mut, margin: '8px 0 0' }}>
             {filter === 'all'
-              ? 'Authorise a batch, receive a return file, propose an exception fix, or sign a member in — the message will land here.'
+              ? t.con_out_nothing_all
               : filter === 'email'
-                ? 'No officer emails yet. Authorise a batch, receive a return file, or propose an exception fix and the email will land here.'
-                : 'No member SMS yet. Enrol a member, take one off the schedule, or send a member a sign-in code and the SMS will land here.'}
+                ? t.con_out_nothing_email
+                : t.con_out_nothing_sms}
           </p>
         </div>
       )}
@@ -225,8 +222,9 @@ function OutboxCard({
   open: boolean
   onToggle: () => void
 }) {
+  const t = useT()
   const isEmail = message.channel === 'email'
-  const toName = message.recipientName ?? (isEmail ? 'Officer' : 'Member')
+  const toName = message.recipientName ?? (isEmail ? t.con_out_officer : t.con_out_member)
   return (
     <article
       style={{
@@ -264,7 +262,7 @@ function OutboxCard({
               lineHeight: 1.35,
             }}
           >
-            {subjectOf(message)}
+            {subjectOf(t, message)}
           </span>
           <span
             style={{
@@ -272,7 +270,7 @@ function OutboxCard({
               whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
             }}
           >
-            To {toName} · {message.msisdn}
+            {fill(t.con_out_to, { name: toName, msisdn: message.msisdn })}
           </span>
           <span style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 7, flexWrap: 'wrap' }}>
             <Mono
@@ -283,7 +281,7 @@ function OutboxCard({
                 borderRadius: 99, padding: '2px 8px', letterSpacing: '.06em',
               }}
             >
-              {templateLabel(message).toUpperCase()}
+              {templateLabel(t, message).toUpperCase()}
             </Mono>
             <span style={{ fontSize: 12, color: C.faint }}>{sentLabel(message.sentAt)}</span>
           </span>
@@ -302,15 +300,15 @@ function OutboxCard({
             <div>
               <div style={{ fontSize: 13, lineHeight: 1.6, color: C.mut }}>
                 <div>
-                  <span style={{ fontWeight: 600, color: C.ink }}>Subject: </span>
-                  {subjectOf(message)}
+                  <span style={{ fontWeight: 600, color: C.ink }}>{t.con_out_subject_label}</span>
+                  {subjectOf(t, message)}
                 </div>
                 <div>
-                  <span style={{ fontWeight: 600, color: C.ink }}>To: </span>
+                  <span style={{ fontWeight: 600, color: C.ink }}>{t.con_out_to_label}</span>
                   {toName} &lt;{message.msisdn}&gt;
                 </div>
                 <div>
-                  <span style={{ fontWeight: 600, color: C.ink }}>From: </span>
+                  <span style={{ fontWeight: 600, color: C.ink }}>{t.con_out_from_label}</span>
                   Civil Servant Protect &lt;no-reply@csp.ng&gt;
                 </div>
               </div>
@@ -327,7 +325,7 @@ function OutboxCard({
           ) : (
             <div>
               <div style={{ fontSize: 13, lineHeight: 1.6, color: C.mut }}>
-                <span style={{ fontWeight: 600, color: C.ink }}>SMS to </span>
+                <span style={{ fontWeight: 600, color: C.ink }}>{t.con_out_sms_to}</span>
                 {toName} · {message.msisdn}
               </div>
               <div
@@ -346,7 +344,7 @@ function OutboxCard({
                 </p>
               </div>
               <p style={{ fontSize: 12, color: C.faint, margin: '10px 0 0' }}>
-                Rendered as the SMS the member would have received · {sentLabel(message.sentAt)}
+                {fill(t.con_out_rendered, { time: sentLabel(message.sentAt) })}
               </p>
             </div>
           )}

@@ -16,7 +16,7 @@ import {
 import { NotLive, dayFirst, naira, periodLabel, useLive } from '../../../api/live'
 import type { IngestResult } from '../../../api/types'
 import { ingestResultBanner } from './Schedule'
-import { useT } from '../../../i18n'
+import { fill, useT } from '../../../i18n'
 
 /**
  * Remittances. One transfer covers thousands of members, so the credit alone
@@ -54,7 +54,7 @@ export function ConsoleRemit() {
   if (!paid) {
     return (
       <>
-        <PageTitle>Remittances and receipts</PageTitle>
+        <PageTitle>{t.con_mon_title}</PageTitle>
         {failed ? <NotLive what={t.sh_notlive_what_payments} /> : <PageSub>{t.loading}</PageSub>}
       </>
     )
@@ -76,11 +76,11 @@ export function ConsoleRemit() {
 
   const stats = latest
     ? [
-        { v: naira(latest.receivedMinor), k: `Received for ${periodLabel(latest.period)}`, green: false },
-        { v: `${allocated.toFixed(1)}%`, k: 'Allocated to members', green: true },
+        { v: naira(latest.receivedMinor), k: fill(t.con_mon_received_for, { period: periodLabel(latest.period) }), green: false },
+        { v: `${allocated.toFixed(1)}%`, k: t.con_mon_allocated, green: true },
         {
           v: naira(Math.abs(latest.varianceMinor)),
-          k: latest.varianceMinor === 0 ? 'Nothing unallocated' : 'Still unallocated',
+          k: latest.varianceMinor === 0 ? t.con_mon_nothing_unalloc : t.con_mon_still_unalloc,
           alert: latest.varianceMinor !== 0,
         },
       ]
@@ -88,15 +88,15 @@ export function ConsoleRemit() {
 
   const detail = latest
     ? [
-        { k: 'Value date', v: latest.valueDate ? dayFirst(latest.valueDate) : 'Not yet' },
-        { k: 'Bank reference', v: latest.railRef ?? '—' },
-        { k: 'From', v: profile.dest },
-        { k: 'Scheduled', v: naira(latest.scheduledMinor) },
+        { k: t.con_mon_value_date, v: latest.valueDate ? dayFirst(latest.valueDate) : t.con_mon_not_yet },
+        { k: t.con_mon_bank_ref, v: latest.railRef ?? '—' },
+        { k: t.con_adm_from, v: profile.dest },
+        { k: t.con_mon_scheduled, v: naira(latest.scheduledMinor) },
         {
-          k: 'Variance',
+          k: t.con_mon_variance,
           v: latest.varianceMinor === 0 ? '—' : `−${naira(Math.abs(latest.varianceMinor))}`,
         },
-        { k: 'Members credited', v: latest.creditedCount.toLocaleString('en-NG') },
+        { k: t.con_mon_members_credited, v: latest.creditedCount.toLocaleString('en-NG') },
       ]
     : []
 
@@ -110,7 +110,7 @@ export function ConsoleRemit() {
     setIngestResult(null)
     exchangeReturn.mutate(awaitingBatch.batchId, {
       onSuccess: (res) => setIngestResult(res),
-      onError: (e) => setUploadProblem(friendly(e, 'Could not pull the IPPIS return extract.')),
+      onError: (e) => setUploadProblem(friendly(e, t.con_sched_pull_fail)),
     })
   }
 
@@ -125,11 +125,11 @@ export function ConsoleRemit() {
         { batchId: awaitingBatch.batchId, csv },
         {
           onSuccess: (result) => setIngestResult(result),
-          onError: (e) => setUploadProblem(friendly(e, 'That remittance was refused.')),
+          onError: (e) => setUploadProblem(friendly(e, t.con_mon_refused)),
         },
       )
     } catch (e) {
-      setUploadProblem(friendly(e, 'That file could not be read.'))
+      setUploadProblem(friendly(e, t.con_mon_unreadable))
     }
   }
 
@@ -145,15 +145,15 @@ export function ConsoleRemit() {
       link.click()
       setTimeout(() => URL.revokeObjectURL(url), 0)
     } catch (e) {
-      setUploadProblem(friendly(e, 'That return template could not be downloaded.'))
+      setUploadProblem(friendly(e, t.con_mon_template_fail))
     }
   }
 
   return (
     <>
-      <PageTitle>Remittances and receipts</PageTitle>
+      <PageTitle>{t.con_mon_title}</PageTitle>
       <PageSub style={{ lineHeight: 1.55, maxWidth: 660 }}>
-        One transfer covers thousands of members, so the credit alone tells you nothing. It only becomes real membership once it is matched to the return file, member by member.
+        {t.con_mon_sub}
       </PageSub>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 10, marginTop: 20 }}>
@@ -176,10 +176,9 @@ export function ConsoleRemit() {
 
       {!latest && !failed && (
         <Panel pad={18} style={{ marginTop: 20 }}>
-          <Kicker size={9.5}>NO REMITTANCE YET</Kicker>
+          <Kicker size={9.5}>{t.con_mon_no_remit}</Kicker>
           <div style={{ fontSize: 13.5, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>
-            No remittance has arrived yet. Nothing has come back from IPPIS for this sponsor — the
-            months below appear here once a return file arrives and is matched to members.
+            {t.con_mon_no_remit_body}
           </div>
         </Panel>
       )}
@@ -202,7 +201,7 @@ export function ConsoleRemit() {
                 color={latest.varianceMinor === 0 ? C.g : C.ochre}
                 style={{ letterSpacing: '.12em' }}
               >
-                {latest.varianceMinor === 0 ? 'FULLY ALLOCATED' : 'VARIANCE OPEN'} ·{' '}
+                {latest.varianceMinor === 0 ? t.con_mon_fully : t.con_mon_variance_open} ·{' '}
                 {periodLabel(latest.period)}
               </Mono>
             </div>
@@ -213,7 +212,9 @@ export function ConsoleRemit() {
               {/* One string, not text either side of an expression: this line read
                   "allocated to0members" live, and a single string leaves no room
                   for JSX whitespace handling to eat the spaces. */}
-              {`${latest.valueDate ? `Credited ${dayFirst(latest.valueDate)}` : 'Not yet credited'} · allocated to ${latest.creditedCount.toLocaleString('en-NG')} members`}
+              {latest.valueDate
+                ? fill(t.con_mon_credited, { date: dayFirst(latest.valueDate), n: latest.creditedCount.toLocaleString('en-NG') })
+                : fill(t.con_mon_not_credited, { n: latest.creditedCount.toLocaleString('en-NG') })}
             </div>
           </div>
         </div>
@@ -232,33 +233,33 @@ export function ConsoleRemit() {
           ))}
         </div>
         <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 12 }}>
-          The credit and the return file are reconciled separately.{' '}
+          {t.con_mon_foot_a}
           {latest.openExceptions > 0
-            ? `${naira(Math.abs(latest.varianceMinor))} stays unallocated until the ${latest.openExceptions} open row(s) are cleared.`
-            : 'Every row on this file has been accounted for.'}
+            ? fill(t.con_mon_foot_open, { amount: naira(Math.abs(latest.varianceMinor)), n: String(latest.openExceptions) })
+            : t.con_mon_foot_clear}
         </div>
       </div>
       )}
 
       {mayUpload && submitted !== undefined && (
       <Panel pad={18} style={{ marginTop: 14 }}>
-        <Kicker size={9.5}>RETURN FILE · UPLOAD</Kicker>
-        <div style={{ fontSize: 16, fontWeight: 700, marginTop: 8 }}>Upload the return file</div>
+        <Kicker size={9.5}>{t.con_mon_return_upload}</Kicker>
+        <div style={{ fontSize: 16, fontWeight: 700, marginTop: 8 }}>{t.con_mon_upload_title}</div>
         <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 6, maxWidth: 640 }}>
           {awaitingBatch
-            ? `The return file for ${periodLabel(awaitingBatch.payrollMonth)} · ${awaitingBatch.mda} — submitted, waiting for what IPPIS actually deducted. In the demo it arrives by itself a couple of minutes after submit (a simulator playing IPPIS). Upload a return CSV here only if you want a specific return instead.`
-            : 'No batch is waiting for a return file — one appears here once a batch is submitted.'}
+            ? fill(t.con_mon_upload_body, { period: periodLabel(awaitingBatch.payrollMonth), mda: awaitingBatch.mda })
+            : t.con_mon_upload_none}
         </div>
         {awaitingBatch && (
           <Mono size={11.5} color={C.mut} style={{ display: 'block', marginTop: 6, wordBreak: 'break-all' }}>
-            batch UUID: {awaitingBatch.batchId}
+            {fill(t.con_mon_batch_uuid, { id: awaitingBatch.batchId })}
           </Mono>
         )}
         <input
           ref={returnFile}
           type="file"
           accept=".csv,text/csv"
-          aria-label="Choose a remittance file"
+          aria-label={t.con_mon_choose_file}
           onChange={(e) => {
             const chosen = e.target.files?.[0]
             if (chosen) void chooseReturnFile(chosen)
@@ -273,13 +274,13 @@ export function ConsoleRemit() {
             disabled={!awaitingBatch || exchangeReturn.isPending}
             title={
               !awaitingBatch
-                ? 'Available once a batch is submitted outbound — none is waiting for a return file.'
+                ? t.con_mon_title_none
                 : undefined
             }
             onClick={receiveFromExchange}
           >
             <Icon name="ph ph-arrows-left-right" size={16} />
-            {exchangeReturn.isPending ? t.loading : 'Load the return file from IPPIS'}
+            {exchangeReturn.isPending ? t.loading : t.con_sched_load_return}
           </button>
           <button
             type="button"
@@ -288,13 +289,13 @@ export function ConsoleRemit() {
             disabled={!awaitingBatch || ingest.isPending}
             title={
               !awaitingBatch
-                ? 'A remittance is ingested once a batch is submitted — none is waiting for a return file.'
+                ? t.con_mon_title_none2
                 : undefined
             }
             onClick={() => returnFile.current?.click()}
           >
             <Icon name="ph ph-upload-simple" size={16} />
-            {ingest.isPending ? 'Ingesting…' : returnFileName || 'Upload return CSV'}
+            {ingest.isPending ? t.con_mon_ingesting : returnFileName || t.con_mon_upload_csv}
           </button>
           {awaitingBatch && (
             <button
@@ -304,7 +305,7 @@ export function ConsoleRemit() {
               onClick={() => void downloadSampleReturn()}
             >
               <Icon name="ph ph-download-simple" size={16} />
-              Sample return CSV
+              {t.con_mon_sample}
             </button>
           )}
         </div>
@@ -317,8 +318,7 @@ export function ConsoleRemit() {
               {ingestResultBanner(ingestResult, t)}
             </div>
             <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.mut, marginTop: 4 }}>
-              Matched means the full amount arrived; partial means some money arrived; rejected means nothing
-              arrived. Posted from the remittance, never from the instruction. Re-uploading the same file changes nothing.
+              {t.con_sched_matched_note}
             </div>
           </div>
         )}
@@ -339,7 +339,7 @@ export function ConsoleRemit() {
 
       {earlier.length > 0 && (
       <>
-      <Kicker size={9.5} style={{ marginTop: 24 }}>EARLIER PAYMENTS</Kicker>
+      <Kicker size={9.5} style={{ marginTop: 24 }}>{t.con_mon_earlier}</Kicker>
       <div style={{ marginTop: 9, display: 'flex', flexDirection: 'column', gap: 7 }}>
         {earlier.slice(page * pageSize, (page + 1) * pageSize).map((r) => {
           const short = r.varianceMinor !== 0
@@ -358,7 +358,7 @@ export function ConsoleRemit() {
               <span style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 6, minWidth: 126 }}>
                 <Icon name={short ? 'ph ph-scales' : 'ph-fill ph-check-circle'} size={14} color={skin.ic} />
                 <span style={{ fontSize: 12.5, fontWeight: 500, color: skin.ic }}>
-                  {short ? `${naira(Math.abs(r.varianceMinor))} short` : 'Fully allocated'}
+                  {short ? fill(t.con_mon_short, { amount: naira(Math.abs(r.varianceMinor)) }) : t.con_mon_fully_alloc}
                 </span>
               </span>
             </div>

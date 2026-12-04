@@ -94,7 +94,7 @@ export function App() {
           <Route path="/m" element={<MemberMobileApp {...shared} />} />
           <Route path="/m/:screen" element={<MemberMobileApp {...shared} />} />
           <Route path="/console/*" element={<SponsorConsoleApp sponsorId={SPONSOR_ID} demo={demo} lang={lang} setLang={setLang} />} />
-          <Route path="/admin/*" element={<SchemeAdminApp demo={demo} />} />
+          <Route path="/admin/*" element={<SchemeAdminApp demo={demo} lang={lang} setLang={setLang} />} />
           {/*
            * The designed demo outbox (§4.6): a separate demo route, opened in a
            * second tab so the demoer can keep it on the side while driving the

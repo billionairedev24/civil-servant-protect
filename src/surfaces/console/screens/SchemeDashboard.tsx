@@ -7,7 +7,7 @@ import { NotLive, dayFirst, monthName, naira, periodLabel, titleCase, useLive } 
 import { C } from '../../../theme/tokens'
 import { tone } from '../data'
 import { useConsole } from '../state'
-import { useT } from '../../../i18n'
+import { fill, useT, type Strings } from '../../../i18n'
 
 /**
  * The scheme-wide dashboard for CSP operations: the whole scheme, all MDAs.
@@ -27,7 +27,7 @@ export function SchemeDashboardView({ onPickMda }: { onPickMda?: () => void } = 
   if (!scheme) {
     return (
       <>
-        <PageTitle>Scheme overview</PageTitle>
+        <PageTitle>{t.con_sch_title}</PageTitle>
         {failed ? <NotLive what={t.sh_notlive_what_overview} /> : <PageSub>{t.loading}</PageSub>}
       </>
     )
@@ -54,36 +54,36 @@ export function SchemeDashboardView({ onPickMda }: { onPickMda?: () => void } = 
   const stats = [
     {
       v: String(scheme.totals.sponsors),
-      k: scheme.totals.sponsors === 1 ? 'Sponsor in the scheme' : 'Sponsors in the scheme',
-      tag: 'SPONSORS', icon: 'ph ph-bank', alert: false,
+      k: scheme.totals.sponsors === 1 ? t.con_sched_stat_sponsor_one : t.con_sched_stat_sponsor_many,
+      tag: t.con_sched_tag_sponsors, icon: 'ph ph-bank', alert: false,
     },
     {
       v: scheme.totals.members.toLocaleString('en-NG'),
-      k: 'Members across the scheme', tag: 'MEMBERS', icon: 'ph ph-users-three', alert: false,
+      k: t.con_sched_stat_members, tag: t.con_sched_tag_members, icon: 'ph ph-users-three', alert: false,
     },
     {
       v: naira(scheme.totals.scheduledMinor),
-      k: 'Scheduled this cycle', tag: 'SCHEDULED', icon: 'ph ph-arrow-up-right', alert: false,
+      k: t.con_sched_stat_sched, tag: t.con_sched_tag_sched, icon: 'ph ph-arrow-up-right', alert: false,
     },
     {
       v: String(scheme.totals.openExceptions),
-      k: 'Exceptions open, all sponsors', tag: 'EXCEPTIONS', icon: 'ph ph-warning-diamond', alert: scheme.totals.openExceptions > 0,
+      k: t.con_sched_stat_exc, tag: t.con_sched_tag_exc, icon: 'ph ph-warning-diamond', alert: scheme.totals.openExceptions > 0,
     },
   ]
 
   const caseStats = [
-    { v: scheme.cases.toDecide, k: 'Cases waiting for a decision', tone: 'clay' as const, to: 'assessing' as const },
-    { v: scheme.cases.toPay, k: 'Approved, waiting for operations to pay', tone: 'green' as const, to: 'assessing' as const },
-    { v: scheme.cases.waitingPapers, k: 'Still missing papers', tone: 'ochre' as const, to: 'assessing' as const },
+    { v: scheme.cases.toDecide, k: t.con_sch_cases_decide, tone: 'clay' as const, to: 'assessing' as const },
+    { v: scheme.cases.toPay, k: t.con_sch_cases_pay, tone: 'green' as const, to: 'assessing' as const },
+    { v: scheme.cases.waitingPapers, k: t.con_as_missing_papers, tone: 'ochre' as const, to: 'assessing' as const },
   ]
 
   return (
     <>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
         <div>
-          <PageTitle>Scheme overview</PageTitle>
+          <PageTitle>{t.con_sch_title}</PageTitle>
           <PageSub style={{ lineHeight: 1.5 }}>
-            Every sponsor, every cycle — the whole scheme, not one MDA.
+            {t.con_sch_sub}
           </PageSub>
         </div>
         <div
@@ -94,8 +94,8 @@ export function SchemeDashboardView({ onPickMda }: { onPickMda?: () => void } = 
         >
           <Icon name="ph-fill ph-shield-check" size={17} color={C.g} />
           <div>
-            <div style={{ fontSize: 12.5, fontWeight: 700, color: C.gd }}>Scheme operations</div>
-            <Mono size={10} color={C.faint}>ALL MDAS</Mono>
+            <div style={{ fontSize: 12.5, fontWeight: 700, color: C.gd }}>{t.con_sch_ops}</div>
+            <Mono size={10} color={C.faint}>{t.con_sch_all_mdas}</Mono>
           </div>
         </div>
       </div>
@@ -122,7 +122,7 @@ export function SchemeDashboardView({ onPickMda }: { onPickMda?: () => void } = 
         ))}
       </div>
 
-      <Kicker size={9.5} style={{ marginTop: 26 }}>BENEFIT CASES · THE WHOLE SCHEME</Kicker>
+      <Kicker size={9.5} style={{ marginTop: 26 }}>{t.con_sch_cases_kicker}</Kicker>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: 9, marginTop: 9 }}>
         {caseStats.map((s) => {
           const skin = tone(s.tone)
@@ -137,7 +137,7 @@ export function SchemeDashboardView({ onPickMda }: { onPickMda?: () => void } = 
               <span style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
                 <span style={{ display: 'block', fontSize: 14, fontWeight: 600 }}>{s.k}</span>
                 <span style={{ display: 'block', fontSize: 12, lineHeight: 1.4, color: C.mut, marginTop: 2 }}>
-                  {s.v === 0 ? 'Nothing waiting' : 'Open the benefit-case queue'}
+                  {s.v === 0 ? t.con_sch_nothing_waiting : t.con_sch_open_queue}
                 </span>
               </span>
               <span style={{ flex: 'none', fontSize: 17, fontWeight: 700, color: skin.ic }}>{s.v}</span>
@@ -146,8 +146,7 @@ export function SchemeDashboardView({ onPickMda }: { onPickMda?: () => void } = 
         })}
       </div>
       <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 9 }}>
-        Deciding a case is the benefit officer's job, not operations'. What operations does here is
-        pay the ones already approved — and never one it decided.
+        {t.con_sch_footnote}
       </div>
 
       <div style={{ marginTop: 22 }}>
@@ -161,7 +160,7 @@ export function SchemeDashboardView({ onPickMda }: { onPickMda?: () => void } = 
         />
       </div>
 
-      <Kicker size={9.5} style={{ marginTop: 26 }}>SPONSORS</Kicker>
+      <Kicker size={9.5} style={{ marginTop: 26 }}>{t.con_sched_tag_sponsors}</Kicker>
       <div style={{ marginTop: 9, display: 'flex', flexDirection: 'column', gap: 8 }}>
         {scheme.sponsors.map((d) => {
           const skin = tone(d.exceptions.open > 0 ? 'clay' : 'green')
@@ -176,18 +175,18 @@ export function SchemeDashboardView({ onPickMda }: { onPickMda?: () => void } = 
               <div style={{ flex: 1, minWidth: 180 }}>
                 <div style={{ fontSize: 14, fontWeight: 600 }}>{d.sponsor.name}</div>
                 <div style={{ fontSize: 12, color: C.faint, marginTop: 2 }}>
-                  {d.sponsor.tag} · {d.roster.members.toLocaleString('en-NG')} members
+                  {d.sponsor.tag} · {fill(t.con_sch_row_members, { members: d.roster.members.toLocaleString('en-NG') })}
                   {d.cycle
-                    ? ` · ${monthName(d.cycle.period)} cycle · ${cycleStateWords(d.cycle.state)}`
-                    : ' · no cycle yet'}
+                    ? fill(t.con_sch_row_cycle, { month: monthName(d.cycle.period), state: cycleStateWords(t, d.cycle.state) })
+                    : t.con_sched_no_cycle}
                 </div>
               </div>
               <div style={{ flex: 'none', textAlign: 'right' }}>
                 <div style={{ fontSize: 14, fontWeight: 700, color: skin.ic }}>
-                  {d.exceptions.open} open
+                  {fill(t.con_sch_open, { open: String(d.exceptions.open) })}
                 </div>
                 <div style={{ fontSize: 12, color: C.mut, marginTop: 1 }}>
-                  {d.exceptions.total} exceptions · {naira(d.cycle?.scheduledMinor ?? 0)} scheduled
+                  {fill(t.con_sch_row_totals, { total: String(d.exceptions.total), amount: naira(d.cycle?.scheduledMinor ?? 0) })}
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -201,7 +200,7 @@ export function SchemeDashboardView({ onPickMda }: { onPickMda?: () => void } = 
                   }}
                 >
                   <Icon name="ph ph-upload-simple" size={14} />
-                  Schedule
+                  {t.con_sch_schedule}
                 </button>
                 <button
                   type="button"
@@ -214,7 +213,7 @@ export function SchemeDashboardView({ onPickMda }: { onPickMda?: () => void } = 
                   }}
                 >
                   <Icon name="ph ph-git-diff" size={14} />
-                  Open MDA
+                  {t.con_sch_open_mda}
                 </button>
               </div>
             </div>
@@ -222,15 +221,22 @@ export function SchemeDashboardView({ onPickMda }: { onPickMda?: () => void } = 
         })}
         {scheme.sponsors.length === 0 && (
           <div style={{ fontSize: 13.5, color: C.mut, padding: '14px 0' }}>
-            No sponsors in the scheme yet.
+            {t.con_sched_no_sponsors}
           </div>
         )}
       </div>
 
       <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 12 }}>
         {latestEntry?.cycle
-          ? `Latest cycle: ${periodLabel(latestEntry.cycle.period)} · ${latestEntry.sponsor.name} · ${cycleStateWords(latestEntry.cycle.state)}${latestEntry.cycle.returnedAt ? ` · return file received ${dayFirst(latestEntry.cycle.returnedAt)}` : ' · return file still outstanding'}.`
-          : 'No cycle has been sent yet.'}
+          ? fill(t.con_sch_latest, {
+              period: periodLabel(latestEntry.cycle.period),
+              name: latestEntry.sponsor.name,
+              state: cycleStateWords(t, latestEntry.cycle.state),
+              ret: latestEntry.cycle.returnedAt
+                ? fill(t.con_sch_latest_return, { date: dayFirst(latestEntry.cycle.returnedAt) })
+                : t.con_sch_latest_outstanding,
+            })
+          : t.con_sch_no_cycle}
       </div>
     </>
   )
@@ -259,19 +265,19 @@ function cycleProgress(state: string | undefined): number {
  * is not something an officer reads. (The same mapping lives in Recon.tsx
  * for the cycle picker and in Schedule.tsx for the month timeline.)
  */
-function cycleStateWords(state: string | undefined): string {
+function cycleStateWords(t: Strings, state: string | undefined): string {
   switch (state) {
     case 'draft':
-      return 'Batch built — schedule not sent yet'
+      return t.con_cycle_batch_built
     case 'sent':
-      return 'Schedule sent — waiting for the payroll batch'
+      return t.con_cycle_sent_waiting
     case 'awaiting_return':
-      return 'Waiting for the return file'
+      return t.con_cycle_awaiting
     case 'reconciling':
-      return 'Return file received — ready to reconcile'
+      return t.con_cycle_returned
     case 'closed':
-      return 'Closed'
+      return t.con_status_closed
     default:
-      return state ? titleCase(state) : 'No cycle yet'
+      return state ? titleCase(state) : t.con_cycle_none
   }
 }

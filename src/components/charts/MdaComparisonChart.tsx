@@ -2,6 +2,7 @@ import { useMdaComparison } from '../../api/charts'
 import { naira } from '../../api/live'
 import { ChartCard } from './ChartCard'
 import { MdaLeaderboardBars } from './svg'
+import { fill, useT } from '../../i18n'
 
 /**
  * Multi-MDA comparative view for CSP back-office staff: enrolment, latest
@@ -14,13 +15,14 @@ export function MdaComparisonChart({
   activeSponsorId?: string
   onSelectSponsor?: (id: string) => void
 }) {
+  const t = useT()
   const { allowed, loading, failed, data } = useMdaComparison()
   if (!allowed) return null
   if (loading) {
-    return <ChartCard title="PARTICIPATING MDAS · SCHEME COMPARISON" state="loading" />
+    return <ChartCard title={t.con_ch_mda_comp} state="loading" />
   }
   if (failed) {
-    return <ChartCard title="PARTICIPATING MDAS · SCHEME COMPARISON" state="failed" />
+    return <ChartCard title={t.con_ch_mda_comp} state="failed" />
   }
   if (!data || data.length <= 1) return null
 
@@ -30,14 +32,18 @@ export function MdaComparisonChart({
 
   return (
     <ChartCard
-      title="PARTICIPATING MDAS · SCHEME COMPARISON"
-      sub={`${data.length} Federal MDAs · ${totalMembers.toLocaleString('en-NG')} civil servants · ${naira(totalScheduled)} latest scheduled`}
+      title={t.con_ch_mda_comp}
+      sub={fill(t.con_ch_mda_sub, {
+        n: String(data.length),
+        members: totalMembers.toLocaleString('en-NG'),
+        amount: naira(totalScheduled),
+      })}
       kpi={{
-        value: `${totalOpen} open`,
-        label: 'exceptions total',
+        value: fill(t.con_ch_n_open, { n: String(totalOpen) }),
+        label: t.con_ch_exc_total,
         tone: totalOpen > 0 ? 'clay' : 'green',
       }}
-      note={onSelectSponsor ? 'Click any MDA row to switch the active workspace to that ministry.' : undefined}
+      note={onSelectSponsor ? t.con_ch_mda_note : undefined}
       state="ready"
     >
       <MdaLeaderboardBars
@@ -53,7 +59,11 @@ export function MdaComparisonChart({
           active: activeSponsorId === m.id,
         }))}
         onSelect={onSelectSponsor}
-        summary={`Comparison across ${data.length} participating MDAs, ${totalMembers} members, ${totalOpen} open exceptions.`}
+        summary={fill(t.con_ch_mda_summary, {
+          n: String(data.length),
+          members: String(totalMembers),
+          open: String(totalOpen),
+        })}
       />
     </ChartCard>
   )

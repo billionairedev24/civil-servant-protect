@@ -1,6 +1,7 @@
 import { type CSSProperties, useId, useState } from 'react'
 import { C, MONO } from '../../theme/tokens'
 import { naira, shortNaira } from '../../api/live'
+import { fill, useT } from '../../i18n'
 
 /**
  * Dependency-free charts built from crisp HTML/CSS typography and compact SVG
@@ -633,6 +634,7 @@ export function TrendAreaChart({
   points: TrendPoint[]
   summary: string
 }) {
+  const t = useT()
   const [hovered, setHovered] = useState<number | null>(null)
   const gradId = useId()
   const maxVal = Math.max(1, ...points.flatMap((p) => [p.scheduled, p.received]))
@@ -685,9 +687,9 @@ export function TrendAreaChart({
               {active.detailLabel}
             </span>
             <span style={{ fontSize: 12, color: C.mut }}>
-              Credited <strong style={{ fontFamily: MONO, color: C.ink }}>{naira(active.received)}</strong>
+              {t.con_ch_credited_word} <strong style={{ fontFamily: MONO, color: C.ink }}>{naira(active.received)}</strong>
               {' · '}
-              Scheduled <span style={{ fontFamily: MONO, color: C.mut }}>{naira(active.scheduled)}</span>
+              {t.con_ch_scheduled_word} <span style={{ fontFamily: MONO, color: C.mut }}>{naira(active.scheduled)}</span>
               {active.variance !== 0 && (
                 <>
                   {' · '}
@@ -698,7 +700,7 @@ export function TrendAreaChart({
                       fontWeight: 600,
                     }}
                   >
-                    {active.variance < 0 ? `${naira(active.variance)} variance` : `+${naira(active.variance)}`}
+                    {active.variance < 0 ? fill(t.con_ch_variance, { amount: naira(active.variance) }) : `+${naira(active.variance)}`}
                   </span>
                 </>
               )}
@@ -732,7 +734,7 @@ export function TrendAreaChart({
                   border: `1px solid ${rateGood ? C.gBorder : C.ochreBorder}`,
                 }}
               >
-                {rate}% collected
+                {fill(t.con_ch_rate_collected, { rate: String(rate) })}
               </span>
             )}
           </div>
@@ -854,7 +856,7 @@ export function TrendAreaChart({
                 <button
                   key={`hit-${p.label}-${i}`}
                   type="button"
-                  aria-label={`${p.detailLabel}: credited ${naira(p.received)}, scheduled ${naira(p.scheduled)}`}
+                  aria-label={fill(t.con_ch_point_aria, { label: p.detailLabel, received: naira(p.received), scheduled: naira(p.scheduled) })}
                   onMouseEnter={() => setHovered(i)}
                   onMouseLeave={() => setHovered(null)}
                   onFocus={() => setHovered(i)}
@@ -927,6 +929,7 @@ export function StackedSplitBars({
   rows: StackedSplitRow[]
   summary: string
 }) {
+  const t = useT()
   const maxTotal = Math.max(1, ...rows.map((r) => r.resolved + r.open))
 
   return (
@@ -940,10 +943,10 @@ export function StackedSplitBars({
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
               <span style={{ fontSize: 13, fontWeight: 600, color: C.ink }}>{r.label}</span>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontFamily: MONO, fontSize: 11.5 }}>
-                <span style={{ color: C.gd }}>{r.resolved} resolved</span>
+                <span style={{ color: C.gd }}>{fill(t.con_ch_n_resolved, { n: String(r.resolved) })}</span>
                 <span style={{ color: C.faint }}>·</span>
                 <span style={{ color: r.open > 0 ? C.clayInk : C.mut, fontWeight: r.open > 0 ? 700 : 500 }}>
-                  {r.open} open
+                  {fill(t.con_ch_n_open, { n: String(r.open) })}
                 </span>
               </div>
             </div>
@@ -983,7 +986,7 @@ export function StackedSplitBars({
               )}
             </div>
             {total === 0 && (
-              <div style={{ fontSize: 11.5, color: C.faint }}>No items in range</div>
+              <div style={{ fontSize: 11.5, color: C.faint }}>{t.con_ch_no_items}</div>
             )}
           </div>
         )
@@ -1015,6 +1018,7 @@ export function PipelineFunnel({
   total: number
   summary: string
 }) {
+  const t = useT()
   const maxStage = Math.max(1, total, ...stages.map((s) => s.count))
 
   return (
@@ -1069,7 +1073,7 @@ export function PipelineFunnel({
           fontSize: 12,
         }}
       >
-        <span style={{ color: C.mut }}>Declined after review</span>
+        <span style={{ color: C.mut }}>{t.con_ch_declined_after}</span>
         <span
           style={{
             fontFamily: MONO,
@@ -1112,6 +1116,7 @@ export function MdaLeaderboardBars({
   onSelect?: (id: string) => void
   summary: string
 }) {
+  const t = useT()
   const maxMoney = Math.max(1, ...items.map((i) => i.scheduledMinor), ...items.map((i) => i.membersCount * 2500))
 
   return (
@@ -1139,19 +1144,19 @@ export function MdaLeaderboardBars({
                 </span>
                 {m.latestBatchStatus && (
                   <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.gd }}>
-                    batch {m.latestBatchStatus}
+                    {fill(t.con_ch_batch_status, { status: m.latestBatchStatus })}
                   </span>
                 )}
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontFamily: MONO, fontSize: 12 }}>
-                <span style={{ color: C.mut }}>{m.enrolledCount}/{m.membersCount} enrolled</span>
+                <span style={{ color: C.mut }}>{fill(t.con_ch_n_enrolled, { enrolled: String(m.enrolledCount), members: String(m.membersCount) })}</span>
                 <span
                   style={{
                     color: m.openExceptions > 0 ? C.clayInk : C.gd,
                     fontWeight: 700,
                   }}
                 >
-                  {m.openExceptions} open
+                  {fill(t.con_ch_n_open, { n: String(m.openExceptions) })}
                 </span>
                 <span style={{ fontWeight: 700, color: C.ink, minWidth: 74, textAlign: 'right' }}>
                   {naira(m.scheduledMinor)}
@@ -1196,7 +1201,7 @@ export function MdaLeaderboardBars({
           <button
             key={m.id}
             type="button"
-            aria-label={`Select ${m.name} (${m.tag})`}
+            aria-label={fill(t.con_ch_select_mda, { name: m.name, tag: m.tag })}
             onClick={() => onSelect(m.id)}
             style={sharedStyle}
           >

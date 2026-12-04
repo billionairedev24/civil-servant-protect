@@ -3,6 +3,7 @@ import { monthName, naira } from '../../api/live'
 import { C } from '../../theme/tokens'
 import { ChartCard } from './ChartCard'
 import { SwatchLegend, TrendAreaChart } from './svg'
+import { fill, useT } from '../../i18n'
 
 /**
  * Contributions received vs. scheduled over the selected date range `[from, to]`.
@@ -19,21 +20,22 @@ export function MonthlyContributionsChart({
   from?: string
   to?: string
 }) {
+  const t = useT()
   const { allowed, loading, failed, data } = useMonthlyContributions(sponsorId, { from, to })
   if (!allowed) return null
   if (loading) {
-    return <ChartCard title="COLLECTIONS TREND VS. SCHEDULED" state="loading" />
+    return <ChartCard title={t.con_ch_collections} state="loading" />
   }
   if (failed) {
-    return <ChartCard title="COLLECTIONS TREND VS. SCHEDULED" state="failed" />
+    return <ChartCard title={t.con_ch_collections} state="failed" />
   }
   if (!data) return null
   if (data.length === 0) {
     return (
       <ChartCard
-        title="COLLECTIONS TREND VS. SCHEDULED"
+        title={t.con_ch_collections}
         state="empty"
-        emptyText="No collection cycles inside the selected date range."
+        emptyText={t.con_ch_no_cycles}
       />
     )
   }
@@ -51,11 +53,15 @@ export function MonthlyContributionsChart({
 
   return (
     <ChartCard
-      title="COLLECTIONS TREND VS. SCHEDULED"
-      sub={`${naira(receivedTotal)} credited of ${naira(scheduledTotal)} scheduled · ${range}`}
+      title={t.con_ch_collections}
+      sub={fill(t.con_ch_coll_sub, {
+        received: naira(receivedTotal),
+        scheduled: naira(scheduledTotal),
+        range,
+      })}
       kpi={
         rate !== null
-          ? { value: `${rate}%`, label: 'collected', tone: rate >= 95 ? 'green' : 'ochre' }
+          ? { value: `${rate}%`, label: t.con_ch_collected, tone: rate >= 95 ? 'green' : 'ochre' }
           : undefined
       }
       state="ready"
@@ -69,12 +75,16 @@ export function MonthlyContributionsChart({
           variance: m.varianceMinor,
           state: m.state,
         }))}
-        summary={`Collections trend, ${range}: ${naira(receivedTotal)} credited of ${naira(scheduledTotal)} scheduled.`}
+        summary={fill(t.con_ch_coll_summary, {
+          range,
+          received: naira(receivedTotal),
+          scheduled: naira(scheduledTotal),
+        })}
       />
       <SwatchLegend
         items={[
-          { label: 'Credited trajectory', color: C.gd, hint: 'posted to member ledgers' },
-          { label: 'Scheduled file', color: C.gTint2, hint: 'instructed to payroll' },
+          { label: t.con_ch_credited, color: C.gd, hint: t.con_ch_credited_hint },
+          { label: t.con_ch_sched_file, color: C.gTint2, hint: t.con_ch_sched_hint },
         ]}
       />
     </ChartCard>

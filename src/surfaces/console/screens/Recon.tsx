@@ -20,7 +20,7 @@ import {
 import { NotLive, naira, dayFirst, monthName, periodLabel, titleCase, useLive } from '../../../api/live'
 import { downloadCsv } from '../../../api/csv'
 import type { ReconciliationException } from '../../../api/types'
-import { useT } from '../../../i18n'
+import { fill, useT, type Strings } from '../../../i18n'
 
 /**
  * The matched member's identity, from the member-detail read.
@@ -32,12 +32,13 @@ import { useT } from '../../../i18n'
  * rather than showing a row it cannot fill.
  */
 function ExceptionMemberIdentity({ sponsorId, memberId }: { sponsorId: string; memberId: string }) {
+  const t = useT()
   const { data: detail } = useLive(useMemberDetail(sponsorId, memberId))
   if (!detail) return null
   const rows = [
-    { k: 'Grade', v: detail.grade ?? '—' },
+    { k: t.con_recon_grade, v: detail.grade ?? '—' },
     { k: 'MDA', v: detail.mda },
-    { k: 'Member since', v: dayFirst(detail.memberSince) },
+    { k: t.con_recon_member_since, v: dayFirst(detail.memberSince) },
   ]
   return (
     <>
@@ -90,17 +91,38 @@ function recommendedActionFor(kind: string): ExceptionAction {
  * bar, the legend and the rows cannot start disagreeing about what a kind is —
  * which they did, in the design bundle, for `left_service`.
  */
-const KINDS: Record<string, { label: string; tone: 'clay' | 'ochre'; icon: string; bg: string }> = {
-  unmatched: { label: 'Unmatched', tone: 'clay', icon: 'ph-fill ph-warning-diamond', bg: C.clay },
-  no_deduction: { label: 'No deduction', tone: 'ochre', icon: 'ph ph-clock-countdown', bg: C.ochre },
-  wrong_amount: { label: 'Wrong amount', tone: 'ochre', icon: 'ph ph-scales', bg: C.ochreBorder },
-  left_service: { label: 'Left service', tone: 'clay', icon: 'ph ph-sign-out', bg: '#D98F6A' },
-  no_funds: { label: 'No funds', tone: 'ochre', icon: 'ph ph-clock-countdown', bg: C.ochre },
-  mandate_revoked: { label: 'Mandate revoked', tone: 'clay', icon: 'ph-fill ph-warning-diamond', bg: C.clay },
+/**
+ * A key whose value is a plain string — the `Strings` table also holds
+ * `string[]` members, so indexing it with a bare `keyof Strings` widens
+ * the result to `string | string[] | string[][]`.
+ */
+type StringKey = { [K in keyof Strings]: Strings[K] extends string ? K : never }[keyof Strings]
+
+const KIND_KEYS: Record<string, StringKey> = {
+  unmatched: 'con_kind_unmatched',
+  no_deduction: 'con_kind_no_deduction',
+  wrong_amount: 'con_kind_wrong_amount',
+  left_service: 'con_kind_left_service',
+  no_funds: 'con_kind_no_funds',
+  mandate_revoked: 'con_kind_mandate_revoked',
 }
 
-const kindOf = (key: string) =>
-  KINDS[key] ?? { label: key.replace(/_/g, ' '), tone: 'ochre' as const, icon: 'ph ph-question', bg: C.ochre }
+const KIND_TONES: Record<string, { tone: 'clay' | 'ochre'; icon: string; bg: string }> = {
+  unmatched: { tone: 'clay', icon: 'ph-fill ph-warning-diamond', bg: C.clay },
+  no_deduction: { tone: 'ochre', icon: 'ph ph-clock-countdown', bg: C.ochre },
+  wrong_amount: { tone: 'ochre', icon: 'ph ph-scales', bg: C.ochreBorder },
+  left_service: { tone: 'clay', icon: 'ph ph-sign-out', bg: '#D98F6A' },
+  no_funds: { tone: 'ochre', icon: 'ph ph-clock-countdown', bg: C.ochre },
+  mandate_revoked: { tone: 'clay', icon: 'ph-fill ph-warning-diamond', bg: C.clay },
+}
+
+const kindOf = (t: Strings, key: string) => {
+  const meta = KIND_TONES[key]
+  const labelKey = KIND_KEYS[key]
+  return meta && labelKey
+    ? { label: t[labelKey], tone: meta.tone, icon: meta.icon, bg: meta.bg }
+    : { label: key.replace(/_/g, ' '), tone: 'ochre' as const, icon: 'ph ph-question', bg: C.ochre }
+}
 
 /**
  * The cycle's state, in plain words.
@@ -111,20 +133,20 @@ const kindOf = (key: string) =>
  * "Schedule sent", not "Reconciling": nothing has been reconciled yet.
  * (The same mapping lives in Schedule.tsx for the month timeline.)
  */
-function cycleStateWords(state: string | undefined): string {
+function cycleStateWords(t: Strings, state: string | undefined): string {
   switch (state) {
     case 'draft':
-      return 'Batch built — schedule not sent yet'
+      return t.con_cycle_batch_built
     case 'sent':
-      return 'Schedule sent — waiting for the payroll batch'
+      return t.con_cycle_sent_waiting
     case 'awaiting_return':
-      return 'Waiting for the return file'
+      return t.con_cycle_awaiting
     case 'reconciling':
-      return 'Return file received — ready to reconcile'
+      return t.con_cycle_returned
     case 'closed':
-      return 'Closed'
+      return t.con_status_closed
     default:
-      return state ? titleCase(state) : 'No cycle yet'
+      return state ? titleCase(state) : t.con_cycle_none
   }
 }
 
@@ -136,9 +158,9 @@ function cycleStateWords(state: string | undefined): string {
  * service number as written — that pair is the entire reason an officer has to
  * look at it rather than a rule resolving it.
  */
-function evidenceFor(e: ReconciliationException): string {
+function evidenceFor(t: Strings, e: ReconciliationException): string {
   if (e.nameAsWritten || e.serviceNoAsWritten) {
-    const parts = [e.serviceNoAsWritten && `SVC ${e.serviceNoAsWritten}`, 'not in our list']
+    const parts = [e.serviceNoAsWritten && `SVC ${e.serviceNoAsWritten}`, t.con_recon_not_in_list]
     return parts.filter(Boolean).join(' · ')
   }
   return [e.cspId && `CSP ${e.cspId}`, e.ourServiceNo && `SVC ${e.ourServiceNo}`]
@@ -147,13 +169,13 @@ function evidenceFor(e: ReconciliationException): string {
 }
 
 /** The second line: what happened, in money or in the rail's own words. */
-function detailFor(e: ReconciliationException): string {
+function detailFor(t: Strings, e: ReconciliationException): string {
   if (e.railResponse) return e.railResponse
   if (e.kind === 'wrong_amount') {
-    return `${naira(e.receivedMinor)} against a ${naira(e.expectedMinor)} plan`
+    return fill(t.con_recon_against_plan, { received: naira(e.receivedMinor), expected: naira(e.expectedMinor) })
   }
-  if (e.proposedAt) return `Proposed ${dayFirst(e.proposedAt)} — waiting on an approver`
-  return 'Needs a decision'
+  if (e.proposedAt) return fill(t.con_recon_proposed, { date: dayFirst(e.proposedAt) })
+  return t.con_recon_needs_decision
 }
 
 /**
@@ -194,7 +216,7 @@ export function ConsoleRecon() {
   if (!dash || !recon) {
     return (
       <>
-        <PageTitle>Return file</PageTitle>
+        <PageTitle>{t.con_recon_title}</PageTitle>
         {failed ? <NotLive what={t.sh_notlive_what_reconciliation} /> : <PageSub>{t.loading}</PageSub>}
       </>
     )
@@ -214,23 +236,23 @@ export function ConsoleRecon() {
       return acc
     }, {}),
   ).filter(([, n]) => n > 0)
-  const settledLabel = 'Matched'
+  const settledLabel = t.con_recon_matched
 
   const matchBar = [
     { key: 'matched', flex: recon.matched, bg: C.g },
-    ...kinds.map(([key, n]) => ({ key, flex: n, bg: kindOf(key).bg })),
+    ...kinds.map(([key, n]) => ({ key, flex: n, bg: kindOf(t, key).bg })),
   ]
 
   const legend = [
     { label: settledLabel, n: recon.matched.toLocaleString('en-NG'), bg: C.g },
-    ...kinds.map(([key, n]) => ({ label: kindOf(key).label, n: String(n), bg: kindOf(key).bg })),
+    ...kinds.map(([key, n]) => ({ label: kindOf(t, key).label, n: String(n), bg: kindOf(t, key).bg })),
   ]
 
   // Index 0 is "All"; the rest line up with `kinds`, so the chip an officer
   // presses and the rows they get are the same list read twice.
   const filters: [string, string][] = [
-    ['All', String(recon.exceptions.length)],
-    ...kinds.map(([key, n]): [string, string] => [kindOf(key).label, String(n)]),
+    [t.mw_all, String(recon.exceptions.length)],
+    ...kinds.map(([key, n]): [string, string] => [kindOf(t, key).label, String(n)]),
   ]
 
   const rows =
@@ -293,14 +315,24 @@ export function ConsoleRecon() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
         <div>
           <PageTitle>
-            Return file · {periodLabel(cyclePeriod)}
+            {t.con_recon_title} · {periodLabel(cyclePeriod)}
           </PageTitle>
           <PageSub style={{ lineHeight: 1.5 }}>
             {isLatestCycle
               ? returnArrived
-                ? `Return file received ${dayFirst(dash.cycle?.returnedAt)} · ${total.toLocaleString('en-NG')} rows · matched against ${(dash.cycle?.scheduledCount ?? 0).toLocaleString('en-NG')} scheduled members.`
-                : `${cycleStateWords(cycleState)} · ${total.toLocaleString('en-NG')} rows scheduled · no return file yet.`
-              : `Past cycle · ${cycleStateWords(cycleState)} · ${total.toLocaleString('en-NG')} rows.`}
+                ? fill(t.con_recon_sub_returned, {
+                    date: dayFirst(dash.cycle?.returnedAt),
+                    total: total.toLocaleString('en-NG'),
+                    scheduled: (dash.cycle?.scheduledCount ?? 0).toLocaleString('en-NG'),
+                  })
+                : fill(t.con_recon_sub_waiting, {
+                    state: cycleStateWords(t, cycleState),
+                    total: total.toLocaleString('en-NG'),
+                  })
+              : fill(t.con_recon_sub_past, {
+                  state: cycleStateWords(t, cycleState),
+                  total: total.toLocaleString('en-NG'),
+                })}
           </PageSub>
           {/*
             The rows here and the deduction batch's lines are two counts from two
@@ -314,9 +346,7 @@ export function ConsoleRecon() {
             when this cycle closes.
           */}
           <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.mut, marginTop: 6, maxWidth: 680 }}>
-            The rows are the scheduled members on the collection file — not the deduction batch, which is built
-            separately from the mandate register and can count differently. A batch that is submitted is the step
-            before this reconciliation: the cycle reconciles what its remittance brought back.
+            {t.con_recon_rows_note}
           </div>
         </div>
       </div>
@@ -324,7 +354,7 @@ export function ConsoleRecon() {
       {cycleList && cycleList.cycles.length > 1 && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 16 }}>
           <label htmlFor="recon-cycle" style={{ fontSize: 12.5, fontWeight: 600, color: C.mut }}>
-            Cycle
+            {t.con_recon_cycle_label}
           </label>
           <select
             id="recon-cycle"
@@ -337,7 +367,7 @@ export function ConsoleRecon() {
           >
             {cycleList.cycles.map((c) => (
               <option key={c.cycleId} value={c.cycleId}>
-                {periodLabel(c.period)} · {cycleStateWords(c.state)}
+                {periodLabel(c.period)} · {cycleStateWords(t, c.state)}
               </option>
             ))}
           </select>
@@ -351,10 +381,13 @@ export function ConsoleRecon() {
       {returnArrived ? (
         <Panel pad={18} style={{ marginTop: 20 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
-            <Kicker size={9.5}>MATCH RESULT</Kicker>
+            <Kicker size={9.5}>{t.con_recon_match_result}</Kicker>
             <div style={{ fontSize: 12.5, color: C.mut }}>
-              {recon.matched.toLocaleString('en-NG')} of {total.toLocaleString('en-NG')} members
-              reconciled — {recon.exceptions.length} need a decision
+              {fill(t.con_recon_match_line, {
+                matched: recon.matched.toLocaleString('en-NG'),
+                total: total.toLocaleString('en-NG'),
+                exceptions: String(recon.exceptions.length),
+              })}
             </div>
           </div>
           <div style={{ display: 'flex', height: 12, borderRadius: 6, overflow: 'hidden', marginTop: 12, background: C.line7 }}>
@@ -374,10 +407,9 @@ export function ConsoleRecon() {
         </Panel>
       ) : (
         <Panel pad={18} style={{ marginTop: 20 }}>
-          <Kicker size={9.5}>MATCH RESULT</Kicker>
+          <Kicker size={9.5}>{t.con_recon_match_result}</Kicker>
           <div style={{ fontSize: 13.5, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>
-            {cycleStateWords(cycleState)}. There is nothing to reconcile yet — the match
-            result appears when the return file arrives.
+            {fill(t.con_recon_no_return, { state: cycleStateWords(t, cycleState) })}
           </div>
         </Panel>
       )}
@@ -418,7 +450,7 @@ export function ConsoleRecon() {
 
       <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
         {pagedRows.map((e) => {
-          const kind = kindOf(e.kind)
+          const kind = kindOf(t, e.kind)
           const skin = tone(kind.tone)
           const active = selectedExceptionId === e.id
           return (
@@ -439,15 +471,15 @@ export function ConsoleRecon() {
               <Icon name={kind.icon} size={19} color={skin.ic} />
               <span style={{ flex: 1, minWidth: 170 }}>
                 <span style={{ display: 'block', fontSize: 14, fontWeight: 600 }}>
-                  {e.nameAsWritten ?? e.memberName ?? 'Unknown'}
+                  {e.nameAsWritten ?? e.memberName ?? t.con_kind_unknown}
                 </span>
                 <Mono size={11.5} color={C.faint} style={{ display: 'block', marginTop: 2 }}>
-                  {evidenceFor(e)}
+                  {evidenceFor(t, e)}
                 </Mono>
               </span>
               <span style={{ flex: 'none', minWidth: 140 }}>
                 <span style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: skin.ic }}>{kind.label}</span>
-                <span style={{ display: 'block', fontSize: 12, color: C.mut, marginTop: 1 }}>{detailFor(e)}</span>
+                <span style={{ display: 'block', fontSize: 12, color: C.mut, marginTop: 1 }}>{detailFor(t, e)}</span>
               </span>
               <Mono size={13} style={{ flex: 'none', minWidth: 82, textAlign: 'right' }}>
                 {naira(e.receivedMinor)}
@@ -471,10 +503,10 @@ export function ConsoleRecon() {
       <Sheet
         open={selectedException !== null}
         onClose={() => setSelectedExceptionId(null)}
-        kicker={selectedException ? kindOf(selectedException.kind).label.toUpperCase() : 'EXCEPTION'}
-        title={selectedException ? `${naira(selectedException.receivedMinor)} — ${selectedException.nameAsWritten ?? selectedException.memberName ?? kindOf(selectedException.kind).label}` : 'Exception'}
+        kicker={selectedException ? kindOf(t, selectedException.kind).label.toUpperCase() : t.con_recon_kicker_exception}
+        title={selectedException ? `${naira(selectedException.receivedMinor)} — ${selectedException.nameAsWritten ?? selectedException.memberName ?? kindOf(t, selectedException.kind).label}` : t.con_recon_exception}
         subtitle={selectedException ? `${selectedException.id}${selectedException.cspId ? ` · ${selectedException.cspId}` : ''}` : undefined}
-        positionLabel={selectedIdx >= 0 ? `Exception ${selectedIdx + 1} of ${rows.length}` : undefined}
+        positionLabel={selectedIdx >= 0 ? fill(t.con_recon_position, { n: String(selectedIdx + 1), total: String(rows.length) }) : undefined}
         onPrev={selectedIdx > 0 ? () => setSelectedExceptionId(rows[selectedIdx - 1].id) : undefined}
         onNext={selectedIdx >= 0 && selectedIdx < rows.length - 1 ? () => setSelectedExceptionId(rows[selectedIdx + 1].id) : undefined}
       >
@@ -510,18 +542,18 @@ export function ConsoleRecon() {
               ['Ref', 'Kind', 'Name as written', 'Service no as written', 'Member', 'Amount (NGN)', 'Detail'],
               rows.map((e) => [
                 e.id,
-                kindOf(e.kind).label,
+                kindOf(t, e.kind).label,
                 e.nameAsWritten ?? '',
                 e.serviceNoAsWritten ?? '',
                 e.memberName ?? '',
                 (e.receivedMinor / 100).toFixed(2),
-                detailFor(e),
+                detailFor(t, e),
               ]),
             )
           }
         >
           <Icon name="ph ph-download-simple" size={16} />
-          Export exceptions
+          {t.con_recon_export}
         </button>
         {/* Shown only when the month is actually ready to finish — return
             file arrived, batch reconciled, every exception resolved. Before
@@ -538,7 +570,7 @@ export function ConsoleRecon() {
             onClick={() => setConfirmingClose(true)}
           >
             <Icon name="ph ph-check-circle" size={16} />
-            {close.isPending ? 'Closing…' : 'Finish and close this month'}
+            {close.isPending ? t.con_recon_closing : t.con_recon_finish}
           </button>
         )}
       </div>
@@ -549,18 +581,20 @@ export function ConsoleRecon() {
       {confirmingClose && canFinish && (
         <div
           role="alertdialog"
-          aria-label={`Finish and close ${monthName(cyclePeriod)}`}
+          aria-label={fill(t.con_recon_finish_q, { month: monthName(cyclePeriod) })}
           style={{
             marginTop: 12, padding: '14px 15px', borderRadius: 11,
             border: `1.5px solid ${C.gBorder}`, background: C.gTint,
           }}
         >
           <div style={{ fontSize: 14.5, fontWeight: 700 }}>
-            Finish and close {monthName(cyclePeriod)}?
+            {fill(t.con_recon_finish_q, { month: monthName(cyclePeriod) })}
           </div>
           <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 6 }}>
-            Closing tells all {total.toLocaleString('en-NG')} members their {monthName(cyclePeriod)} contribution
-            cleared. This cannot be undone.
+            {fill(t.con_recon_finish_body, {
+              total: total.toLocaleString('en-NG'),
+              month: monthName(cyclePeriod),
+            })}
           </div>
           <div style={{ display: 'flex', gap: 9, marginTop: 12, flexWrap: 'wrap' }}>
             <button
@@ -571,7 +605,7 @@ export function ConsoleRecon() {
               onClick={closeCycle}
             >
               <Icon name="ph ph-check-circle" size={16} />
-              {close.isPending ? 'Closing…' : `Finish and close ${monthName(cyclePeriod)}`}
+              {close.isPending ? t.con_recon_closing : fill(t.con_recon_finish_month, { month: monthName(cyclePeriod) })}
             </button>
             <button
               type="button"
@@ -579,7 +613,7 @@ export function ConsoleRecon() {
               style={{ height: 44, padding: '0 18px' }}
               onClick={() => setConfirmingClose(false)}
             >
-              Keep the month open
+              {t.con_recon_keep_open}
             </button>
           </div>
         </div>
@@ -595,8 +629,7 @@ export function ConsoleRecon() {
         >
           <Icon name="ph-fill ph-check-circle" size={17} color={C.g} />
           <span style={{ fontSize: 13, lineHeight: 1.45, color: C.gInk }}>
-            Closed. {total.toLocaleString('en-NG')} members have been told their
-            contribution cleared.
+            {fill(t.con_recon_closed_msg, { total: total.toLocaleString('en-NG') })}
           </span>
         </div>
       )}
@@ -610,23 +643,26 @@ export function ConsoleRecon() {
         >
           <Icon name="ph-fill ph-warning-circle" size={17} color={C.clay} />
           <span style={{ fontSize: 13, lineHeight: 1.45, color: C.clayInk }}>
-            {friendly(close.error, 'That could not be closed.')}
+            {friendly(close.error, t.con_recon_close_fail)}
           </span>
         </div>
       )}
 
       <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.faint, marginTop: 10, maxWidth: 620 }}>
         {!mayClose
-          ? 'Closing a cycle is an approver\u2019s decision. Yours is to clear the rows above; an approver signs off the month.'
+          ? t.con_recon_foot_approver
           : cycleState === 'closed'
-            ? `${monthName(cyclePeriod)} is closed — every member on it was told their contribution cleared.`
+            ? fill(t.con_recon_foot_closed, { month: monthName(cyclePeriod) })
             : !returnArrived
-              ? `${cycleStateWords(cycleState)} — there is nothing to finish and close until the return file arrives.`
+              ? fill(t.con_recon_foot_no_return, { state: cycleStateWords(t, cycleState) })
               : !batchReconciled
-                ? 'The return file is in, but the batch has not been reconciled yet — reconcile it on the Monthly schedule screen before this month can be finished.'
+                ? t.con_recon_foot_batch
                 : recon.summary.open > 0
-                  ? `It is blocked while ${recon.summary.open} row(s) above are undecided — resolve every exception first.`
-                  : `Closing tells all ${total.toLocaleString('en-NG')} members their ${monthName(cyclePeriod)} contribution cleared. This cannot be undone.`}
+                  ? fill(t.con_recon_foot_blocked, { n: String(recon.summary.open) })
+                  : fill(t.con_recon_finish_body, {
+                      total: total.toLocaleString('en-NG'),
+                      month: monthName(cyclePeriod),
+                    })}
       </div>
     </>
   )
@@ -655,6 +691,7 @@ function ExceptionDetailBody({
   onClose: () => void
   onDone: () => void
 }) {
+  const t = useT()
   const { profile } = useConsole()
   const { can, session } = useAuth()
   const mayResolve = can('EXCEPTION_RESOLVE')
@@ -726,40 +763,40 @@ function ExceptionDetailBody({
   const submitDisabled =
     pending || noteShort || (isProposer && chosen == null) || (isResolver && proposedByMe)
   const submitDisabledReason = pending
-    ? 'Saving…'
+    ? t.benes_saving
     : isProposer && chosen == null
-      ? 'Choose what to do first.'
+      ? t.con_recon_choose_first
       : proposedByMe
-        ? 'You proposed this resolution — another approver must resolve it.'
+        ? t.con_recon_proposed_by_me
         : noteShort
-          ? 'Say why first — it is kept on the audit trail.'
+          ? t.con_recon_say_why
           : undefined
 
   const filePanel = [
-    { k: 'Name as written', v: exception.nameAsWritten ?? '—', alert: true },
-    { k: 'Service number', v: exception.serviceNoAsWritten ?? '—', alert: true },
-    { k: 'Amount deducted', v: naira(exception.receivedMinor), alert: false },
-    { k: 'Deduction code', v: profile.code, alert: false },
+    { k: t.con_recon_name_written, v: exception.nameAsWritten ?? '—', alert: true },
+    { k: t.con_recon_service_no, v: exception.serviceNoAsWritten ?? '—', alert: true },
+    { k: t.con_recon_amount_deducted, v: naira(exception.receivedMinor), alert: false },
+    { k: t.con_adm_deduction_code, v: profile.code, alert: false },
   ]
 
   const memberPanel = [
-    { k: 'Name on our record', v: exception.memberName ?? '—', match: true },
-    { k: 'Service number', v: exception.ourServiceNo ?? '—', match: false },
-    { k: 'Plan amount', v: naira(exception.expectedMinor), match: true },
+    { k: t.con_recon_name_record, v: exception.memberName ?? '—', match: true },
+    { k: t.con_recon_service_no, v: exception.ourServiceNo ?? '—', match: false },
+    { k: t.con_recon_plan_amount, v: naira(exception.expectedMinor), match: true },
     { k: 'CSP-ID', v: exception.cspId ?? '—', match: null },
   ]
 
   const actions = [
-    { title: `Link this deduction to ${exception.memberName ?? 'this member'}`, sub: `Credits the ${monthName(cyclePeriod)} contribution and corrects the service number on our record. They get an SMS today.`, icon: 'ph-fill ph-link', t: 'green' as const, action: 'match' as const },
-    { title: 'Create a new member from the file row', sub: 'Use only if this really is a different person. Enrolment still needs their NIN verified and a beneficiary named.', icon: 'ph ph-user-plus', t: 'neutral' as const, action: 'remove' as const },
-    { title: 'Return the money to payroll', sub: `${naira(exception.receivedMinor)} goes back on next month’s schedule as a credit. Use when nobody should have been deducted.`, icon: 'ph ph-arrow-u-up-left', t: 'ochre' as const, action: 'waive' as const },
-    { title: `Hold and ask ${profile.destShort}`, sub: 'Parks the row and drafts a query with the file reference. The cycle stays open until it comes back.', icon: 'ph ph-chat-circle-text', t: 'neutral' as const, action: 'chase' as const },
+    { title: fill(t.con_recon_act_match, { name: exception.memberName ?? t.con_recon_this_member }), sub: fill(t.con_recon_act_match_sub, { month: monthName(cyclePeriod) }), icon: 'ph-fill ph-link', t: 'green' as const, action: 'match' as const },
+    { title: t.con_recon_act_create, sub: t.con_recon_act_create_sub, icon: 'ph ph-user-plus', t: 'neutral' as const, action: 'remove' as const },
+    { title: t.con_recon_act_return, sub: fill(t.con_recon_act_return_sub, { amount: naira(exception.receivedMinor) }), icon: 'ph ph-arrow-u-up-left', t: 'ochre' as const, action: 'waive' as const },
+    { title: fill(t.con_recon_act_hold, { dest: profile.destShort }), sub: t.con_recon_act_hold_sub, icon: 'ph ph-chat-circle-text', t: 'neutral' as const, action: 'chase' as const },
   ]
 
   return (
     <>
       <div style={{ fontSize: 13.5, lineHeight: 1.55, color: C.mut }}>
-        {exception.railResponse ?? 'The payroll file and our record do not agree on this row. Until it is resolved the money sits unallocated and nobody gets credited.'}
+        {exception.railResponse ?? t.con_recon_row_disagree}
       </div>
 
       {exception.proposedAction && !exception.resolvedAction && (
@@ -770,7 +807,7 @@ function ExceptionDetailBody({
             fontSize: 12.5, color: C.ochreInk,
           }}
         >
-          <strong>Proposal ready:</strong> {exception.proposedAction.toUpperCase()} — {exception.proposedNote ?? 'awaiting approver'}
+          <strong>{t.con_recon_proposal_ready}</strong> {exception.proposedAction.toUpperCase()} — {exception.proposedNote ?? t.con_recon_awaiting_approver}
         </div>
       )}
 
@@ -781,7 +818,7 @@ function ExceptionDetailBody({
         }}
       >
         <div style={{ padding: 15, border: `1.5px solid ${C.clayBorder}`, borderRadius: 12, background: C.white }}>
-          <Kicker size={9.5} color={C.clay}>FROM THE PAYROLL FILE</Kicker>
+          <Kicker size={9.5} color={C.clay}>{t.con_recon_from_file}</Kicker>
           {filePanel.map((r) => (
             <div
               key={r.k}
@@ -794,7 +831,7 @@ function ExceptionDetailBody({
         </div>
 
         <div style={{ padding: 15, border: `1px solid ${C.gBorder}`, borderRadius: 12, background: C.white }}>
-          <Kicker size={9.5} color={C.g}>CLOSEST MEMBER MATCH</Kicker>
+          <Kicker size={9.5} color={C.g}>{t.con_recon_closest_match}</Kicker>
           {memberPanel.map((r) => (
             <div
               key={r.k}
@@ -819,7 +856,7 @@ function ExceptionDetailBody({
 
       {isProposer && !isResolved && (
         <>
-          <Kicker size={9.5} style={{ marginTop: 20 }}>WHAT DO YOU WANT TO DO</Kicker>
+          <Kicker size={9.5} style={{ marginTop: 20 }}>{t.con_recon_what_do}</Kicker>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
             {actions.map((a) => {
               const skin = tone(a.t)
@@ -855,7 +892,7 @@ function ExceptionDetailBody({
                             fontSize: 10.5, fontWeight: 600, color: C.mut, letterSpacing: '.02em',
                           }}
                         >
-                          Recommended
+                          {t.con_recon_recommended}
                         </span>
                       )}
                     </span>
@@ -872,15 +909,15 @@ function ExceptionDetailBody({
           four options, which are not his to choose. */}
       {isResolver && hasProposal && (
         <Panel pad={15} style={{ marginTop: 16 }}>
-          <div style={{ fontSize: 13, fontWeight: 600 }}>Proposed fix — yours to resolve</div>
+          <div style={{ fontSize: 13, fontWeight: 600 }}>{t.con_recon_proposed_fix}</div>
           <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>
             {actions.find((a) => a.action === exception.proposedAction)?.title ?? exception.proposedAction}
             {exception.proposedNote ? ` — “${exception.proposedNote}”` : ''}
           </div>
           <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint, marginTop: 6 }}>
-            Resolving commits this proposal
-            {exception.proposedAction === 'match' ? ' and credits the member' : ''}. It cannot be
-            changed here — a different fix needs a new proposal from a preparer.
+            {fill(t.con_recon_resolve_note, {
+              match: exception.proposedAction === 'match' ? t.con_recon_resolve_match : '',
+            })}
           </div>
         </Panel>
       )}
@@ -890,10 +927,9 @@ function ExceptionDetailBody({
           buttons that end in a refusal. */}
       {isResolver && !hasProposal && !isResolved && (
         <Panel pad={15} style={{ marginTop: 16 }}>
-          <div style={{ fontSize: 13, fontWeight: 600 }}>Waiting for a preparer to propose a fix</div>
+          <div style={{ fontSize: 13, fontWeight: 600 }}>{t.con_recon_waiting_preparer}</div>
           <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>
-            Nobody has proposed what to do with this row yet. A preparer works it first — then it
-            lands in your queue to resolve. There is nothing for an approver to decide here until then.
+            {t.con_recon_waiting_body}
           </div>
           <div style={{ display: 'flex', gap: 9, marginTop: 11, flexWrap: 'wrap' }}>
             <button
@@ -902,7 +938,7 @@ function ExceptionDetailBody({
               style={{ height: 42, padding: '0 16px', color: C.mut }}
               onClick={onClose}
             >
-              Close
+              {t.con_close}
             </button>
           </div>
         </Panel>
@@ -913,7 +949,7 @@ function ExceptionDetailBody({
           end in the server refusing it. */}
       {isResolved && mayAct && (
         <Panel pad={15} style={{ marginTop: 16 }}>
-          <div style={{ fontSize: 13, fontWeight: 600 }}>Already resolved</div>
+          <div style={{ fontSize: 13, fontWeight: 600 }}>{t.con_recon_resolved_title}</div>
           <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>
             {actions.find((a) => a.action === exception.resolvedAction)?.title ?? exception.resolvedAction}
             {exception.resolvedNote ? ` — “${exception.resolvedNote}”` : ''}
@@ -926,7 +962,7 @@ function ExceptionDetailBody({
               style={{ height: 42, padding: '0 16px', color: C.mut }}
               onClick={onClose}
             >
-              Close
+              {t.con_close}
             </button>
           </div>
         </Panel>
@@ -934,21 +970,22 @@ function ExceptionDetailBody({
 
       {!mayAct && (
         <Panel pad={15} style={{ marginTop: 16 }}>
-          <div style={{ fontSize: 13, fontWeight: 600 }}>What happens next</div>
+          <div style={{ fontSize: 13, fontWeight: 600 }}>{t.con_recon_what_next}</div>
           {exception.proposedAction ? (
             <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>
-              Proposed{exception.proposedAt ? ` ${dayFirst(exception.proposedAt)}` : ''}:{' '}
-              {actions.find((a) => a.action === exception.proposedAction)?.title ?? exception.proposedAction}
+              {fill(t.con_recon_proposed_line, {
+                when: exception.proposedAt ? ` ${dayFirst(exception.proposedAt)}` : '',
+                title: actions.find((a) => a.action === exception.proposedAction)?.title ?? exception.proposedAction,
+              })}
               {exception.proposedNote ? ` — "${exception.proposedNote}"` : ''}
             </div>
           ) : (
             <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>
-              No resolution has been proposed for this row yet.
+              {t.con_recon_no_proposal}
             </div>
           )}
           <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint, marginTop: 9 }}>
-            A preparer proposes a fix; an approver resolves it. Your role reads
-            this queue — it does not decide rows.
+            {t.con_recon_readonly_note}
           </div>
           <div style={{ display: 'flex', gap: 9, marginTop: 11, flexWrap: 'wrap' }}>
             <button
@@ -957,7 +994,7 @@ function ExceptionDetailBody({
               style={{ height: 42, padding: '0 16px', color: C.mut }}
               onClick={onClose}
             >
-              Close
+              {t.con_close}
             </button>
           </div>
         </Panel>
@@ -966,14 +1003,14 @@ function ExceptionDetailBody({
       {((isProposer && !isResolved) || (isResolver && hasProposal)) && (
         <Panel pad={15} style={{ marginTop: 14 }}>
           <div style={{ fontSize: 13, fontWeight: 600 }}>
-            Why did this happen? <span style={{ fontWeight: 400, color: C.faint }}>(kept on the audit trail)</span>
+            {t.con_recon_why} <span style={{ fontWeight: 400, color: C.faint }}>{t.con_recon_why_note}</span>
           </div>
           <textarea
             rows={2}
-            aria-label="Why did this happen?"
+            aria-label={t.con_recon_why}
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="e.g. name corrected on payroll in July, our record not updated"
+            placeholder={t.con_recon_why_ph}
             style={{
               width: '100%', boxSizing: 'border-box', marginTop: 8, padding: '10px 12px',
               border: `1px solid ${C.line3}`, borderRadius: 9, background: '#FDFDFB',
@@ -987,7 +1024,7 @@ function ExceptionDetailBody({
               style={{ height: 42, padding: '0 16px', color: C.mut }}
               onClick={onClose}
             >
-              Close
+              {t.con_close}
             </button>
             <button
               type="button"
@@ -997,10 +1034,10 @@ function ExceptionDetailBody({
               title={submitDisabledReason}
               onClick={submit}
             >
-              {pending ? 'Saving…' : isResolver ? 'Resolve and go to next' : 'Send for approval'}
+              {pending ? t.benes_saving : isResolver ? t.con_recon_resolve_next : t.con_recon_send_approval}
             </button>
           </div>
-          {submitDisabled && submitDisabledReason && submitDisabledReason !== 'Saving…' && (
+          {submitDisabled && submitDisabledReason && submitDisabledReason !== t.benes_saving && (
             <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.mut, marginTop: 9 }}>
               {submitDisabledReason}
             </div>
@@ -1017,8 +1054,8 @@ function ExceptionDetailBody({
               <Icon name="ph-fill ph-check-circle" size={16} color={C.g} />
               <span style={{ fontSize: 13, lineHeight: 1.45, color: C.gInk }}>
                 {isResolver
-                  ? 'Resolved. The member is being told.'
-                  : 'Sent. An approver sees it in their queue — it cannot be signed off by you.'}
+                  ? t.con_recon_resolved_msg
+                  : t.con_recon_sent_msg}
               </span>
             </div>
           )}
@@ -1032,14 +1069,13 @@ function ExceptionDetailBody({
             >
               <Icon name="ph-fill ph-warning-circle" size={16} color={C.clay} />
               <span style={{ fontSize: 13, lineHeight: 1.45, color: C.clayInk }}>
-                {friendly(failure, 'That could not be saved.')}
+                {friendly(failure, t.con_recon_save_fail)}
               </span>
             </div>
           )}
           {isProposer && (
             <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint, marginTop: 9 }}>
-              Resolving an exception is an approver&apos;s decision, and it cannot be the
-              same person who proposed it. Yours goes to the approver&apos;s queue.
+              {t.con_recon_proposer_note}
             </div>
           )}
         </Panel>
@@ -1072,19 +1108,18 @@ export function ConsoleException() {
       <>
         <button type="button" className="btn-back" onClick={() => go('recon')} style={{ padding: '2px 0 10px' }}>
           <Icon name="ph ph-arrow-left" size={16} />
-          Reconciliation queue
+          {t.con_recon_queue_back}
         </button>
         {notFound ? (
           <>
-            <PageTitle>Exception not found</PageTitle>
+            <PageTitle>{t.con_recon_not_found}</PageTitle>
             <PageSub>
-              No exception with the reference {record} in this MDA&apos;s history. It may belong to
-              another MDA, or the link may be out of date.
+              {fill(t.con_recon_not_found_body, { ref: record })}
             </PageSub>
           </>
         ) : (
           <>
-            <PageTitle>Reconciliation</PageTitle>
+            <PageTitle>{t.con_nav_recon}</PageTitle>
             {failed ? <NotLive what={t.sh_notlive_what_exception} /> : <PageSub>{t.loading}</PageSub>}
           </>
         )}
@@ -1098,7 +1133,7 @@ export function ConsoleException() {
     <>
       <button type="button" className="btn-back" onClick={() => go('recon')} style={{ padding: '2px 0 10px' }}>
         <Icon name="ph ph-arrow-left" size={16} />
-        Reconciliation queue
+        {t.con_recon_queue_back}
       </button>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -1107,7 +1142,7 @@ export function ConsoleException() {
           color={C.clay}
           style={{ letterSpacing: '.1em', border: `1px solid ${C.clayBorder}`, borderRadius: 5, padding: '3px 8px' }}
         >
-          {kindOf(exception.kind).label.toUpperCase()}
+          {kindOf(t, exception.kind).label.toUpperCase()}
         </Mono>
         <Mono size={11.5} color={C.faint}>
           {exception.id} · {periodLabel(detail.period)}
@@ -1115,7 +1150,7 @@ export function ConsoleException() {
       </div>
 
       <div style={{ fontSize: 23, fontWeight: 700, letterSpacing: '-.02em', marginTop: 8, textWrap: 'balance' }}>
-        {`${naira(exception.receivedMinor)} — ${kindOf(exception.kind).label}`}
+        {`${naira(exception.receivedMinor)} — ${kindOf(t, exception.kind).label}`}
       </div>
 
       <div style={{ marginTop: 12 }}>

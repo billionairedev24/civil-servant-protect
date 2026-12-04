@@ -42,7 +42,7 @@ export function MoreScreen({
     <Screen>
       <Title>{summary.member.name}</Title>
       <Sub>
-        {summary.member.cspId} · {naira(summary.benefit.contributionMinor)} a month
+        {summary.member.cspId} · {naira(summary.benefit.contributionMinor)} {t.mw_a_month}
       </Sub>
 
       {/* `more_i[4]` is "Switch to HR officer view" — a control for reviewing the
@@ -54,7 +54,7 @@ export function MoreScreen({
       <Pick head={t.more_i[2]} onPress={() => go('card')} />
       <Pick head={t.more_i[3]} onPress={() => go('family')} />
 
-      <Kicker>LANGUAGE</Kicker>
+      <Kicker>{t.language}</Kicker>
       <View style={s.langs}>
         {LANGS.map(([code, name]) => {
           const on = lang === code
@@ -81,12 +81,9 @@ export function MoreScreen({
         Hausa, Yorùbá, Igbo and Pidgin are drafts awaiting a translator. English is the checked one.
       </Sub>
 
-      <Kicker>THIS PHONE</Kicker>
+      <Kicker>{t.ph_more_this_phone}</Kicker>
       <Card>
-        <Text style={s.note}>
-          Your protection card is saved here and opens with no network. Signing out removes it from
-          this handset.
-        </Text>
+        <Text style={s.note}>{t.ph_more_card_note}</Text>
       </Card>
       <Button label={t.more_i[5]} kind="secondary" onPress={onSignOut} style={{ marginTop: 14 }} />
     </Screen>

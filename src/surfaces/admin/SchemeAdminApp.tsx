@@ -10,7 +10,7 @@ import { assessingBadgeCount } from '../console/attention'
 import { useLive } from '../../api/live'
 import { BP, useMediaQuery } from '../../components/useMediaQuery'
 import { C } from '../../theme/tokens'
-import { fill, useT } from '../../i18n'
+import { fill, useT, type Lang } from '../../i18n'
 import {
   ADMIN_GROUPS, ADMIN_GROUP_KEYS, ADMIN_NAV, ADMIN_SCREEN_NEEDS, ADMIN_TABS, ADMIN_URLS, adminScreenForPath,
   type AdminLabelKey,
@@ -59,8 +59,15 @@ const SCREENS: Record<ConsoleScreen, () => JSX.Element> = {
  */
 export function SchemeAdminApp({
   demo,
+  lang,
+  setLang,
 }: {
   demo: { late: boolean; offline: boolean; sun: boolean }
+  /** Passed through to the officer menu, so admin chrome gets the same
+      language switcher the console has (OfficerMenu renders it only when
+      both are given). */
+  lang: Lang
+  setLang: (l: Lang) => void
 }) {
   const { pathname } = useLocation()
   const nav = useNavigate()
@@ -80,12 +87,12 @@ export function SchemeAdminApp({
       navigate={navigate}
       demo={demo}
     >
-      <Shell />
+      <Shell lang={lang} setLang={setLang} />
     </ConsoleStateProvider>
   )
 }
 
-function Shell() {
+function Shell({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void }) {
   const { screen, go } = useConsole()
   const { session, loading, can } = useAuth()
   const t = useT()
@@ -139,9 +146,9 @@ function Shell() {
         background: C.surface,
       }}
     >
-      {wide && <SideNav />}
+      {wide && <SideNav lang={lang} setLang={setLang} />}
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-        {!wide && <MobileHeader />}
+        {!wide && <MobileHeader lang={lang} setLang={setLang} />}
         <main
           style={{
             flex: 1, minWidth: 0,
@@ -157,7 +164,7 @@ function Shell() {
   )
 }
 
-function SideNav() {
+function SideNav({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void }) {
   const { screen, activeSponsorId, sponsors, isBackOffice, selectSponsor, go } = useConsole()
   const { can, session } = useAuth()
   const t = useT()
@@ -284,12 +291,12 @@ function SideNav() {
         ))}
       </div>
 
-      {officer && <OfficerMenu officer={officer} variant="sidebar" />}
+      {officer && <OfficerMenu officer={officer} variant="sidebar" lang={lang} setLang={setLang} />}
     </nav>
   )
 }
 
-function MobileHeader() {
+function MobileHeader({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void }) {
   const officer = useOfficer()
   const t = useT()
   return (
@@ -313,7 +320,7 @@ function MobileHeader() {
         </div>
         <Mono size={9} color={C.g} style={{ letterSpacing: '.1em' }}>{t.adm_eyebrow}</Mono>
       </div>
-      {officer && <OfficerMenu officer={officer} variant="mobile" />}
+      {officer && <OfficerMenu officer={officer} variant="mobile" lang={lang} setLang={setLang} />}
     </header>
   )
 }

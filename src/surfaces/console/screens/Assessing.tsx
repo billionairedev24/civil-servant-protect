@@ -14,21 +14,21 @@ import { useApi } from '../../../api/provider'
 import { useAuth } from '../../../api/auth'
 import type { CspApi } from '../../../api/client'
 import type { BenefitCaseQueueItem } from '../../../api/types'
-import { useT } from '../../../i18n'
+import { fill, useT, type Strings } from '../../../i18n'
 
 /** The wording a case's status deserves in front of the person deciding it. */
-function stateLook(status: string): { label: string; tone: 'green' | 'ochre' | 'clay' | 'grey' } {
+function stateLook(t: Strings, status: string): { label: string; tone: 'green' | 'ochre' | 'clay' | 'grey' } {
   switch (status) {
     case 'reported':
-      return { label: 'Waiting on papers', tone: 'ochre' }
+      return { label: t.con_as_waiting_papers, tone: 'ochre' }
     case 'verifying':
-      return { label: 'To decide', tone: 'clay' }
+      return { label: t.con_as_to_decide, tone: 'clay' }
     case 'approved':
-      return { label: 'Approved · to pay', tone: 'green' }
+      return { label: t.con_as_approved_pay, tone: 'green' }
     case 'paid':
-      return { label: 'Paid', tone: 'green' }
+      return { label: t.con_ppl_paid, tone: 'green' }
     case 'declined':
-      return { label: 'Declined', tone: 'grey' }
+      return { label: t.con_ppl_case_declined, tone: 'grey' }
     default:
       return { label: status.replace(/_/g, ' '), tone: 'grey' }
   }
@@ -61,7 +61,7 @@ export function ConsoleAssessing() {
   if (!queue) {
     return (
       <>
-        <PageTitle>Benefit cases to decide</PageTitle>
+        <PageTitle>{t.con_as_title}</PageTitle>
         {failed ? <NotLive what={t.sh_notlive_what_queue} /> : <PageSub>{t.loading}</PageSub>}
       </>
     )
@@ -82,18 +82,16 @@ export function ConsoleAssessing() {
 
   return (
     <>
-      <PageTitle>Benefit cases to decide</PageTitle>
+      <PageTitle>{t.con_as_title}</PageTitle>
       <PageSub style={{ lineHeight: 1.55, maxWidth: 680 }}>
-        Every benefit case across participating MDAs, oldest first. Deciding one and paying it are two permissions
-        held by two people — the database enforces that separately, so a console that offered both to
-        one account would still be refused.
+        {t.con_as_sub}
       </PageSub>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 10, marginTop: 18 }}>
         {[
-          { v: toDecide, k: 'Waiting for a decision', tone: 'clay' as const },
-          { v: toPay, k: 'Approved, not yet paid', tone: 'green' as const },
-          { v: waiting, k: 'Still missing papers', tone: 'ochre' as const },
+          { v: toDecide, k: t.con_as_waiting_decision, tone: 'clay' as const },
+          { v: toPay, k: t.con_as_approved_unpaid, tone: 'green' as const },
+          { v: waiting, k: t.con_as_missing_papers, tone: 'ochre' as const },
         ].map((s) => (
           <Panel key={s.k} pad={16} style={{ padding: '15px 16px' }}>
             <div style={{ fontSize: 24, fontWeight: 700, letterSpacing: '-.03em', color: SKIN[s.tone].fg }}>
@@ -110,7 +108,7 @@ export function ConsoleAssessing() {
         <BenefitCasesByStatusChart scope="scheme" />
       </div>
 
-      <Kicker size={9.5} style={{ marginTop: 24 }}>THE QUEUE</Kicker>
+      <Kicker size={9.5} style={{ marginTop: 24 }}>{t.con_as_queue}</Kicker>
       <div style={{ marginTop: 9, display: 'flex', flexDirection: 'column', gap: 8 }}>
         {pagedCases.map((benefitCase) => (
           <QueueRow
@@ -122,7 +120,7 @@ export function ConsoleAssessing() {
         ))}
         {queue.cases.length === 0 && (
           <div style={{ fontSize: 13.5, color: C.mut, padding: '14px 0' }}>
-            Nothing waiting. That is the whole queue, not a filtered view of it.
+            {t.con_as_nothing_waiting}
           </div>
         )}
       </div>
@@ -134,14 +132,14 @@ export function ConsoleAssessing() {
       <Sheet
         open={openRef !== null}
         onClose={() => setOpenRef(null)}
-        kicker="BENEFIT CASE"
-        title={openCaseSummary ? `Late ${openCaseSummary.memberName}` : (openRef ?? 'Benefit case')}
+        kicker={t.con_as_kicker}
+        title={openCaseSummary ? fill(t.con_ppl_late, { name: openCaseSummary.memberName }) : (openRef ?? t.con_as_case_title)}
         subtitle={
           openCaseSummary
             ? `${openCaseSummary.ref} · ${openCaseSummary.cspId}${openCaseSummary.mda ? ` · ${openCaseSummary.mda}` : ''}`
             : undefined
         }
-        positionLabel={openIdx >= 0 ? `Case ${openIdx + 1} of ${queue.cases.length}` : undefined}
+        positionLabel={openIdx >= 0 ? fill(t.con_as_case_of, { n: String(openIdx + 1), total: String(queue.cases.length) }) : undefined}
         onPrev={openIdx > 0 ? () => setOpenRef(queue.cases[openIdx - 1].ref) : undefined}
         onNext={openIdx >= 0 && openIdx < queue.cases.length - 1 ? () => setOpenRef(queue.cases[openIdx + 1].ref) : undefined}
       >
@@ -160,7 +158,8 @@ function QueueRow({
   open: boolean
   onToggle: () => void
 }) {
-  const look = stateLook(benefitCase.status)
+  const t = useT()
+  const look = stateLook(t, benefitCase.status)
   const skin = SKIN[look.tone]
 
   return (
@@ -180,13 +179,13 @@ function QueueRow({
       <Mono size={11.5} color={C.faint} style={{ minWidth: 110 }}>{benefitCase.ref}</Mono>
       <span style={{ flex: 1, minWidth: 150 }}>
         <span style={{ display: 'block', fontSize: 14, fontWeight: 600 }}>
-          Late {benefitCase.memberName}
+          {fill(t.con_ppl_late, { name: benefitCase.memberName })}
         </span>
         <span style={{ display: 'block', fontSize: 12, color: C.faint, marginTop: 1 }}>
           {benefitCase.cspId}
           {benefitCase.mda ? ` · ${benefitCase.mda}` : ''}
-          {' '}· reported {dayFirst(benefitCase.reportedAt)}
-          {benefitCase.outstandingDocs > 0 && ` · ${benefitCase.outstandingDocs} paper${benefitCase.outstandingDocs > 1 ? 's' : ''} outstanding`}
+          {' '}· {fill(t.con_as_reported, { date: dayFirst(benefitCase.reportedAt) })}
+          {benefitCase.outstandingDocs > 0 && ` · ${fill(t.con_as_papers, { n: String(benefitCase.outstandingDocs), s: benefitCase.outstandingDocs > 1 ? 's' : '' })}`}
         </span>
       </span>
       <span
@@ -270,7 +269,7 @@ function BenefitCaseDetail({
     if (!tab) {
       setDocError(
         new UserFacingError(
-          'That document could not be opened — the browser blocked the new tab. Allow pop-ups for this site and try again.',
+          t.con_as_doc_blocked,
         ),
       )
       return
@@ -294,7 +293,7 @@ function BenefitCaseDetail({
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))', gap: 16, marginTop: 14 }}>
         <div>
-          <Kicker size={9.5}>THE TRAIL</Kicker>
+          <Kicker size={9.5}>{t.con_as_trail}</Kicker>
           <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 7 }}>
             {benefitCase.stages.map((stage, i) => (
               <div key={`${stage.key}-${i}`} style={{ display: 'flex', gap: 9, alignItems: 'flex-start' }}>
@@ -317,7 +316,7 @@ function BenefitCaseDetail({
         </div>
 
         <div>
-          <Kicker size={9.5}>THE EVIDENCE</Kicker>
+          <Kicker size={9.5}>{t.con_as_evidence}</Kicker>
           <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
             {benefitCase.documents.map((doc) => {
               const received = doc.state === 'received'
@@ -349,18 +348,18 @@ function BenefitCaseDetail({
                       style={{ flex: 'none', height: 30, padding: '0 12px', fontSize: 12 }}
                       onClick={() => readDocument(doc.key)}
                     >
-                      Read it
+                      {t.con_as_read_it}
                     </button>
                   ) : (
                     <Mono size={10.5} color={received ? C.g : C.ochre}>
-                      {received ? 'RECEIVED' : 'WAITING'}
+                      {received ? t.mw_received_badge : t.mw_waiting_badge}
                     </Mono>
                   )}
                 </div>
               )
             })}
             {benefitCase.documents.length === 0 && (
-              <div style={{ fontSize: 12.5, color: C.faint }}>No documents on this case.</div>
+              <div style={{ fontSize: 12.5, color: C.faint }}>{t.con_as_no_docs}</div>
             )}
             {docError != null && <Refused error={docError} />}
           </div>
@@ -370,29 +369,29 @@ function BenefitCaseDetail({
       {/* ── The decision ─────────────────────────────────────────────────── */}
       {benefitCase.status === 'verifying' && (
         <div style={{ marginTop: 16, paddingTop: 14, borderTop: `1px solid ${C.line7}` }}>
-          <Kicker size={9.5}>YOUR DECISION</Kicker>
+          <Kicker size={9.5}>{t.con_as_your_decision}</Kicker>
           {!mayDecide ? (
             <div style={{ fontSize: 13, lineHeight: 1.5, color: C.mut, marginTop: 8 }}>
-              Your role reads benefit cases but does not decide them. A benefit officer does this.
+              {t.con_as_no_decide}
             </div>
           ) : (
             <>
               <div style={{ display: 'flex', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
                 <label style={{ flex: '1 1 260px', minWidth: 0 }}>
                   <span style={{ display: 'block', fontSize: 12, color: C.mut, marginBottom: 4 }}>
-                    Why — kept on the case trail
+                    {t.con_as_why}
                   </span>
                   <input
                     className="field"
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
-                    placeholder="Certificate and ID checked against the record"
+                    placeholder={t.con_as_why_ph}
                     style={{ width: '100%' }}
                   />
                 </label>
                 <label style={{ flex: '0 1 180px' }}>
                   <span style={{ display: 'block', fontSize: 12, color: C.mut, marginBottom: 4 }}>
-                    Amount (₦), on approval
+                    {t.con_as_amount}
                   </span>
                   <input
                     className="field"
@@ -413,7 +412,7 @@ function BenefitCaseDetail({
                   disabled={noteTooShort || decideCase.isPending}
                   onClick={() => decide('approve')}
                 >
-                  Approve
+                  {t.con_as_approve}
                 </button>
                 {/*
                  * Asking for more is not available in this demo (decision
@@ -432,10 +431,10 @@ function BenefitCaseDetail({
                   className="btn btn-secondary"
                   style={{ height: 42, padding: '0 18px', fontSize: 14 }}
                   disabled
-                  title="Asking for more is not available in this demo."
+                  title={t.con_as_ask_more_title}
                   onClick={() => decide('request_more')}
                 >
-                  Ask for more
+                  {t.con_as_ask_more}
                 </button>
                 <button
                   type="button"
@@ -444,17 +443,16 @@ function BenefitCaseDetail({
                   disabled={noteTooShort || decideCase.isPending}
                   onClick={() => decide('decline')}
                 >
-                  Decline
+                  {t.con_as_decline}
                 </button>
                 {noteTooShort && (
                   <span style={{ alignSelf: 'center', fontSize: 12.5, color: C.mut }}>
-                    Say why first — a decision with no reason on the record is the one an ombudsman asks about.
+                    {t.con_as_say_why}
                   </span>
                 )}
               </div>
               <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.mut, marginTop: 10 }}>
-                Asking for more is not available in this demo: the family would not be told, and they would have no
-                new upload prompt for what was asked for. Approve or decline instead, with a reason.
+                {t.con_as_ask_more_note}
               </div>
             </>
           )}
@@ -465,22 +463,19 @@ function BenefitCaseDetail({
       {/* ── Paying it ────────────────────────────────────────────────────── */}
       {benefitCase.status === 'approved' && (
         <div style={{ marginTop: 16, paddingTop: 14, borderTop: `1px solid ${C.line7}` }}>
-          <Kicker size={9.5}>SEND THE MONEY</Kicker>
+          <Kicker size={9.5}>{t.con_as_send_money}</Kicker>
           {!mayPay ? (
             <div style={{ fontSize: 13, lineHeight: 1.5, color: C.mut, marginTop: 8 }}>
-              Approved. Operations sends it — and never the person who approved it, which the database
-              holds as well as this screen.
+              {t.con_as_approved_note}
             </div>
           ) : (
             <>
               <div style={{ fontSize: 13, lineHeight: 1.5, color: C.mut, marginTop: 8 }}>
-                {naira(benefitCase.amountMinor)} to the account on the member's record. NIBSS is asked whose
-                account this is first, and the name it returns is what gets stored — that is what
-                catches a transposed digit.
+                {fill(t.con_as_pay_body, { amount: naira(benefitCase.amountMinor) })}
               </div>
               <div style={{ display: 'flex', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
                 <label style={{ flex: '0 1 140px' }}>
-                  <span style={{ display: 'block', fontSize: 12, color: C.mut, marginBottom: 4 }}>Bank code</span>
+                  <span style={{ display: 'block', fontSize: 12, color: C.mut, marginBottom: 4 }}>{t.con_as_bank_code}</span>
                   <input
                     className="field"
                     inputMode="numeric"
@@ -492,7 +487,7 @@ function BenefitCaseDetail({
                 </label>
                 <label style={{ flex: '0 1 200px' }}>
                   <span style={{ display: 'block', fontSize: 12, color: C.mut, marginBottom: 4 }}>
-                    Account number
+                    {t.con_as_account}
                   </span>
                   <input
                     className="field"
@@ -510,7 +505,7 @@ function BenefitCaseDetail({
                   disabled={bankCode.length !== 3 || account.length !== 10 || pay.isPending}
                   onClick={() => pay.mutate({ bankCode, accountNumber: account })}
                 >
-                  {pay.isPending ? 'Sending…' : 'Send payment'}
+                  {pay.isPending ? t.con_sched_sending : t.con_as_send_payment}
                 </button>
               </div>
             </>
@@ -524,9 +519,11 @@ function BenefitCaseDetail({
                 fontSize: 13, lineHeight: 1.5, color: C.gd,
               }}
             >
-              Sent — {naira(pay.data.amountMinor)} to {pay.data.accountName}, session{' '}
-              <Mono size={11.5} color={C.gd}>{pay.data.sessionId}</Mono>. The name is the bank's, not
-              the one typed here.
+              {fill(t.con_as_sent, {
+                amount: naira(pay.data.amountMinor),
+                name: pay.data.accountName,
+                session: pay.data.sessionId,
+              })}
             </div>
           )}
         </div>
@@ -543,7 +540,8 @@ function BenefitCaseDetail({
  * tells them to phone somebody.
  */
 function Refused({ error }: { error: unknown }) {
-  const message = friendly(error, 'That was refused.')
+  const t = useT()
+  const message = friendly(error, t.con_as_refused)
   return (
     <div
       style={{

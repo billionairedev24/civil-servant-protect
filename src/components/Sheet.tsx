@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { fill, useT } from '../i18n'
 import { BP, useMediaQuery } from './useMediaQuery'
 import { Icon } from './Icon'
 import { Kicker, Mono } from './primitives'
@@ -32,6 +33,7 @@ export function Sheet({
   positionLabel?: string
   children: React.ReactNode
 }) {
+  const t = useT()
   const wide = useMediaQuery(BP.smallDesktop)
 
   useEffect(() => {
@@ -126,7 +128,7 @@ export function Sheet({
             </div>
             <button
               type="button"
-              aria-label={`Close ${title}`}
+              aria-label={fill(t.con_sheet_close, { title })}
               onClick={onClose}
               style={{
                 flex: 'none',
@@ -162,7 +164,7 @@ export function Sheet({
               <div style={{ display: 'flex', gap: 6 }}>
                 <button
                   type="button"
-                  aria-label="Previous record"
+                  aria-label={t.con_sheet_prev_record}
                   disabled={!onPrev}
                   onClick={onPrev}
                   style={{
@@ -173,11 +175,11 @@ export function Sheet({
                     cursor: onPrev ? 'pointer' : 'not-allowed',
                   }}
                 >
-                  <Icon name="ph ph-caret-left" size={13} /> Prev
+                  <Icon name="ph ph-caret-left" size={13} /> {t.con_pag_prev}
                 </button>
                 <button
                   type="button"
-                  aria-label="Next record"
+                  aria-label={t.con_sheet_next_record}
                   disabled={!onNext}
                   onClick={onNext}
                   style={{
@@ -188,7 +190,7 @@ export function Sheet({
                     cursor: onNext ? 'pointer' : 'not-allowed',
                   }}
                 >
-                  Next <Icon name="ph ph-caret-right" size={13} />
+                  {t.con_pag_next} <Icon name="ph ph-caret-right" size={13} />
                 </button>
               </div>
             </div>

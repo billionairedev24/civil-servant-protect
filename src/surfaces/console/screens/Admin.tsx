@@ -19,7 +19,7 @@ import {
 import { useAuth } from '../../../api/auth'
 import { LONG_MONTHS, NotLive, dayFirst, useLive } from '../../../api/live'
 import { initialsOf } from '../../../api/format'
-import { useT } from '../../../i18n'
+import { fill, useT, type Strings } from '../../../i18n'
 
 /**
  * When somebody was last here, in the words an admin uses.
@@ -27,12 +27,12 @@ import { useT } from '../../../i18n'
  * "Never signed in" is the one that matters: an account nobody has used is an
  * account nobody would notice being used.
  */
-function lastSeen(at: string | null): string {
-  if (!at) return 'Never signed in'
+function lastSeen(t: Strings, at: string | null): string {
+  if (!at) return t.con_adm_never
   const days = Math.floor((Date.now() - new Date(at).getTime()) / 86_400_000)
-  if (days <= 0) return 'Today'
-  if (days === 1) return 'Yesterday'
-  if (days < 21) return `${days} days ago`
+  if (days <= 0) return t.con_adm_today
+  if (days === 1) return t.con_adm_yesterday
+  if (days < 21) return fill(t.con_adm_days_ago, { days: String(days) })
   return dayFirst(at)
 }
 
@@ -60,51 +60,51 @@ export function ConsoleSettings() {
   if (!dash || !trail) {
     return (
       <>
-        <PageTitle>Users and audit trail — read-only</PageTitle>
+        <PageTitle>{t.con_nav_settings}</PageTitle>
         {trailFailed ? <NotLive what={t.sh_notlive_what_audit_trail} /> : <PageSub>{t.loading}</PageSub>}
       </>
     )
   }
 
   const settings = [
-    { k: 'Deduction code', v: dash.sponsor.tag || profile.code, note: 'Quoted on every row of the schedule' },
-    { k: 'Payroll cut-off', v: '5th', note: 'Schedule must be with them by this date' },
-    { k: 'Expected return', v: '28th', note: 'When the file should come back' },
-    { k: 'Grace period', v: '60 days', note: 'Before membership ends for non-payment' },
+    { k: t.con_adm_deduction_code, v: dash.sponsor.tag || profile.code, note: t.con_adm_code_note },
+    { k: t.con_adm_cutoff, v: '5th', note: t.con_adm_cutoff_note },
+    { k: t.con_adm_expected, v: '28th', note: t.con_adm_expected_note },
+    { k: t.con_adm_grace, v: '60 days', note: t.con_adm_grace_note },
   ]
 
   return (
     <>
-      <PageTitle>Users and audit trail — read-only</PageTitle>
+      <PageTitle>{t.con_nav_settings}</PageTitle>
       <PageSub style={{ lineHeight: 1.55, maxWidth: 640 }}>
-        Who can act on behalf of {dash.sponsor.name ?? sponsor?.org ?? 'this MDA'}, and the details that decide how money is collected.
+        {fill(t.con_adm_settings_sub, { name: dash.sponsor.name ?? sponsor?.org ?? t.con_ppl_this_mda })}
       </PageSub>
       {/* Roles are read-only in the demo: there is no endpoint to grant,
           change or revoke a role, so this screen lists who can do what and
           offers no controls to change it — "roles manage" means seeing the
           list, not editing it. */}
       <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.faint, marginTop: 8, maxWidth: 640 }}>
-        Roles are read-only here — this lists who can do what; it cannot grant or change a role.
+        {t.con_adm_roles_readonly}
       </div>
 
       {mayManageRoles && peopleFailed && <NotLive what={t.sh_notlive_what_list} />}
 
       {people && (
         <>
-      <Kicker size={9.5} style={{ marginTop: 22 }}>PEOPLE WITH ACCESS</Kicker>
+      <Kicker size={9.5} style={{ marginTop: 22 }}>{t.con_adm_people}</Kicker>
       <div style={{ marginTop: 9, display: 'flex', flexDirection: 'column', gap: 7 }}>
         {people.users.map((u) => {
           /* Green for the two who move money between them, ochre for an
              account nobody has used, neutral for read-only. The colour is the
              authority, not the person. */
-          const t = u.disabled
+          const toneKind = u.disabled
             ? ('clay' as const)
             : u.lastSeenAt === null
               ? ('ochre' as const)
               : u.permissions.length > 1
                 ? ('green' as const)
                 : ('neutral' as const)
-          const skin = tone(t)
+          const skin = tone(toneKind)
           return (
             <div
               key={u.id}
@@ -116,9 +116,9 @@ export function ConsoleSettings() {
               <div
                 style={{
                   flex: 'none', width: 32, height: 32, borderRadius: '50%',
-                  background: t === 'neutral' ? C.hover : skin.bg,
+                  background: toneKind === 'neutral' ? C.hover : skin.bg,
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  fontSize: 12, fontWeight: 700, color: t === 'neutral' ? C.mut : skin.fg,
+                  fontSize: 12, fontWeight: 700, color: toneKind === 'neutral' ? C.mut : skin.fg,
                 }}
               >
                 {initialsOf(u.name)}
@@ -126,14 +126,14 @@ export function ConsoleSettings() {
               <div style={{ flex: 1, minWidth: 150 }}>
                 <div style={{ fontSize: 14, fontWeight: 600 }}>{u.name}</div>
                 <div style={{ fontSize: 12, color: C.faint, marginTop: 1 }}>
-                  {u.email ?? 'No email on file'}
+                  {u.email ?? t.con_adm_no_email}
                 </div>
               </div>
               <span
                 style={{
-                  flex: 'none', fontSize: 12.5, fontWeight: 600, color: t === 'neutral' ? C.mut : skin.fg,
-                  background: t === 'neutral' ? C.white : skin.bg,
-                  border: `1px solid ${t === 'neutral' ? C.line : skin.bc}`,
+                  flex: 'none', fontSize: 12.5, fontWeight: 600, color: toneKind === 'neutral' ? C.mut : skin.fg,
+                  background: toneKind === 'neutral' ? C.white : skin.bg,
+                  border: `1px solid ${toneKind === 'neutral' ? C.line : skin.bc}`,
                   borderRadius: 99, padding: '4px 11px', minWidth: 78, textAlign: 'center',
                 }}
                 /* What the role may actually do, rather than a word for it.
@@ -144,7 +144,7 @@ export function ConsoleSettings() {
                 {u.roleLabel}
               </span>
               <span style={{ flex: 'none', fontSize: 12, color: C.faint, minWidth: 104 }}>
-                {u.disabled ? 'Disabled' : lastSeen(u.lastSeenAt)}
+                {u.disabled ? t.con_adm_disabled : lastSeen(t, u.lastSeenAt)}
               </span>
             </div>
           )
@@ -154,8 +154,7 @@ export function ConsoleSettings() {
       )}
       {!mayManageRoles && (
         <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.faint, marginTop: 22, maxWidth: 640 }}>
-          Who can act here is listed for role managers. Your role reads the audit trail below — who did what, and
-          when — but cannot change who can do what.
+          {t.con_adm_not_manager}
         </div>
       )}
 
@@ -163,11 +162,10 @@ export function ConsoleSettings() {
       <div style={{ marginTop: 14, padding: '15px 16px', border: `1px solid ${C.gBorder}`, borderRadius: 12, background: C.white }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <Icon name="ph ph-users-three" size={17} color={C.g} />
-          <div style={{ fontSize: 13.5, fontWeight: 700 }}>Two people, always</div>
+          <div style={{ fontSize: 13.5, fontWeight: 700 }}>{t.con_adm_two_people}</div>
         </div>
         <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.mut, marginTop: 5 }}>
-          A preparer builds the payroll batch and a different approver authorises it before it is submitted. Nobody can change what payroll deducts on their own —
-          this is the control an internal auditor will ask about first. The schedule file itself is sent by one officer; the two-person control is on the batch.
+          {t.con_adm_two_people_body}
         </div>
       </div>
 
@@ -176,7 +174,7 @@ export function ConsoleSettings() {
           and a control an officer cannot see is one they have to take on
           trust — which is what an auditor is there to not do. */}
       <Kicker size={9.5} style={{ marginTop: 26 }}>
-        {trail.entries.length > 0 ? 'WHAT HAS BEEN DONE HERE' : 'NOTHING RECORDED YET'}
+        {trail.entries.length > 0 ? t.con_adm_what_done : t.con_adm_nothing_recorded}
       </Kicker>
       <div style={{ marginTop: 9, display: 'flex', flexDirection: 'column', gap: 6 }}>
         {trail.entries.slice(0, 8).map((e, i) => (
@@ -202,17 +200,17 @@ export function ConsoleSettings() {
                 color={C.clayInk}
                 style={{ flex: 'none', background: C.clayBg, borderRadius: 99, padding: '2px 7px' }}
               >
-                simulator-generated return
+                {t.con_adm_simulator}
               </Mono>
             )}
             <span style={{ flex: 'none', fontSize: 12.5, color: C.mut }}>
-              {e.actorName ?? 'System'}
+              {e.actorName ?? t.con_adm_system}
             </span>
           </div>
         ))}
       </div>
 
-      <Kicker size={9.5} style={{ marginTop: 26 }}>COLLECTION DETAILS</Kicker>
+      <Kicker size={9.5} style={{ marginTop: 26 }}>{t.con_adm_collection}</Kicker>
       <div
         style={{
           display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(258px,1fr))',
@@ -242,7 +240,7 @@ export function ConsoleSettings() {
         </Panel>
 
         <Panel pad={17}>
-          <div style={{ fontSize: 14, fontWeight: 700 }}>Who to chase when the file is late</div>
+          <div style={{ fontSize: 14, fontWeight: 700 }}>{t.con_adm_chase_title}</div>
           <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.mut, marginTop: 6 }}>{profile.chase}</div>
         </Panel>
       </div>
@@ -271,6 +269,7 @@ const RESET_PHRASE = 'RESET DEMO DATA'
  * → reconcile), and the reset itself is the first row of the new audit trail.
  */
 function DemoResetPanel() {
+  const t = useT()
   const reset = useResetDemoData()
   const [arming, setArming] = useState(false)
   const [typed, setTyped] = useState('')
@@ -286,7 +285,7 @@ function DemoResetPanel() {
         setArming(false)
         setTyped('')
       },
-      onError: (e) => setProblem(friendly(e, 'The demo data could not be reset.')),
+      onError: (e) => setProblem(friendly(e, t.con_adm_reset_fail)),
     })
   }
 
@@ -298,22 +297,22 @@ function DemoResetPanel() {
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 9, flexWrap: 'wrap' }}>
-        <div style={{ fontSize: 14, fontWeight: 700 }}>Reset demo data</div>
+        <div style={{ fontSize: 14, fontWeight: 700 }}>{t.con_adm_reset}</div>
         <Mono
           size={10}
           color={C.ochreInk}
           style={{ background: C.ochreBg, border: `1px solid ${C.ochreBorder}`, borderRadius: 99, padding: '3px 9px', letterSpacing: '.1em' }}
         >
-          DEMO ONLY
+          {t.con_adm_demo_only}
         </Mono>
       </div>
       <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.mut, marginTop: 6 }}>
-        Wipes everything in this demo database — batches built, schedules uploaded, returns
-        received, proposals, resolutions, benefit cases and the audit trail — and re-seeds the
-        fresh demo ({done ? `${done.sponsors} MDAs, ${done.members} members` : '5 MDAs, 170 members'}).
-        The December batch flow is ready to run again straight after: build → authorise → submit
-        → return → reconcile. This cannot be undone, and it is the only way back to a clean demo:
-        restarts and redeploys no longer wipe anything.
+        {fill(t.con_adm_reset_body, {
+          counts: fill(t.con_adm_reset_counts, {
+            sponsors: String(done?.sponsors ?? 5),
+            members: String(done?.members ?? 170),
+          }),
+        })}
       </div>
 
       {done && (
@@ -326,8 +325,12 @@ function DemoResetPanel() {
         >
           <Icon name="ph-fill ph-check-circle" size={16} color={C.g} />
           <span style={{ flex: 1, fontSize: 12.5, lineHeight: 1.45, color: C.gd }}>
-            Demo reset — {done.sponsors} MDAs, {done.members} members re-seeded. Reload the
-            console so no screen keeps showing a batch or case that no longer exists.
+            {fill(t.con_adm_reset_done, {
+              counts: fill(t.con_adm_reset_counts, {
+                sponsors: String(done.sponsors),
+                members: String(done.members),
+              }),
+            })}
           </span>
           <button
             type="button"
@@ -335,7 +338,7 @@ function DemoResetPanel() {
             style={{ flex: 'none', height: 34, padding: '0 12px', fontSize: 12.5 }}
             onClick={() => window.location.reload()}
           >
-            Reload the console
+            {t.con_adm_reload}
           </button>
         </div>
       )}
@@ -360,14 +363,14 @@ function DemoResetPanel() {
           style={{ marginTop: 13, height: 38, padding: '0 14px', fontSize: 13 }}
           onClick={() => setArming(true)}
         >
-          Reset demo data…
+          {t.con_adm_reset_btn}
         </button>
       )}
 
       {!done && arming && (
         <div style={{ marginTop: 13 }}>
           <label htmlFor="demo-reset-confirm" style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: C.clayInk }}>
-            Type {RESET_PHRASE} to confirm — everything listed above is wiped.
+            {fill(t.con_adm_reset_type, { phrase: RESET_PHRASE })}
           </label>
           <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
             <input
@@ -394,10 +397,10 @@ function DemoResetPanel() {
                 borderColor: matches ? C.clay : undefined,
               }}
               disabled={!matches || reset.isPending}
-              title={!matches ? `Type ${RESET_PHRASE} exactly to enable this.` : undefined}
+              title={!matches ? fill(t.con_adm_reset_type_title, { phrase: RESET_PHRASE }) : undefined}
               onClick={run}
             >
-              {reset.isPending ? 'Resetting…' : 'Wipe and re-seed'}
+              {reset.isPending ? t.con_adm_resetting : t.con_adm_wipe}
             </button>
             <button
               type="button"
@@ -410,7 +413,7 @@ function DemoResetPanel() {
                 setProblem(null)
               }}
             >
-              Cancel
+              {t.con_cancel}
             </button>
           </div>
         </div>
@@ -442,13 +445,18 @@ function monthLabel(ym: string): string {
   return `${LONG_MONTHS[m - 1] ?? ''} ${y}`
 }
 
-const PRESETS: { id: Exclude<RangePreset, 'custom'>; label: string }[] = [
-  { id: '3m', label: 'Last 3M' },
-  { id: '6m', label: 'Last 6M' },
-  { id: '12m', label: 'Last 12M' },
-  { id: 'ytd', label: 'Year to date' },
-  { id: 'all', label: 'All history' },
-]
+const PRESET_IDS: Exclude<RangePreset, 'custom'>[] = ['3m', '6m', '12m', 'ytd', 'all']
+
+/** Preset labels, in the active locale. */
+function presetLabel(t: Strings, id: Exclude<RangePreset, 'custom'>): string {
+  switch (id) {
+    case '3m': return t.con_adm_last3m
+    case '6m': return t.con_adm_last6m
+    case '12m': return t.con_adm_last12m
+    case 'ytd': return t.con_adm_ytd
+    case 'all': return t.con_adm_all_history
+  }
+}
 
 export function ConsoleReports() {
   const t = useT()
@@ -488,12 +496,12 @@ export function ConsoleReports() {
   const toDate = toMonth ? `${toMonth}-01` : undefined
   const rangeSummary =
     preset === 'all' || (!fromMonth && !toMonth)
-      ? 'All history'
+      ? t.con_adm_all_history
       : fromMonth && toMonth
         ? `${monthLabel(fromMonth)} – ${monthLabel(toMonth)}`
         : fromMonth
-          ? `From ${monthLabel(fromMonth)}`
-          : `Through ${monthLabel(toMonth)}`
+          ? fill(t.con_adm_from_month, { month: monthLabel(fromMonth) })
+          : fill(t.con_adm_through_month, { month: monthLabel(toMonth) })
 
   /*
    * A download, from a response that needed a bearer token.
@@ -522,7 +530,7 @@ export function ConsoleReports() {
           URL.revokeObjectURL(url)
         },
         onError: (e) =>
-          setProblem(friendly(e, 'That report could not be produced.')),
+          setProblem(friendly(e, t.con_adm_report_fail)),
         onSettled: () => setTaking(null),
       },
     )
@@ -530,24 +538,23 @@ export function ConsoleReports() {
 
   return (
     <>
-      <PageTitle>Reports</PageTitle>
+      <PageTitle>{t.con_nav_reports}</PageTitle>
       <PageSub style={{ lineHeight: 1.55, maxWidth: 680 }}>
-        Collections trajectory, batch pipeline, exception resolution, benefit funnel, and audit exports
-        {dash ? ` · ${dash.sponsor.name}` : ''}.
+        {fill(t.con_adm_reports_sub, { rest: dash ? ` · ${dash.sponsor.name}` : '' })}
       </PageSub>
 
       <Panel pad={14} style={{ marginTop: 18 }}>
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-            <Kicker size={9.5} style={{ marginRight: 4 }}>DATE RANGE</Kicker>
-            {PRESETS.map((p) => {
-              const on = preset === p.id
+            <Kicker size={9.5} style={{ marginRight: 4 }}>{t.con_adm_date_range}</Kicker>
+            {PRESET_IDS.map((id) => {
+              const on = preset === id
               return (
                 <button
-                  key={p.id}
+                  key={id}
                   type="button"
                   className="chip"
-                  onClick={() => applyPreset(p.id)}
+                  onClick={() => applyPreset(id)}
                   style={{
                     padding: '7px 12px',
                     borderRadius: 999,
@@ -558,7 +565,7 @@ export function ConsoleReports() {
                     fontWeight: on ? 600 : 500,
                   }}
                 >
-                  {p.label}
+                  {presetLabel(t, id)}
                 </button>
               )
             })}
@@ -567,7 +574,7 @@ export function ConsoleReports() {
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <label htmlFor="report-from-month" style={{ fontSize: 12, fontWeight: 600, color: C.mut }}>
-                From
+                {t.con_adm_from}
               </label>
               <input
                 id="report-from-month"
@@ -592,7 +599,7 @@ export function ConsoleReports() {
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <label htmlFor="report-to-month" style={{ fontSize: 12, fontWeight: 600, color: C.mut }}>
-                To
+                {t.con_adm_to}
               </label>
               <input
                 id="report-to-month"
@@ -640,7 +647,7 @@ export function ConsoleReports() {
 
       {/* Analytics bento: distinct visualizations across the selected [from, to] range */}
       <Kicker size={9.5} style={{ marginTop: 22 }}>
-        ANALYTICS OVERVIEW · {rangeSummary.toUpperCase()}
+        {fill(t.con_adm_analytics, { range: rangeSummary.toUpperCase() })}
       </Kicker>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 9 }}>
         <MonthlyContributionsChart sponsorId={sponsorId} from={fromDate} to={toDate} />
@@ -662,7 +669,7 @@ export function ConsoleReports() {
       </div>
 
       <Kicker size={9.5} style={{ marginTop: 26 }}>
-        AUDIT EXPORTS · {rangeSummary.toUpperCase()}
+        {fill(t.con_adm_audit_exports, { range: rangeSummary.toUpperCase() })}
       </Kicker>
       <div
         style={{
@@ -692,18 +699,18 @@ export function ConsoleReports() {
                 <button
                   type="button"
                   className="btn btn-secondary"
-                  aria-label={`Download CSV for ${rp.title}`}
+                  aria-label={fill(t.con_adm_download_csv_for, { title: rp.title })}
                   style={{ flex: 1, minWidth: 96, height: 40, padding: '0 13px', fontSize: 13, gap: 6 }}
                   disabled={taking !== null || sponsorId === ''}
                   title={
                     sponsorId === ''
-                      ? 'Still loading this MDA — the export is ready once its details arrive.'
+                      ? t.con_adm_still_loading
                       : undefined
                   }
                   onClick={() => take(rp.kind)}
                 >
                   <Icon name="ph ph-download-simple" size={15} color={C.ink} />
-                  {taking === rp.kind ? 'Taking…' : 'Download CSV'}
+                  {taking === rp.kind ? t.con_adm_taking : t.con_adm_download_csv}
                 </button>
               </div>
             </div>
@@ -718,16 +725,16 @@ export function ConsoleReports() {
 /**
  * How long a call has been stuck, in the words Ops uses when they chase it.
  */
-function ageOf(startedAt: string): string {
+function ageOf(t: Strings, startedAt: string): string {
   const ms = Date.now() - new Date(startedAt).getTime()
   if (!Number.isFinite(ms) || ms < 0) return ''
   const mins = Math.floor(ms / 60_000)
-  if (mins < 1) return 'just now'
-  if (mins < 60) return `${mins} min${mins === 1 ? '' : 's'} ago`
+  if (mins < 1) return t.con_adm_just_now
+  if (mins < 60) return fill(t.con_adm_min_ago, { s: mins === 1 ? '' : 's', mins: String(mins) })
   const hours = Math.floor(mins / 60)
-  if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'} ago`
+  if (hours < 24) return fill(t.con_adm_hour_ago, { s: hours === 1 ? '' : 's', hours: String(hours) })
   const days = Math.floor(hours / 24)
-  return `${days} day${days === 1 ? '' : 's'} ago`
+  return fill(t.con_adm_day_ago, { s: days === 1 ? '' : 's', days: String(days) })
 }
 
 /**
@@ -757,9 +764,9 @@ export function ConsoleStuckCalls() {
   if (!isOps) {
     return (
       <>
-        <PageTitle>Stuck integration calls</PageTitle>
+        <PageTitle>{t.adm_nav_stuck}</PageTitle>
         <PageSub style={{ lineHeight: 1.55, maxWidth: 660 }}>
-          Calls to outside systems that never finished, or finished badly.
+          {t.con_adm_stuck_sub}
         </PageSub>
         <div
           style={{
@@ -769,8 +776,7 @@ export function ConsoleStuckCalls() {
         >
           <Icon name="ph-fill ph-info" size={16} color={C.mut} style={{ marginTop: 1 }} />
           <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut }}>
-            Only scheme operations can open this list — the calls carry case references from every MDA, which a
-            sponsor must not see. If a payment looks stuck, operations is the team to ask.
+            {t.con_adm_stuck_ops_only}
           </div>
         </div>
       </>
@@ -780,7 +786,7 @@ export function ConsoleStuckCalls() {
   if (!data) {
     return (
       <>
-        <PageTitle>Stuck integration calls</PageTitle>
+        <PageTitle>{t.adm_nav_stuck}</PageTitle>
         {failed ? <NotLive what={t.sh_notlive_what_list} /> : <PageSub>{t.loading}</PageSub>}
       </>
     )
@@ -788,11 +794,9 @@ export function ConsoleStuckCalls() {
 
   return (
     <>
-      <PageTitle>Stuck integration calls</PageTitle>
+      <PageTitle>{t.adm_nav_stuck}</PageTitle>
       <PageSub style={{ lineHeight: 1.55, maxWidth: 680 }}>
-        Calls to outside systems that never finished, or finished badly — oldest first. A payout that timed out sits
-        here until a person checks with the bank and decides; that benefit case is neither paid nor safe to pay again
-        until then.
+        {t.con_adm_stuck_sub_ops}
       </PageSub>
 
       <div
@@ -803,16 +807,14 @@ export function ConsoleStuckCalls() {
       >
         <Icon name="ph-fill ph-info" size={16} color={C.g} style={{ marginTop: 1 }} />
         <div style={{ fontSize: 13, lineHeight: 1.55, color: C.gd }}>
-          Read-only, and deliberately so. There is no replay button here: replaying a payout is a decision with a
-          bank statement behind it, not a click. Retrying a call means calling the operation again, through the same
-          idempotency key that stops it happening twice.
+          {t.con_adm_stuck_readonly}
         </div>
       </div>
 
       {failed && <NotLive what={t.sh_notlive_what_list} />}
 
       <Kicker size={9.5} style={{ marginTop: 24 }}>
-        {data.calls.length > 0 ? `${data.calls.length} STUCK OR FAILED` : 'NOTHING STUCK'}
+        {data.calls.length > 0 ? fill(t.con_adm_stuck_count, { n: String(data.calls.length) }) : t.con_adm_nothing_stuck}
       </Kicker>
       <div style={{ marginTop: 9, display: 'flex', flexDirection: 'column', gap: 8 }}>
         {data.calls.map((call) => {
@@ -829,9 +831,9 @@ export function ConsoleStuckCalls() {
                   </span>
                   <span style={{ display: 'block', fontSize: 12, color: C.faint, marginTop: 1 }}>
                     <Mono size={11.5} color={C.faint}>{call.subject}</Mono>
-                    {' '}· started {dayFirst(call.startedAt)}
-                    {ageOf(call.startedAt) ? ` (${ageOf(call.startedAt)})` : ''}
-                    {' '}· attempt {call.attempt}
+                    {' '}· {fill(t.con_adm_started, { date: dayFirst(call.startedAt) })}
+                    {ageOf(t, call.startedAt) ? ` (${ageOf(t, call.startedAt)})` : ''}
+                    {' '}· {fill(t.con_adm_attempt, { n: String(call.attempt) })}
                   </span>
                 </span>
                 <span
@@ -843,7 +845,7 @@ export function ConsoleStuckCalls() {
                     borderRadius: 99, padding: '4px 11px',
                   }}
                 >
-                  {isFailed ? 'Failed' : 'Stuck — still trying'}
+                  {isFailed ? t.con_adm_failed : t.con_adm_stuck_trying}
                 </span>
               </div>
               {call.error && (
@@ -856,7 +858,7 @@ export function ConsoleStuckCalls() {
         })}
         {data.calls.length === 0 && (
           <div style={{ fontSize: 13.5, color: C.mut, padding: '14px 0' }}>
-            Nothing stuck. Every call to an outside system finished, or none has been made yet.
+            {t.con_adm_nothing_stuck_body}
           </div>
         )}
       </div>

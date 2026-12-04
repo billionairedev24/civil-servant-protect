@@ -59,7 +59,7 @@ export function ContributionsScreen() {
         <Card style={{ marginTop: 14 }}>
           <Kicker>{t.ph_contrib_mandate_kicker}</Kicker>
           <Text style={{ fontSize: 15, fontWeight: '700', color: C.ink, marginTop: 6 }}>
-            {mandateStatus(t)[mandate.status] ?? titleCase(mandate.status)} · {naira(mandate.contributionMinor)} a month
+            {mandateStatus(t)[mandate.status] ?? titleCase(mandate.status)} · {naira(mandate.contributionMinor)} {t.mw_a_month}
           </Text>
           <Text style={{ fontSize: 13.5, lineHeight: 20, color: C.mut, marginTop: 2 }}>
             {fill(t.ph_contrib_mandate_from, { date: dayFirst(mandate.effectiveFrom) })}

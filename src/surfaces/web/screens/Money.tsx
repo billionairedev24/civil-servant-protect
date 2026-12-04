@@ -129,7 +129,7 @@ export function WebContributions() {
         <Panel pad={17} style={{ marginTop: 16 }}>
           <Kicker size={9.5}>{t.mw_mandate_title}</Kicker>
           <div style={{ fontSize: 14.5, fontWeight: 600, marginTop: 7 }}>
-            {mandateStatus(mandate.status)} · {naira(mandate.contributionMinor)} a month
+            {mandateStatus(mandate.status)} · {naira(mandate.contributionMinor)} {t.mw_a_month}
           </div>
           <div style={{ fontSize: 13, lineHeight: 1.5, color: C.mut, marginTop: 4 }}>
             {fill(t.mw_mandate_line, { tier: titleCase(mandate.tierId), date: dayFirst(mandate.effectiveFrom), mda: mandate.mda })}
@@ -652,7 +652,7 @@ export function WebBeneficiaries() {
                 type="text"
                 value={person.relation}
                 onChange={(e) => setPerson({ ...person, relation: e.target.value })}
-                placeholder="Spouse"
+                placeholder={t.mw_placeholder_spouse}
                 style={FIELD}
               />
             </label>

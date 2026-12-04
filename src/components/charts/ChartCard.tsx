@@ -119,7 +119,7 @@ export function ChartCard({
             }}
           >
             <Icon name="ph ph-chart-bar" size={18} color={C.faint} />
-            <span>{emptyText ?? 'Nothing to show yet.'}</span>
+            <span>{emptyText ?? t.con_ch_nothing}</span>
           </div>
         )}
         {state === 'ready' && (

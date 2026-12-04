@@ -105,12 +105,12 @@ function Shell() {
    * passed around, not a second authentication — the server has already been
    * satisfied by the token.
    */
-  const ask = useCallback(async () => {
-    setLocked(!(await unlock('Open Civil Servant Protect')))
+  const ask = useCallback(async (prompt: string) => {
+    setLocked(!(await unlock(prompt)))
   }, [])
 
   useEffect(() => {
-    if (signedIn) void ask()
+    if (signedIn) void ask(t.ph_lock_prompt)
     else setLocked(false)
   }, [signedIn, ask])
 
@@ -133,7 +133,7 @@ function Shell() {
             <Sub>
               {fill(t.ph_lock_body, { lock: lockName(t, lock) })}
             </Sub>
-            <Button label={t.ph_lock_retry} onPress={() => void ask()} style={{ marginTop: 20 }} />
+            <Button label={t.ph_lock_retry} onPress={() => void ask(t.ph_lock_prompt)} style={{ marginTop: 20 }} />
             <Button label={t.ph_lock_signout} kind="quiet" onPress={leave} style={{ marginTop: 6 }} />
           </Screen>
         ) : (

@@ -7,7 +7,7 @@ import { C } from '../../../theme/tokens'
 import { useConsole } from '../state'
 import { useJoiningReviews, useResolveReview } from '../../../api/queries'
 import { NotLive, dayFirst, titleCase, useLive } from '../../../api/live'
-import { useT } from '../../../i18n'
+import { fill, useT, type Strings } from '../../../i18n'
 
 /**
  * Why the case is waiting, in words an officer can act on.
@@ -17,22 +17,22 @@ import { useT } from '../../../i18n'
  * An unknown code is shown as words rather than hidden, so a new check the
  * screen has not learned yet still reads as something, not as a blank.
  */
-function reasonOf(code: string | null): string {
+function reasonOf(t: Strings, code: string | null): string {
   switch (code) {
     case 'name_mismatch':
-      return 'Name mismatch — the roster and NIN spell the name differently'
+      return t.con_rev_name_mismatch
     case 'dob_mismatch':
-      return 'Date of birth disagrees with NIN'
+      return t.con_rev_dob
     case 'nin_not_found':
-      return 'NIN not found by NIMC'
+      return t.con_rev_nin
     case 'not_invited':
-      return 'No invitation on the roster for this worker'
+      return t.con_rev_not_invited
     case 'membership_ended':
-      return 'Membership ended — the worker left the scheme'
+      return t.con_rev_ended
     case 'no_phone_on_record':
-      return 'No phone on record — the worker cannot join on their own phone'
+      return t.con_rev_no_phone
     case null:
-      return 'Needs a check before joining'
+      return t.con_rev_default
     default:
       return titleCase(code.replace(/_/g, ' '))
   }
@@ -123,49 +123,55 @@ export function ConsoleReviewQueue() {
         onSuccess: () => {
           setDone(
             decision === 'cleared'
-              ? `${selected.fullName} is cleared — they can identify again and proceed with joining.`
-              : `${selected.fullName} was turned away — the reason is on the audit trail.`,
+              ? fill(t.con_rev_cleared, { name: selected.fullName })
+              : fill(t.con_rev_turned_away, { name: selected.fullName }),
           )
           setSelectedId(null)
           setNote('')
         },
-        onError: (e) => setProblem(friendly(e, 'That decision could not be recorded.')),
+        onError: (e) => setProblem(friendly(e, t.con_rev_decide_fail)),
       },
     )
   }
 
   return (
     <>
-      <PageTitle>Joining review</PageTitle>
+      <PageTitle>{t.con_nav_reviews}</PageTitle>
       <PageSub style={{ lineHeight: 1.55, maxWidth: 640 }}>
-        Joining attempts the system could not resolve on its own wait here for a person to check
-        them — never a hard fail on a name alone. Verify the worker with documents, then decide.
-        The decision and its reason are recorded, and the case leaves the queue either way.
+        {t.con_rev_sub}
       </PageSub>
 
       {failed && <NotLive what={t.sh_notlive_what_review_queue} />}
 
       {mdaName !== '' && (
         <div style={{ fontSize: 13, color: C.mut, marginTop: 12 }}>
-          Showing <strong style={{ color: C.ink }}>{mdaName}</strong>
+          {(() => {
+            const [before, after] = t.con_rev_showing.split('{mda}')
+            return (
+              <>
+                {before}
+                <strong style={{ color: C.ink }}>{mdaName}</strong>
+                {after}
+              </>
+            )
+          })()}
           {queue.length > 0 && (
-            <> · {queue.length} case{queue.length === 1 ? '' : 's'} waiting</>
+            <>{fill(queue.length === 1 ? t.con_rev_waiting_one : t.con_rev_waiting_many, { n: String(queue.length) })}</>
           )}
         </div>
       )}
 
       {reviews === undefined && !failed && (
-        <div style={{ fontSize: 13, color: C.mut, marginTop: 20 }}>Loading the queue…</div>
+        <div style={{ fontSize: 13, color: C.mut, marginTop: 20 }}>{t.con_rev_loading}</div>
       )}
 
       {reviews !== undefined && queue.length === 0 && (
         <Panel pad={18} style={{ marginTop: 20 }}>
-          <div style={{ fontSize: 14, fontWeight: 700 }}>No cases waiting for review{mdaName !== '' ? ` at ${mdaName}` : ''}.</div>
+          <div style={{ fontSize: 14, fontWeight: 700 }}>
+            {fill(t.con_rev_none, { at: mdaName !== '' ? fill(t.con_rev_none_at, { mda: mdaName }) : '' })}
+          </div>
           <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 7, maxWidth: 640 }}>
-            A case lands here when a worker tries to join and something does not line up — a name
-            that only fuzzily matches the NIN record, a date of birth that disagrees, a NIN NIMC
-            does not know, or a worker with no invitation. The worker is told what is happening
-            and what to bring; nothing here is a rejection until an officer decides it is.
+            {t.con_rev_none_body}
           </div>
         </Panel>
       )}
@@ -179,7 +185,7 @@ export function ConsoleReviewQueue() {
         >
           <Panel pad={0}>
             <div style={{ padding: '14px 16px 10px', borderBottom: `1px solid ${C.line}` }}>
-              <Kicker size={9.5}>WAITING FOR REVIEW · {queue.length}</Kicker>
+              <Kicker size={9.5}>{fill(t.con_rev_kicker, { n: String(queue.length) })}</Kicker>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column' }}>
               {queue.map((item) => {
@@ -203,12 +209,12 @@ export function ConsoleReviewQueue() {
                   >
                     <div style={{ fontSize: 14, fontWeight: 700, color: C.ink }}>{item.fullName}</div>
                     <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.mut, marginTop: 3 }}>
-                      {reasonOf(item.reviewNote)}
+                      {reasonOf(t, item.reviewNote)}
                     </div>
                     <div style={{ fontSize: 12, color: C.faint, marginTop: 4 }}>
                       {item.mda}
-                      {item.grade ? ` · Grade ${item.grade}` : ''}
-                      {item.retrievedAt ? ` · waiting since ${dayFirst(item.retrievedAt)}` : ''}
+                      {item.grade ? ` · ${fill(t.con_rev_grade, { grade: item.grade })}` : ''}
+                      {item.retrievedAt ? ` · ${fill(t.con_rev_waiting_since, { date: dayFirst(item.retrievedAt) })}` : ''}
                     </div>
                   </button>
                 )
@@ -219,11 +225,9 @@ export function ConsoleReviewQueue() {
           <Panel pad={18}>
             {selected === null ? (
               <>
-                <div style={{ fontSize: 15, fontWeight: 700 }}>Decide a case</div>
+                <div style={{ fontSize: 15, fontWeight: 700 }}>{t.con_rev_decide}</div>
                 <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 7 }}>
-                  Select a case on the left. Check the worker against their documents first —
-                  staff ID card, national ID, or the payroll record — then record the decision
-                  and the reason for it.
+                  {t.con_rev_decide_body}
                 </div>
                 {done !== null && <Done message={done} />}
               </>
@@ -232,8 +236,8 @@ export function ConsoleReviewQueue() {
                 <div style={{ fontSize: 15, fontWeight: 700 }}>{selected.fullName}</div>
                 <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.mut, marginTop: 5 }}>
                   {selected.mda}
-                  {selected.grade ? ` · Grade ${selected.grade}` : ''}
-                  {selected.retrievedAt ? ` · waiting since ${dayFirst(selected.retrievedAt)}` : ''}
+                  {selected.grade ? ` · ${fill(t.con_rev_grade, { grade: selected.grade })}` : ''}
+                  {selected.retrievedAt ? ` · ${fill(t.con_rev_waiting_since, { date: dayFirst(selected.retrievedAt) })}` : ''}
                 </div>
                 <div
                   style={{
@@ -242,17 +246,17 @@ export function ConsoleReviewQueue() {
                     background: '#FDFDFB',
                   }}
                 >
-                  {reasonOf(selected.reviewNote)}
+                  {reasonOf(t, selected.reviewNote)}
                 </div>
 
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 5, marginTop: 16 }}>
                   <Mono size={10} color={C.faint} style={{ letterSpacing: '.1em' }}>
-                    REASON FOR YOUR DECISION
+                    {t.con_rev_reason}
                   </Mono>
                   <textarea
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
-                    placeholder="What did you check, and what did it show?"
+                    placeholder={t.con_rev_reason_ph}
                     rows={3}
                     style={{
                       width: '100%', boxSizing: 'border-box', padding: '12px 13px',
@@ -262,7 +266,7 @@ export function ConsoleReviewQueue() {
                     }}
                   />
                   <span style={{ fontSize: 11.5, lineHeight: 1.45, color: C.faint }}>
-                    Recorded on the audit trail with your name. Both decisions need one.
+                    {t.con_rev_reason_note}
                   </span>
                 </label>
 
@@ -275,7 +279,7 @@ export function ConsoleReviewQueue() {
                     onClick={() => decide('cleared')}
                   >
                     <Icon name="ph ph-check-circle" size={16} />
-                    {busy ? 'Recording…' : 'Clear to proceed'}
+                    {busy ? t.con_rev_recording : t.con_rev_clear}
                   </button>
                   <button
                     type="button"
@@ -285,17 +289,16 @@ export function ConsoleReviewQueue() {
                     onClick={() => decide('rejected')}
                   >
                     <Icon name="ph ph-x-circle" size={16} />
-                    {busy ? 'Recording…' : 'Turn away'}
+                    {busy ? t.con_rev_recording : t.con_rev_turn_away}
                   </button>
                 </div>
                 {!noteReady && (
                   <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 9 }}>
-                    Write the reason first — a decision without one cannot be recorded.
+                    {t.con_rev_write_reason}
                   </div>
                 )}
                 <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 9 }}>
-                  Cleared means the worker can identify again and proceed with joining. Turned
-                  away means the case is closed with the reason above.
+                  {t.con_rev_decide_note}
                 </div>
 
                 {problem !== null && <Problem message={problem} />}

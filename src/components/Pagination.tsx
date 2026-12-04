@@ -1,3 +1,4 @@
+import { fill, useT } from '../i18n'
 import { Icon } from './Icon'
 import { Mono } from './primitives'
 import { C } from '../theme/tokens'
@@ -22,10 +23,19 @@ export function Pagination({
   onPageSizeChange?: (nextSize: number) => void
   noun?: string
 }) {
+  const t = useT()
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
   const safePage = Math.min(Math.max(0, page), totalPages - 1)
   const start = total === 0 ? 0 : safePage * pageSize + 1
   const end = Math.min(total, (safePage + 1) * pageSize)
+
+  /** The noun as the reader sees it — the prop is a code, not a word. */
+  const nounLabel =
+    noun === 'exceptions' ? t.con_att_noun_exception_many
+    : noun === 'members' ? t.con_sched_latest_members
+    : noun === 'cases' ? t.con_pag_cases
+    : noun === 'payments' ? t.con_pag_payments
+    : t.con_pag_records
 
   const pageNumbers = (): (number | 'ellipsis')[] => {
     if (totalPages <= 7) return Array.from({ length: totalPages }, (_, i) => i)
@@ -55,14 +65,19 @@ export function Pagination({
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <Mono size={12} color={C.mut}>
           {total === 0
-            ? `No ${noun} match`
-            : `Showing ${start.toLocaleString('en-NG')}–${end.toLocaleString('en-NG')} of ${total.toLocaleString('en-NG')} ${noun}`}
+            ? fill(t.con_pag_none, { noun: nounLabel })
+            : fill(t.con_pag_showing, {
+                start: start.toLocaleString('en-NG'),
+                end: end.toLocaleString('en-NG'),
+                total: total.toLocaleString('en-NG'),
+                noun: nounLabel,
+              })}
         </Mono>
         {onPageSizeChange && total > 10 && (
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, color: C.mut }}>
-            Per page
+            {t.con_pag_per_page}
             <select
-              aria-label="Rows per page"
+              aria-label={t.con_pag_rows_aria}
               value={pageSize}
               onChange={(e) => onPageSizeChange(Number(e.target.value))}
               style={{
@@ -87,13 +102,13 @@ export function Pagination({
         <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
           <button
             type="button"
-            aria-label="Previous page"
+            aria-label={t.con_pag_prev_aria}
             disabled={safePage === 0}
             onClick={() => onPageChange(safePage - 1)}
             style={navBtn(safePage === 0)}
           >
             <Icon name="ph ph-caret-left" size={14} />
-            Prev
+            {t.con_pag_prev}
           </button>
 
           {pageNumbers().map((n, i) =>
@@ -105,7 +120,7 @@ export function Pagination({
               <button
                 key={n}
                 type="button"
-                aria-label={`Page ${n + 1}`}
+                aria-label={fill(t.con_pag_page_aria, { n: String(n + 1) })}
                 aria-current={n === safePage ? 'page' : undefined}
                 onClick={() => onPageChange(n)}
                 style={{
@@ -128,12 +143,12 @@ export function Pagination({
 
           <button
             type="button"
-            aria-label="Next page"
+            aria-label={t.con_pag_next_aria}
             disabled={safePage >= totalPages - 1}
             onClick={() => onPageChange(safePage + 1)}
             style={navBtn(safePage >= totalPages - 1)}
           >
-            Next
+            {t.con_pag_next}
             <Icon name="ph ph-caret-right" size={14} />
           </button>
         </div>
