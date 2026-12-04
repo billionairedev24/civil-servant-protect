@@ -290,7 +290,7 @@ public class EnrolmentServiceImpl implements EnrolmentService {
               .update();
 
           log.info("enrolled {} on sponsor {} at {}", cspId, member.sponsorId(), tier.tierId());
-          invite(member.msisdn(), cspId, shortNameOf(member.fullName()), inForce);
+          invite(member.msisdn(), cspId, EnrolmentService.shortNameOf(member.fullName()), inForce);
           return new Enrolled(
               memberId, cspId, tier.tierId(), tier.contributionMinor(), inForce, mandateId, named);
         });
