@@ -102,7 +102,16 @@ public class SecurityConfig {
                         "/v1/joining/*/code",
                         "/v1/joining/*/verify",
                         "/v1/auth/kin/otp",
-                        "/v1/auth/kin/verify")
+                        "/v1/auth/kin/verify",
+                        /*
+                         * The officer forgot-password flow is public for the same reason
+                         * the kin door is: an officer who forgot their password has no
+                         * session until they reset it. The endpoints answer identically
+                         * for unknown usernames, and the reset code is single-use,
+                         * five minutes, three attempts.
+                         */
+                        "/v1/auth/officer/password/forgot",
+                        "/v1/auth/officer/password/reset")
                     .permitAll()
                     /*
                      * Resuming a joining needs its status before there is a session to show for

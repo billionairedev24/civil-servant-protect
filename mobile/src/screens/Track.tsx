@@ -4,7 +4,7 @@ import { useLive } from '../../../src/api/live'
 import { dayFirst, naira } from '../../../src/api/format'
 import { docName } from '../../../src/components/docs'
 import { C } from '../../../src/theme/tokens'
-import { fill, useT } from '../../../src/i18n'
+import { benefitKindName, fill, useT } from '../../../src/i18n'
 import { Card, Kicker, Screen, Sub, Title } from '../ui'
 
 /**
@@ -47,8 +47,13 @@ export function BenefitCaseTrackScreen() {
   return (
     <Screen>
       <Text style={s.ref}>{benefitCase.ref}</Text>
+      {/* What the case is for: a death, an accident, an illness, a disability,
+          a funeral advance. The subtitle below used to assume death for every
+          case — the ₦250,000 first part of the family benefit — which is only
+          true of a death case, so other kinds get the neutral line instead. */}
+      <Text style={s.kind}>{benefitKindName(t, benefitCase.kind)}</Text>
       <Title>{naira(benefitCase.amountMinor)}</Title>
-      <Sub>{t.claim_status_sub}</Sub>
+      <Sub>{benefitCase.kind === 'death' || benefitCase.kind == null ? t.claim_status_sub : t.ph_ben2_track_sub}</Sub>
 
       {failed && (
         <Card tone="ochre">
@@ -96,6 +101,10 @@ export function BenefitCaseTrackScreen() {
 
 const s = StyleSheet.create({
   ref: { fontSize: 12, letterSpacing: 1.4, color: C.faint, fontWeight: '700', marginTop: 8 },
+  kind: {
+    fontSize: 12, letterSpacing: 1.4, color: C.faint, fontWeight: '700',
+    marginTop: 6, textTransform: 'uppercase',
+  },
   stage: { flexDirection: 'row', gap: 12, alignItems: 'flex-start', paddingBottom: 16 },
   dot: {
     width: 11, height: 11, borderRadius: 6, marginTop: 4,

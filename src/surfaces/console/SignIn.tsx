@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Icon } from '../../components/Icon'
 import { Mono } from '../../components/primitives'
 import { useAuth } from '../../api/auth'
@@ -28,6 +28,28 @@ export function ConsoleSignIn({ title }: { title?: string }) {
   const nav = useNavigate()
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [searchParams, setSearchParams] = useSearchParams()
+  /*
+   * The forgot-password form lives here, not on the authorization server's
+   * own sign-in page: the server's page is plain HTML with no session and no
+   * API client, while this card already has both — and it is the same card
+   * for the console and the scheme admin console, so one form covers both
+   * sign-ins. The server's page links here with ?forgot=1, which is also
+   * what an officer lands on when they follow that link.
+   */
+  const [forgot, setForgot] = useState(() => searchParams.get('forgot') === '1')
+  const showForgot = () => {
+    setForgot(true)
+    const next = new URLSearchParams(searchParams)
+    next.set('forgot', '1')
+    setSearchParams(next, { replace: true })
+  }
+  const showSignIn = () => {
+    setForgot(false)
+    const next = new URLSearchParams(searchParams)
+    next.delete('forgot')
+    setSearchParams(next, { replace: true })
+  }
   // Memoised: configFromEnv() builds a fresh object every call, and an object
   // in a dependency array is a new dependency every render.
   const config = useMemo(configFromEnv, [])
@@ -84,6 +106,8 @@ export function ConsoleSignIn({ title }: { title?: string }) {
 
   if (!live) return null
 
+  if (forgot) return <ForgotPasswordForm onBack={showSignIn} />
+
   return (
     <div
       style={{
@@ -137,6 +161,18 @@ export function ConsoleSignIn({ title }: { title?: string }) {
           {busy ? t.con_signin_taking : t.con_signin_continue}
         </button>
 
+        <button
+          type="button"
+          onClick={showForgot}
+          style={{
+            display: 'block', width: '100%', marginTop: 14, padding: 0,
+            background: 'none', border: 0, cursor: 'pointer',
+            fontSize: 13.5, fontWeight: 600, color: C.g, textAlign: 'center',
+          }}
+        >
+          {t.con_pwd_forgot_link}
+        </button>
+
         <div
           style={{
             marginTop: 20, paddingTop: 16, borderTop: `1px solid ${C.line}`,
@@ -152,6 +188,225 @@ export function ConsoleSignIn({ title }: { title?: string }) {
             {t.con_signin_session}
           </Mono>
         </div>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Forgot password, for console officers only.
+ *
+ * Two steps, mirroring the member OTP: the officer enters their username and
+ * a time-limited, single-use code is sent to their scheme email — in the demo
+ * that means the demo outbox, which the officer opens in a second tab — then
+ * they enter the code with a new password. Members have no passwords and no
+ * door here: the endpoint only knows console accounts, and the answer is the
+ * same for an unknown username, so this cannot be used to ask whether a name
+ * is an account.
+ */
+function ForgotPasswordForm({ onBack }: { onBack: () => void }) {
+  const t = useT()
+  const { api } = useApi()
+  const [step, setStep] = useState<'ask' | 'code' | 'done'>('ask')
+  const [username, setUsername] = useState('')
+  const [challengeId, setChallengeId] = useState('')
+  const [code, setCode] = useState('')
+  const [pw, setPw] = useState('')
+  const [pw2, setPw2] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const request = async () => {
+    const name = username.trim()
+    if (!name || !api) return
+    setBusy(true)
+    setError(null)
+    try {
+      const issued = await api.requestOfficerPasswordReset(name)
+      setChallengeId(issued.challengeId)
+      setStep('code')
+    } catch (e: unknown) {
+      setError(friendly(e, t.con_pwd_err_send))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const reset = async () => {
+    if (!api) return
+    if (pw.length < 8) {
+      setError(t.con_pwd_min)
+      return
+    }
+    if (pw !== pw2) {
+      setError(t.con_pwd_mismatch)
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      await api.resetOfficerPassword(challengeId, code.trim(), pw)
+      setStep('done')
+    } catch (e: unknown) {
+      setError(friendly(e, t.con_pwd_err_reset))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const label = {
+    display: 'block', fontSize: 12, fontWeight: 600, color: C.mut,
+    margin: '14px 0 6px', textTransform: 'uppercase', letterSpacing: '.05em',
+  } as const
+  const input = {
+    width: '100%', boxSizing: 'border-box', padding: '11px 12px',
+    border: `1.5px solid ${C.line}`, borderRadius: 10, fontSize: 15,
+  } as const
+
+  return (
+    <div
+      style={{
+        minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center',
+        background: C.paper, padding: 24,
+      }}
+    >
+      <div
+        style={{
+          width: '100%', maxWidth: 420, background: C.white, borderRadius: 16,
+          border: `1px solid ${C.line}`, padding: 32,
+        }}
+      >
+        <div
+          style={{
+            width: 42, height: 42, borderRadius: 12, background: C.g,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+          }}
+        >
+          <Icon name="ph-fill ph-key" size={23} color={C.surface} />
+        </div>
+
+        <h1 style={{ fontSize: 23, fontWeight: 700, letterSpacing: '-.02em', margin: '20px 0 6px' }}>
+          {step === 'done' ? t.con_pwd_done_title : t.con_pwd_title}
+        </h1>
+        <p style={{ fontSize: 14, lineHeight: 1.55, color: C.mut, margin: 0 }}>
+          {step === 'ask' ? t.con_pwd_sub : step === 'code' ? t.con_pwd_code_sub : t.con_pwd_done_body}
+        </p>
+
+        {error && (
+          <div
+            role="alert"
+            style={{
+              display: 'flex', gap: 9, alignItems: 'flex-start', marginTop: 18, padding: '12px 13px',
+              border: `1px solid ${C.clayBorder2}`, borderRadius: 10, background: C.clayBg,
+            }}
+          >
+            <Icon name="ph-fill ph-warning-circle" size={17} color={C.clay} />
+            <span style={{ fontSize: 13, lineHeight: 1.45, color: C.clayInk }}>{error}</span>
+          </div>
+        )}
+
+        {step === 'ask' && (
+          <>
+            <label htmlFor="pwd-username" style={label}>{t.con_pwd_username}</label>
+            <input
+              id="pwd-username"
+              type="text"
+              autoComplete="username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              style={input}
+            />
+            <button
+              type="button"
+              className="btn btn-lg btn-primary"
+              style={{ width: '100%', marginTop: 22 }}
+              disabled={busy || !username.trim()}
+              onClick={() => void request()}
+            >
+              {busy ? t.con_pwd_sending : t.con_pwd_send_code}
+            </button>
+          </>
+        )}
+
+        {step === 'code' && (
+          <>
+            <label htmlFor="pwd-code" style={label}>{t.con_pwd_code}</label>
+            <input
+              id="pwd-code"
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+              style={input}
+            />
+            <label htmlFor="pwd-new" style={label}>{t.con_pwd_new}</label>
+            <input
+              id="pwd-new"
+              type="password"
+              autoComplete="new-password"
+              value={pw}
+              onChange={(e) => setPw(e.target.value)}
+              style={input}
+            />
+            <p style={{ fontSize: 12.5, color: C.faint, margin: '6px 0 0' }}>{t.con_pwd_min}</p>
+            <label htmlFor="pwd-confirm" style={label}>{t.con_pwd_confirm}</label>
+            <input
+              id="pwd-confirm"
+              type="password"
+              autoComplete="new-password"
+              value={pw2}
+              onChange={(e) => setPw2(e.target.value)}
+              style={input}
+            />
+            <button
+              type="button"
+              className="btn btn-lg btn-primary"
+              style={{ width: '100%', marginTop: 22 }}
+              disabled={busy || code.length !== 6 || !pw || !pw2}
+              onClick={() => void reset()}
+            >
+              {t.con_pwd_set}
+            </button>
+            <a
+              href="/demo/outbox"
+              target="_blank"
+              rel="noreferrer"
+              style={{
+                display: 'block', marginTop: 14, fontSize: 13.5, fontWeight: 600,
+                color: C.g, textAlign: 'center', textDecoration: 'none',
+              }}
+            >
+              {t.con_pwd_outbox}
+            </a>
+          </>
+        )}
+
+        {step === 'done' && (
+          <button
+            type="button"
+            className="btn btn-lg btn-primary"
+            style={{ width: '100%', marginTop: 22 }}
+            onClick={onBack}
+          >
+            {t.con_pwd_back}
+          </button>
+        )}
+
+        {step !== 'done' && (
+          <button
+            type="button"
+            onClick={onBack}
+            style={{
+              display: 'block', width: '100%', marginTop: 14, padding: 0,
+              background: 'none', border: 0, cursor: 'pointer',
+              fontSize: 13.5, fontWeight: 600, color: C.g, textAlign: 'center',
+            }}
+          >
+            {t.con_pwd_back}
+          </button>
+        )}
       </div>
     </div>
   )

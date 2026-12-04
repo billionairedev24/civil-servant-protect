@@ -4,24 +4,70 @@ import { ApiError, type UploadFile } from './client'
 import { keys } from './queries'
 import { useApi } from './provider'
 import { useT } from '../i18n'
+import type { BenefitAmounts, BenefitKind } from './types'
 
 /**
- * Reporting a death, shared by both member surfaces.
+ * Asking for a benefit, from a phone or the web.
  *
  * The phone photographs the papers and the web takes a dragged-in scan, but the
- * steps underneath are identical — report the death, send each document, finish —
- * and they were about to be written twice. They will be written a third time in
- * React Native, which is the real reason this is a hook with no JSX in it.
+ * steps underneath are identical — say what happened, say who for, send each
+ * document, finish — and they were about to be written twice. They will be
+ * written a third time in React Native, which is the real reason this is a hook
+ * with no JSX in it.
  *
- * There is one benefit and therefore one flow: the death benefit. No type
- * choice — the wizard asks who is reporting, not what happened.
+ * Five cover types, in the order the wizard lists them: death, accident,
+ * sickness, disability, funeral advance. The case is created with the kind the
+ * member chose, and the server decides which papers that kind needs — the
+ * client never carries a per-type paper list of its own.
  *
  * It holds the case reference for the length of the wizard and nothing else.
  * Everything a member sees afterwards comes back from the server.
  */
 
-/** Wizard choice → who is reporting. Order matches `t.cl_o[1]`. */
-const RELATIONS = ['self', 'spouse', 'next_of_kin'] as const
+/** The five cover types, in the order the wizard lists them. */
+export const BENEFIT_KINDS: readonly BenefitKind[] = [
+  'death',
+  'accident',
+  'sickness',
+  'disability',
+  'funeral_advance',
+]
+
+/**
+ * Whether the request is the member's own. An accident, a serious illness or a
+ * disability happens to the member; a death or a funeral is reported by a
+ * beneficiary or HR. The "who for" step offers only the reporter the kind
+ * allows.
+ */
+export function isSelfKind(kind: BenefitKind): boolean {
+  return kind === 'accident' || kind === 'sickness' || kind === 'disability'
+}
+
+/**
+ * What this kind pays this member, in minor units — or null when it cannot be
+ * known yet.
+ *
+ * The endpoint quotes naira and keys the per-tier kinds by the monthly
+ * contribution in naira, so the conversion to minor and the tier lookup both
+ * happen here, once. Funeral advance is flat, the same at every tier. Null
+ * covers every not-yet-loaded and every unknown-tier case: the screens show
+ * no amount rather than a guessed one.
+ */
+export function amountForKind(
+  amounts: BenefitAmounts | undefined,
+  kind: BenefitKind,
+  contributionMinor: number | null | undefined,
+): number | null {
+  if (!amounts) return null
+  if (kind === 'funeral_advance') return amounts.funeral_advance * 100
+  if (contributionMinor == null) return null
+  const tierKey = String(Math.round(contributionMinor / 100))
+  const quoted = amounts[kind]?.[tierKey]
+  return quoted == null ? null : quoted * 100
+}
+
+/** Wizard choice → who is reporting. The phone's `cl_o[1]` is in this order. */
+export const REPORTER_RELATIONS = ['self', 'spouse', 'next_of_kin'] as const
 
 /** Per-document progress. `failed` is a document to try again, not a dead case. */
 export type DocState = 'waiting' | 'sending' | 'received' | 'failed'
@@ -36,7 +82,7 @@ export interface BenefitCaseWizard {
   opening: boolean
   /** A message fit to read on the worst day of somebody's life, or null. */
   error: string | null
-  open: (relationIndex: number) => Promise<string | null>
+  open: (relation: string, kind?: BenefitKind) => Promise<string | null>
   send: (docKey: string, file: UploadFile) => Promise<void>
   reset: () => void
 }
@@ -60,7 +106,7 @@ export function useBenefitCaseWizard(): BenefitCaseWizard {
   }, [])
 
   const open = useCallback(
-    async (relationIndex: number) => {
+    async (relation: string, kind: BenefitKind = 'death') => {
       // API-only: with no API there is nothing to open, and the wizard must
       // say so rather than walk through as if a case had been opened.
       if (!live || !api) {
@@ -73,7 +119,8 @@ export function useBenefitCaseWizard(): BenefitCaseWizard {
       setError(null)
       try {
         const opened = await api.openBenefitCase({
-          reporterRelation: RELATIONS[relationIndex] ?? 'next_of_kin',
+          reporterRelation: relation,
+          kind,
         })
         setRef(opened.caseRef)
         setRequiredDocs(opened.requiredDocs)

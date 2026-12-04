@@ -18,7 +18,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  *
  * <p>Since the designed outbox (§4.6), a message carries everything the outbox screen needs to
  * render it as a proper email or SMS — not just the raw text: who it went to and by which
- * channel, the subject line, and which of the six templates rendered it. Member messages are
+ * channel, the subject line, and which of the seven templates rendered it. Member messages are
  * rendered representations of the SMS they would receive (members have no email on record);
  * officer messages are rendered emails to their {@code @csp.ng} addresses. The address lives
  * in {@code msisdn} either way — a phone number for SMS, an email address for officer mail —
@@ -56,7 +56,7 @@ public class MockOutbox {
     add(msisdn, kind, template, text, null, null, "sms");
   }
 
-  /** A designed message: rendered from one of the six templates, with its subject and channel. */
+  /** A designed message: rendered from one of the seven templates, with its subject and channel. */
   public void add(
       String msisdn,
       String kind,

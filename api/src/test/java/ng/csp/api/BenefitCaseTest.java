@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -122,14 +123,43 @@ class BenefitCaseTest {
   }
 
   private List<String> requiredDocs() {
+    return docsFor(ref);
+  }
+
+  private List<String> docsFor(String caseRef) {
     return db.sql(
             """
             SELECT doc_key FROM benefit_case_documents
              WHERE benefit_case_id = (SELECT id FROM benefit_cases WHERE case_ref = :ref) ORDER BY doc_key
             """)
-        .param("ref", ref)
+        .param("ref", caseRef)
         .query(String.class)
         .list();
+  }
+
+  /** As the member's own session arrives. */
+  private <T> T asMember(Supplier<T> work) {
+    RlsScope.set(RlsScope.forMember(reporter.memberId()));
+    try {
+      return work.get();
+    } finally {
+      RlsScope.set(RlsScope.system());
+    }
+  }
+
+  /** Upload every paper the case asks for, as the member would. */
+  private void completeDocs(String caseRef) {
+    RlsScope.set(RlsScope.forMember(reporter.memberId()));
+    try {
+      for (var docKey : docsFor(caseRef)) {
+        var upload = cases.beginUpload(reporter, caseRef, docKey, docKey + ".pdf", "application/pdf", 9);
+        ((LocalEvidence) evidence)
+            .write(upload.key(), new ByteArrayInputStream("evidence".getBytes(StandardCharsets.UTF_8)));
+        cases.attachDocument(reporter, caseRef, docKey);
+      }
+    } finally {
+      RlsScope.set(RlsScope.system());
+    }
   }
 
   @AfterEach
@@ -273,5 +303,116 @@ class BenefitCaseTest {
                     .list());
 
     assertThat(visible).containsExactly("Ifeoma Nwachukwu");
+  }
+
+  // ── Kinds ────────────────────────────────────────────────────────────────
+
+  @Test
+  @DisplayName("each kind asks for its own papers, and a road accident asks for the police report")
+  void eachKindAsksForItsOwnPapers() {
+    var accident =
+        asMember(() -> cases.open(reporter, "self", null, Map.of("road_accident", true), "accident"));
+    assertThat(accident.requiredDocs())
+        .containsExactlyInAnyOrder(
+            "hospital_report", "police_report", "medical_bills", "claimant_id", "member_id_card");
+
+    var plainAccident = asMember(() -> cases.open(reporter, "self", null, Map.of(), "accident"));
+    assertThat(plainAccident.requiredDocs())
+        .containsExactlyInAnyOrder("hospital_report", "medical_bills", "claimant_id", "member_id_card");
+
+    var sickness = asMember(() -> cases.open(reporter, "self", null, Map.of(), "sickness"));
+    assertThat(sickness.requiredDocs())
+        .containsExactlyInAnyOrder("medical_report", "admission_records", "claimant_id", "member_id_card");
+
+    var disability = asMember(() -> cases.open(reporter, "self", null, Map.of(), "disability"));
+    assertThat(disability.requiredDocs())
+        .containsExactlyInAnyOrder("disability_report", "claimant_id", "member_id_card");
+
+    var advance = asMember(() -> cases.open(reporter, "spouse", null, Map.of(), "funeral_advance"));
+    assertThat(advance.requiredDocs())
+        .containsExactlyInAnyOrder("death_notification", "claimant_id", "member_id_card");
+  }
+
+  @Test
+  @DisplayName("an accident approval pays the accident amount for the tier, not the family benefit")
+  void anAccidentApprovalPaysTheAccidentAmount() {
+    var opened = asMember(() -> cases.open(reporter, "self", null, Map.of(), "accident"));
+    completeDocs(opened.caseRef());
+
+    var status =
+        asBenefitOfficer(
+            () -> cases.decide(benefitOfficer, opened.caseRef(), "approve", "Hospital report checked", null));
+    assertThat(status).isEqualTo("approved");
+
+    var detail = asBenefitOfficer(() -> cases.byRef(benefitOfficer, opened.caseRef()));
+    assertThat(detail.kind()).isEqualTo("accident");
+    // The accident lump sum for the standard tier: ₦500,000 — not the
+    // ₦5,000,000 family benefit.
+    assertThat(detail.tierAmountMinor()).isEqualTo(50_000_000L);
+    assertThat(detail.amountMinor()).isEqualTo(50_000_000L);
+    assertThat(detail.funeralAdvanceMinor()).isZero();
+  }
+
+  @Test
+  @DisplayName("a death approval deducts a funeral advance already paid to the family")
+  void aDeathApprovalDeductsAPaidFuneralAdvance() {
+    var advance = asMember(() -> cases.open(reporter, "spouse", null, Map.of(), "funeral_advance"));
+    completeDocs(advance.caseRef());
+    asBenefitOfficer(
+        () -> cases.decide(benefitOfficer, advance.caseRef(), "approve", "Notification verified", null));
+    var paid = asOperations(() -> cases.pay(operations, advance.caseRef(), "058", "0123456789"));
+    // The flat funeral advance, whatever the tier.
+    assertThat(paid.amountMinor()).isEqualTo(25_000_000L);
+
+    // The death case from the fixture is the same member's: ₦5,000,000
+    // family benefit less the ₦250,000 already paid.
+    var status =
+        asBenefitOfficer(() -> cases.decide(benefitOfficer, ref, "approve", "Certificate checked", null));
+    assertThat(status).isEqualTo("approved");
+    var detail = asBenefitOfficer(() -> cases.byRef(benefitOfficer, ref));
+    assertThat(detail.tierAmountMinor()).isEqualTo(500_000_000L);
+    assertThat(detail.funeralAdvanceMinor()).isEqualTo(25_000_000L);
+    assertThat(detail.amountMinor()).isEqualTo(475_000_000L);
+  }
+
+  @Test
+  @DisplayName("an approval refuses a membership that is no longer active")
+  void anApprovalRefusesAnExitedMember() {
+    // Both V17 CHECKs: exited needs an exit date, and not-enrolled needs no
+    // enrolment date.
+    db.sql(
+            """
+            UPDATE members SET status = 'exited', enrolled_at = NULL, exited_at = CURRENT_DATE
+             WHERE id = :m
+            """)
+        .param("m", reporter.memberId())
+        .update();
+
+    assertThatThrownBy(
+            () ->
+                asBenefitOfficer(
+                    () -> cases.decide(benefitOfficer, ref, "approve", "Certificate checked", null)))
+        .hasMessageContaining("not active");
+  }
+
+  @Test
+  @DisplayName("an approval refuses a member whose contributions are not current")
+  void anApprovalRefusesStaleContributions() {
+    var stale = LocalDate.now(ZoneOffset.UTC).withDayOfMonth(1).minusMonths(4);
+    db.sql("SELECT csp.ensure_contribution_partition(:p)").param("p", stale).query(String.class).single();
+    db.sql(
+            """
+            INSERT INTO contributions (member_id, period, amount_minor, source, status, received_at)
+            VALUES (:m, :p, 250000, 'payroll', 'confirmed', now())
+            """)
+        .param("m", reporter.memberId())
+        .param("p", stale)
+        .update();
+
+    assertThatThrownBy(
+            () ->
+                asBenefitOfficer(
+                    () -> cases.decide(benefitOfficer, ref, "approve", "Certificate checked", null)))
+        .hasMessageContaining("contributions are current");
   }
 }

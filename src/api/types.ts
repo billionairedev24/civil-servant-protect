@@ -132,10 +132,33 @@ export interface BenefitCaseStage {
   note: string | null
 }
 
+
+/**
+ * What each cover type pays, per tier — from GET /v1/benefit-amounts.
+ *
+ * Admin-configurable (Dec 4): the admin edits these in the scheme console
+ * and the API serves the current figures, so no client ever holds an amount
+ * of its own. Tier keys are the monthly contribution in naira; the funeral
+ * advance is one flat figure, not per tier.
+ */
+export interface BenefitAmounts {
+  death: Record<string, number>
+  disability: Record<string, number>
+  accident: Record<string, number>
+  sickness: Record<string, number>
+  funeral_advance: number
+}
+
 export interface BenefitCase {
   ref: string
+  /** Which benefit was requested: death, accident, sickness, disability or funeral_advance. */
+  kind: string
   status: string
   amountMinor: number | null
+  /** The benefit this kind pays for this member's tier, before any funeral-advance deduction. */
+  tierAmountMinor: number | null
+  /** Funeral advance already paid to this member's family, deducted from the family benefit. */
+  funeralAdvanceMinor: number
   benefitOfficer: { name: string; office: string } | null
   /** The audit log itself, not a summary of it. */
   stages: BenefitCaseStage[]
@@ -160,9 +183,28 @@ export interface BenefitCaseUpload {
 /** A row in the member's own benefit-case list. The detail comes from `BenefitCase`. */
 export interface MyBenefitCase {
   ref: string
+  kind: string
   status: string
   amountMinor: number | null
   reportedAt: string
+}
+
+/**
+ * The five reasons a member can ask for a benefit, in the wire's words.
+ * Shared contract: every surface and the backend use these values, and no other.
+ */
+export type BenefitKind = 'death' | 'accident' | 'sickness' | 'disability' | 'funeral_advance'
+
+/** One changed benefit amount, for the change history the admin console shows. */
+export interface BenefitAmountHistoryEntry {
+  kind: string
+  /** The monthly contribution in naira, or null for the flat funeral advance. */
+  contributionNaira: number | null
+  previousAmountNaira: number | null
+  newAmountNaira: number
+  changedBy: string | null
+  changedAt: string
+  note: string | null
 }
 
 /**
@@ -429,6 +471,7 @@ export interface Paid {
 
 export interface BenefitCaseQueueItem {
   ref: string
+  kind: string
   status: string
   reportedAt: string
   memberName: string
@@ -442,10 +485,13 @@ export interface BenefitCaseQueueItem {
  *
  * No amount, no cause, no documents — see BenefitCaseService.SponsorCase on the
  * server. An MDA knowing their late colleague's household received
- * ₦5,000,000 is a disclosure nobody consented to.
+ * ₦5,000,000 is a disclosure nobody consented to. The kind is here so the
+ * screen does not call a living member "late": which benefit was requested
+ * is part of what the case is, not how much it pays or why.
  */
 export interface SponsorBenefitCase {
   ref: string
+  kind: string
   status: string
   reportedAt: string
   memberName: string

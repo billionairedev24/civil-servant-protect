@@ -107,6 +107,33 @@ public class OfficerNotifications {
     log.info("Demo outbox: [{}] to {}", template, to.email());
   }
 
+  // ── Password-reset code (officer) ──────────────────────────────────────────
+
+  /**
+   * A password-reset code for a console officer.
+   *
+   * <p>Not one of the six designed templates: the code is a one-time code in the OTP's shape,
+   * so it is written with kind "otp" — the outbox screen finds the code as the first 6-digit
+   * number, exactly as for a sign-in code — and template "password_reset", which is what
+   * tells the screen this one resets a password rather than signing in. A no-op where
+   * there is no outbox, like every other notification here: the reset service still answers
+   * the same, and the officer asks for another code.
+   */
+  public void sendPasswordResetCode(String email, String fullName, String code) {
+    var box = outbox.getIfAvailable();
+    if (box == null || email == null || email.isBlank()) {
+      return;
+    }
+    try {
+      var rendered = NotificationTemplates.passwordReset(code, fullName);
+      box.add(email, "otp", "password_reset", rendered.body(), fullName, rendered.subject(),
+          "email");
+      log.info("Demo outbox: [password_reset] to {}", email);
+    } catch (RuntimeException e) {
+      log.warn("could not write the password-reset code for {}: {}", email, e.getMessage());
+    }
+  }
+
   // ── Template 4: batch authorised ───────────────────────────────────────────
 
   /**

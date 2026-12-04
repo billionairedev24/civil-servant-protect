@@ -93,8 +93,8 @@ export function HomeScreen({
       </View>
 
       <Kicker>{t.claim_status}</Kicker>
-      <Pick head={t.make_claim} sub={t.claim_sub} onPress={() => go('claim')} />
-      <Pick head={t.claim_status} sub={t.claim_status_sub} onPress={() => go('track')} tone="green" />
+      <Pick head={t.make_claim} sub={t.ph_ben2_claim_sub} onPress={() => go('claim')} />
+      <Pick head={t.claim_status} sub={t.ph_ben2_track_sub} onPress={() => go('track')} tone="green" />
       <Pick head={t.card_title} sub={t.card_sub} onPress={() => go('card')} />
 
       <Pick head={t.tabs[3]} sub={t.more_i.slice(0, 4).join(' · ')} onPress={() => go('more')} />

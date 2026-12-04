@@ -8,12 +8,18 @@ import ng.csp.api.identity.SessionUser;
 import ng.csp.api.evidence.Evidence;
 
 /**
- * Benefit cases (§7, §8.9): one death benefit per member, from notification to payment.
+ * Benefit cases (§7, §8.9): five kinds of benefit request, from notification to payment.
  *
- * <p>The flow is notification → verification → decision → payment → record. There is a single
- * benefit: the family benefit for a member who has died, paid to the nominated beneficiary's
- * verified account. No accident, disability, or funeral-advance cases exist in this design, and
- * no second case is opened beside a death case.
+ * <p>The flow is notification → verification → decision → payment → record.
+ * The design doc (§7) defines only the death benefit — the family benefit
+ * for a member who has died, paid to the nominated beneficiary's verified
+ * account. Sam approved four more kinds on Dec 4, 2026, with the amounts
+ * and papers in the build brief as their spec: accident and sickness pay a
+ * hospital-treatment lump sum per tier, disability pays the full family
+ * benefit per tier, and the funeral advance is a flat ₦250,000 paid fast
+ * for burial and deducted from the family benefit when the death benefit
+ * settles. The amounts come from the served benefit-amounts configuration,
+ * never from a constant here.
  *
  * <p>Implemented by {@code BenefitCaseServiceImpl}; callers inject this interface. The nested records
  * are the shapes callers read, so they live here, on the contract, rather than on the
@@ -24,15 +30,29 @@ public interface BenefitCaseService {
   public record Opened(String caseRef, List<String> requiredDocs) {}
 
   /**
-   * Report a death — the notification step (§7 step 1).
+   * Report what happened — the notification step (§7 step 1).
    *
    * <p>A next of kin can do this, which is the point: the person the benefit is about may have
    * died. What they cannot do is change who gets paid, and that separation lives in the role
    * rather than in this method. A member may also report it; a living member reporting their own
    * death is not a case this design has, so the only reporters are the member's session and the
    * next of kin bound to that member.
+   *
+   * @param kind which benefit is being requested, on the wire
+   *     ({@code "death" | "accident" | "sickness" | "disability" |
+   *     "funeral_advance"}); the documents the case asks for follow the kind
    */
-  public Opened open(SessionUser session, String reporterRelation, UUID beneficiaryId, Object answers);
+  public Opened open(SessionUser session, String reporterRelation, UUID beneficiaryId, Object answers, String kind);
+
+  /**
+   * Report a death — the notification step (§7 step 1), before kinds existed.
+   *
+   * <p>Kept so the callers that only ever opened death cases keep working:
+   * a case opened without a kind is a death case.
+   */
+  public default Opened open(SessionUser session, String reporterRelation, UUID beneficiaryId, Object answers) {
+    return open(session, reporterRelation, beneficiaryId, answers, "death");
+  }
 
   public record Stage(String key, String state, Instant at, String actor, String note) {}
 
@@ -41,7 +61,11 @@ public interface BenefitCaseService {
   public record BenefitOfficer(String name, String office) {}
 
   public record CaseDetail(
-      String ref, String status, Long amountMinor,
+      String ref, String kind, String status, Long amountMinor,
+      /** The benefit this kind pays for this member's tier, before any funeral-advance deduction. */
+      Long tierAmountMinor,
+      /** Funeral advance already paid to this member's family, deducted from the family benefit at decision. */
+      long funeralAdvanceMinor,
       BenefitOfficer benefitOfficer, List<Stage> stages, List<Document> documents) {}
 
   /**
@@ -97,7 +121,7 @@ public interface BenefitCaseService {
 
   public Subject subject(SessionUser session);
 
-  public record MyCase(String ref, String status, Long amountMinor, Instant reportedAt) {}
+  public record MyCase(String ref, String kind, String status, Long amountMinor, Instant reportedAt) {}
 
   /**
    * A member's own benefit cases, newest first.
@@ -126,7 +150,7 @@ public interface BenefitCaseService {
    * nobody consented to. Aggregate figures are fine and are what the screen shows.
    */
   public record SponsorCase(
-      String ref, String status, Instant reportedAt, String memberName, String cspId,
+      String ref, String kind, String status, Instant reportedAt, String memberName, String cspId,
       /**
        * Whether the case is newly reported (status {@code reported}). The name is the
        * projection's: nothing is asked of the employer, and no case waits on an answer
@@ -146,12 +170,12 @@ public interface BenefitCaseService {
   public SponsorCases forSponsor(UUID sponsorId);
 
   public record QueueItem(
-      String ref, String status, Instant reportedAt,
+      String ref, String kind, String status, Instant reportedAt,
       String memberName, String cspId, int outstandingDocs, String mda) {
     public QueueItem(
-        String ref, String status, Instant reportedAt,
+        String ref, String kind, String status, Instant reportedAt,
         String memberName, String cspId, int outstandingDocs) {
-      this(ref, status, reportedAt, memberName, cspId, outstandingDocs, null);
+      this(ref, kind, status, reportedAt, memberName, cspId, outstandingDocs, null);
     }
   }
 

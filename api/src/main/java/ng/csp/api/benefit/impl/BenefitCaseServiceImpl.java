@@ -3,18 +3,24 @@ package ng.csp.api.benefit.impl;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import ng.csp.api.benefit.api.BenefitAmountsService;
 import ng.csp.api.benefit.api.BenefitCaseService;
 import ng.csp.api.identity.Permission;
 import ng.csp.api.identity.Role;
 import ng.csp.api.identity.SessionUser;
 import ng.csp.api.domain.BenefitCases;
-import ng.csp.api.domain.Pricing;
+import ng.csp.api.domain.BenefitKind;
 import ng.csp.api.evidence.Evidence;
+import ng.csp.api.integration.Comms;
+import ng.csp.api.integration.NotificationTemplates;
 import ng.csp.api.integration.Payout;
 import ng.csp.api.integration.ReplayLog;
 import ng.csp.api.web.ApiException;
 import ng.csp.api.util.Rows;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,25 +30,36 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class BenefitCaseServiceImpl implements BenefitCaseService {
 
+  private static final Logger log = LoggerFactory.getLogger(BenefitCaseServiceImpl.class);
+
   private final JdbcClient db;
   private final ObjectMapper json;
   private final Payout payout;
   private final Evidence evidence;
+  private final BenefitAmountsService amounts;
+  private final Comms comms;
 
-  public BenefitCaseServiceImpl(JdbcClient db, ObjectMapper json, Payout payout, Evidence evidence) {
+  public BenefitCaseServiceImpl(
+      JdbcClient db, ObjectMapper json, Payout payout, Evidence evidence,
+      BenefitAmountsService amounts, Comms comms) {
     this.db = db;
     this.json = json;
     this.payout = payout;
     this.evidence = evidence;
+    this.amounts = amounts;
+    this.comms = comms;
   }
 
   @Override
   @Transactional
-  public Opened open(SessionUser session, String reporterRelation, UUID beneficiaryId, Object answers) {
+  public Opened open(
+      SessionUser session, String reporterRelation, UUID beneficiaryId, Object answers, String kind) {
     var memberId = session.memberId();
     if (memberId == null) {
       throw ApiException.forbidden("A benefit case is opened against a member record.");
     }
+
+    var benefitKind = parseKind(kind);
 
     if (beneficiaryId != null) {
       var belongs =
@@ -65,13 +82,14 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
         db.sql(
                 """
                 INSERT INTO benefit_cases
-                  (case_ref, member_id, beneficiary_id, status, reporter_relation, reporter_user_id, answers)
-                VALUES (:ref, :m, :b, 'reported', :rel, :u, CAST(:a AS jsonb))
+                  (case_ref, member_id, beneficiary_id, kind, status, reporter_relation, reporter_user_id, answers)
+                VALUES (:ref, :m, :b, :kind, 'reported', :rel, :u, CAST(:a AS jsonb))
                 RETURNING id
                 """)
             .param("ref", ref)
             .param("m", memberId)
             .param("b", beneficiaryId)
+            .param("kind", benefitKind.wire())
             .param("rel", reporterRelation)
             .param("u", reporterUserId(session))
             .param("a", json.writeValueAsString(answers))
@@ -86,9 +104,20 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
         session.role() == Role.NEXT_OF_KIN
             ? "Reported by the next of kin"
             : "Reported on the member app");
-    requireDocs(caseId, BenefitCases.requiredDocs());
+    var requiredDocs = BenefitCases.requiredDocsFor(benefitKind.wire(), answers);
+    requireDocs(caseId, requiredDocs);
 
-    return new Opened(ref, BenefitCases.requiredDocs());
+    return new Opened(ref, requiredDocs);
+  }
+
+  /** The kind on the wire, or a refusal when it is not one of the five. */
+  private static BenefitKind parseKind(String kind) {
+    try {
+      return BenefitKind.fromWire(kind);
+    } catch (IllegalArgumentException e) {
+      throw ApiException.badRequest(
+          "A benefit request is for death, accident, sickness, disability or funeral advance.");
+    }
   }
 
   /**
@@ -107,9 +136,12 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
     var row =
         db.sql(
                 """
-                SELECT b.id, b.case_ref, b.member_id,
-                       b.status::text AS status, b.amount_minor, u.full_name AS officer_name
-                  FROM benefit_cases b LEFT JOIN users u ON u.id = b.decided_by
+                SELECT b.id, b.case_ref, b.kind, b.member_id,
+                       b.status::text AS status, b.amount_minor, b.funeral_advance_minor,
+                       m.tier, u.full_name AS officer_name
+                  FROM benefit_cases b
+                  JOIN members m ON m.id = b.member_id
+                  LEFT JOIN users u ON u.id = b.decided_by
                  WHERE b.case_ref = :ref
                 """)
             .param("ref", ref)
@@ -118,16 +150,19 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
                     new Object[] {
                       rs.getObject("id", UUID.class),
                       rs.getString("case_ref"),
+                      rs.getString("kind"),
                       rs.getObject("member_id", UUID.class),
                       rs.getString("status"),
                       rs.getObject("amount_minor") == null ? null : rs.getLong("amount_minor"),
+                      rs.getLong("funeral_advance_minor"),
+                      rs.getString("tier"),
                       rs.getString("officer_name")
                     })
             .optional()
             .orElseThrow(() -> ApiException.notFound("No benefit case with that reference."));
 
     var caseId = (UUID) row[0];
-    var memberId = (UUID) row[2];
+    var memberId = (UUID) row[3];
 
     // A benefit officer reads any case; everyone else reads only their own member's.
     var deciding = session.role() == Role.ASSESSOR || session.role() == Role.CSP_ADMIN;
@@ -168,9 +203,28 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
                         Rows.instant(rs, "uploaded_at")))
             .list();
 
-    var officerName = (String) row[5];
+    var officerName = (String) row[8];
+    // The benefit for this kind and tier, from the served configuration —
+    // what the assessor's amount display reads, so it moves when the admin
+    // moves the amounts. The stored amount is the payable: for a death case
+    // that is the family benefit less any funeral advance already paid.
+    var tierAmount = amounts.amountMinorFor((String) row[2], (String) row[7]);
+    var status = (String) row[4];
+    var storedAdvance = (Long) row[6];
+    /*
+     * What the decision will deduct, shown before it is decided: a death
+     * case still waiting has no stored deduction yet, but the assessor
+     * deciding it needs to see the advance already paid. Once decided, the
+     * stored figure is the truth — the payable was fixed then, and an
+     * advance paid afterwards cannot reach back into it.
+     */
+    var advance =
+        ("approved".equals(status) || "paid".equals(status) || "declined".equals(status))
+            ? storedAdvance
+            : ("death".equals(row[2]) ? paidFuneralAdvances(memberId) : 0L);
     return new CaseDetail(
-        (String) row[1], (String) row[3], (Long) row[4],
+        (String) row[1], (String) row[2], status, (Long) row[5],
+        tierAmount, advance,
         officerName == null ? null : new BenefitOfficer(officerName, "Benefit Fund office"),
         stages, documents);
   }
@@ -366,7 +420,7 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
     }
     return db.sql(
             """
-            SELECT case_ref, status::text AS status, amount_minor, created_at
+            SELECT case_ref, kind, status::text AS status, amount_minor, created_at
               FROM benefit_cases
              WHERE member_id = :m
              ORDER BY created_at DESC
@@ -377,6 +431,7 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
             (rs, n) ->
                 new MyCase(
                     rs.getString("case_ref"),
+                    rs.getString("kind"),
                     rs.getString("status"),
                     rs.getObject("amount_minor") == null ? null : rs.getLong("amount_minor"),
                     Rows.instant(rs, "created_at")))
@@ -400,8 +455,9 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
                  * by accident. See V9/V21.
                  */
                 SELECT v.case_ref, v.state, v.created_at, v.awaiting_sponsor,
-                       m.full_name, m.csp_id
+                       m.full_name, m.csp_id, b.kind
                   FROM sponsor_benefit_case_view v JOIN members m ON m.id = v.member_id
+                 JOIN benefit_cases b ON b.case_ref = v.case_ref
                  -- Open means undecided: paid cases leave on paid_at, and a declined
                  -- case is decided too, so it leaves on state. Listing it under
                  -- "open benefit cases" with a Declined badge is the screen
@@ -415,6 +471,7 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
                 (rs, n) ->
                     new SponsorCase(
                         rs.getString("case_ref"),
+                        rs.getString("kind"),
                         rs.getString("state"),
                         Rows.instant(rs, "created_at"),
                         rs.getString("full_name"),
@@ -443,7 +500,7 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
   public List<QueueItem> queue() {
     return db.sql(
             """
-            SELECT b.case_ref, b.status::text AS status, b.created_at,
+            SELECT b.case_ref, b.kind, b.status::text AS status, b.created_at,
                    m.full_name, m.csp_id, m.mda,
                    (SELECT count(*) FILTER (WHERE d.state = 'required')
                       FROM benefit_case_documents d WHERE d.benefit_case_id = b.id)::int AS outstanding
@@ -459,6 +516,7 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
             (rs, n) ->
                 new QueueItem(
                     rs.getString("case_ref"),
+                    rs.getString("kind"),
                     rs.getString("status"),
                     Rows.instant(rs, "created_at"),
                     rs.getString("full_name"),
@@ -474,7 +532,7 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
     var row =
         db.sql(
                 """
-                SELECT b.id, b.status::text AS status, m.tier
+                SELECT b.id, b.member_id, b.kind, b.status::text AS status, m.tier, m.status::text AS member_status
                   FROM benefit_cases b JOIN members m ON m.id = b.member_id
                  WHERE b.case_ref = :ref
                 """)
@@ -483,32 +541,63 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
                 (rs, n) ->
                     new Object[] {
                       rs.getObject("id", UUID.class),
+                      rs.getObject("member_id", UUID.class),
+                      rs.getString("kind"),
                       rs.getString("status"),
-                      rs.getString("tier")
+                      rs.getString("tier"),
+                      rs.getString("member_status")
                     })
             .optional()
             .orElseThrow(() -> ApiException.notFound("No benefit case with that reference."));
 
     var caseId = (UUID) row[0];
-    var status = (String) row[1];
+    var memberId = (UUID) row[1];
+    var kind = (String) row[2];
+    var status = (String) row[3];
+    var tier = (String) row[4];
     if ("paid".equals(status) || "declined".equals(status)) {
       throw ApiException.conflict(
           "already_decided", "That benefit case is already %s.".formatted(status));
     }
 
-    long tierAmount = Pricing.benefitAmountFor((String) row[2]);
+    /*
+     * The amount comes from the served benefit-amounts configuration, never
+     * from a constant and never from the officer: an approval sets the amount
+     * the scheme rules give for this kind and tier, and a caller-supplied
+     * amount that disagrees with it is refused rather than recorded. A
+     * funeral advance is the flat figure, whatever the tier.
+     */
+    long tierAmount = amounts.amountMinorFor(kind, tier);
+    long advanceDeducted = 0;
+    if ("death".equals(kind)) {
+      // A funeral advance already paid to this member's family comes off the
+      // family benefit when the death benefit settles — the advance was
+      // burial money in a hurry, not money on top of the benefit.
+      advanceDeducted = paidFuneralAdvances(memberId);
+    }
+    long payable = Math.max(0, tierAmount - advanceDeducted);
+
     Long approvedAmount = null;
     if ("approve".equals(decision)) {
+      // §7 step 3: the scheme confirms membership was active, contributions
+      // were current per the ledger, and the benefit amount per the scheme
+      // rules — before it approves, not after it has paid.
+      requireEligible(memberId, (String) row[5]);
       if (tierAmount <= 0) {
         throw ApiException.conflict(
             "no_benefit_amount", "That member's tier has no benefit amount in the schedule.");
       }
-      if (amountMinor != null && amountMinor.longValue() != tierAmount) {
+      if (amountMinor != null && amountMinor.longValue() != payable) {
         throw ApiException.badRequest(
-            "The benefit amount comes from the tier rules: %d minor for this member's tier."
-                .formatted(tierAmount));
+            "The benefit amount comes from the scheme rules: %d minor for this %s case%s."
+                .formatted(
+                    payable, kind,
+                    advanceDeducted > 0
+                        ? " — ₦%,d family benefit less ₦%,d funeral advance already paid"
+                            .formatted(tierAmount / 100, advanceDeducted / 100)
+                        : ""));
       }
-      approvedAmount = tierAmount;
+      approvedAmount = payable;
     }
 
     var nextStatus =
@@ -526,6 +615,7 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
                    decision_note = :n,
                    decided_at = now(),
                    decided_by = :u,
+                   funeral_advance_minor = :adv,
                    amount_minor = COALESCE(:amt, amount_minor)
              WHERE id = :id
             """)
@@ -533,13 +623,142 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
         .param("d", decision)
         .param("n", note)
         .param("u", session.userId())
+        .param("adv", advanceDeducted)
         .param("amt", approvedAmount)
         .param("id", caseId)
         .update();
 
     stage(caseId, "request_more".equals(decision) ? "more_needed" : nextStatus, "done",
         session.userId().toString(), note);
+    if (advanceDeducted > 0 && "approve".equals(decision)) {
+      stage(
+          caseId, "funeral_advance_deducted", "done", session.userId().toString(),
+          "₦%,d funeral advance already paid — deducted from the family benefit."
+              .formatted(advanceDeducted / 100));
+    }
+    notifyCaseUpdate(memberId, ref, kind, nextStatus, approvedAmount);
     return nextStatus;
+  }
+
+  /**
+   * §7 step 3, the eligibility half: membership active, contributions current.
+   *
+   * <p>Active is the member's status: {@code enrolled}. Current is the
+   * ledger: the latest confirmed contribution must be for this payroll month
+   * or the one before it. A member with no contribution rows at all has
+   * nothing due yet — cover that started days ago, before any payroll ran —
+   * so there is nothing to be behind on, and the check passes.
+   */
+  private void requireEligible(UUID memberId, String memberStatus) {
+    if (!"enrolled".equals(memberStatus)) {
+      throw ApiException.conflict(
+          "membership_not_active",
+          "That membership is %s, not active — the scheme cannot approve a benefit on it."
+              .formatted(memberStatus));
+    }
+    var latestConfirmed =
+        db.sql(
+                """
+                SELECT max(period) FROM contributions
+                 WHERE member_id = :m AND status = 'confirmed' AND source <> 'reversal'
+                """)
+            .param("m", memberId)
+            .query(LocalDate.class)
+            .optional()
+            .orElse(null);
+    var anyRows =
+        db.sql("SELECT count(*)::int FROM contributions WHERE member_id = :m")
+            .param("m", memberId)
+            .query(Integer.class)
+            .single();
+    if (anyRows > 0) {
+      var currentFrom = LocalDate.now(ZoneOffset.UTC).withDayOfMonth(1).minusMonths(1);
+      if (latestConfirmed == null || latestConfirmed.isBefore(currentFrom)) {
+        throw ApiException.conflict(
+            "contributions_not_current",
+            "The contribution ledger shows no confirmed deduction for this member in the current "
+                + "or previous payroll month — the scheme cannot approve a benefit until "
+                + "contributions are current.");
+      }
+    }
+  }
+
+  /** Funeral advances already paid to this member's family, in minor. */
+  private long paidFuneralAdvances(UUID memberId) {
+    return db.sql(
+            """
+            SELECT COALESCE(sum(amount_minor), 0)::bigint FROM benefit_cases
+             WHERE member_id = :m AND kind = 'funeral_advance' AND status = 'paid'
+            """)
+        .param("m", memberId)
+        .query(Long.class)
+        .single();
+  }
+
+  /**
+   * Tell the member's phone what happened to their benefit case.
+   *
+   * <p>Best-effort and after commit, like the enrolment SMS: a notification
+   * that fails must not fail the decision, and a notification about a
+   * decision that rolled back must never go out. The message names the
+   * benefit type — "accident benefit", not "death benefit" — because the
+   * family reading it may be dealing with a hospital bill, not a funeral.
+   */
+  private void notifyCaseUpdate(
+      UUID memberId, String ref, String kind, String status, Long amountMinor) {
+    var member =
+        db.sql("SELECT full_name, csp_id, msisdn FROM members WHERE id = :m")
+            .param("m", memberId)
+            .query(
+                (rs, n) ->
+                    new String[] {
+                      rs.getString("full_name"), rs.getString("csp_id"), rs.getString("msisdn")
+                    })
+            .optional()
+            .orElse(null);
+    if (member == null || member[2] == null || member[2].isBlank()) {
+      return;
+    }
+    var outcome =
+        switch (status) {
+          case "approved" -> "approved";
+          case "declined" -> "declined";
+          case "paid" -> "paid";
+          default -> "needs more information";
+        };
+    var values = new java.util.HashMap<String, String>();
+    values.put("name", member[0]);
+    values.put("cspId", member[1]);
+    values.put("kind", kindLabel(kind));
+    values.put("ref", ref);
+    values.put("outcome", outcome);
+    if (amountMinor != null) {
+      values.put("amount", NotificationTemplates.nairaOf(amountMinor));
+    }
+    var subject = ref + ":" + outcome;
+    org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+        new org.springframework.transaction.support.TransactionSynchronization() {
+          @Override
+          public void afterCommit() {
+            try {
+              comms.notify(member[2], "benefit_case_update", values, subject);
+            } catch (RuntimeException e) {
+              log.warn("could not send the benefit-case SMS for {}: {}", ref, e.getMessage());
+            }
+          }
+        });
+  }
+
+  /** "funeral advance", "accident benefit" — the words a family is told, not the wire value. */
+  private static String kindLabel(String kind) {
+    return switch (kind) {
+      case "death" -> "death benefit";
+      case "accident" -> "accident benefit";
+      case "sickness" -> "sickness benefit";
+      case "disability" -> "disability benefit";
+      case "funeral_advance" -> "funeral advance";
+      default -> kind.replace('_', ' ');
+    };
   }
 
   @Override
@@ -548,7 +767,7 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
     var benefitCase =
         db.sql(
                 """
-                SELECT id, status::text AS status, amount_minor, decided_by, paid_at
+                SELECT id, member_id, kind, status::text AS status, amount_minor, decided_by, paid_at
                   FROM benefit_cases WHERE case_ref = :ref
                 """)
             .param("ref", ref)
@@ -556,6 +775,8 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
                 (rs, n) ->
                     new Object[] {
                       rs.getObject("id", UUID.class),
+                      rs.getObject("member_id", UUID.class),
+                      rs.getString("kind"),
                       rs.getString("status"),
                       rs.getObject("amount_minor") == null ? null : rs.getLong("amount_minor"),
                       rs.getObject("decided_by", UUID.class),
@@ -565,11 +786,11 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
             .orElseThrow(() -> ApiException.notFound("No benefit case with that reference."));
 
     var caseId = (UUID) benefitCase[0];
-    var status = (String) benefitCase[1];
-    var amountMinor = (Long) benefitCase[2];
-    var decider = (UUID) benefitCase[3];
+    var status = (String) benefitCase[3];
+    var amountMinor = (Long) benefitCase[4];
+    var decider = (UUID) benefitCase[5];
 
-    if (benefitCase[4] != null) {
+    if (benefitCase[6] != null) {
       throw ApiException.conflict("already_paid", "That benefit case has already been paid.");
     }
     if (!"approved".equals(status)) {
@@ -627,6 +848,8 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
         .update();
 
     stage(caseId, "paid", "done", session.userId().toString(), "Paid to " + accountName);
+    notifyCaseUpdate(
+        (UUID) benefitCase[1], ref, (String) benefitCase[2], "paid", sent.amountMinor());
     return new Paid(ref, "paid", sent.sessionId(), sent.amountMinor(), accountName);
   }
 

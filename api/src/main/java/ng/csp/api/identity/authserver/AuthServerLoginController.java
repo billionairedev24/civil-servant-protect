@@ -1,6 +1,7 @@
 package ng.csp.api.identity.authserver;
 
 import jakarta.servlet.http.HttpServletRequest;
+import java.net.URI;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.MediaType;
 import org.springframework.security.web.csrf.CsrfToken;
@@ -19,6 +20,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @ConditionalOnProperty(name = "csp.auth-server.enabled", havingValue = "true", matchIfMissing = true)
 public class AuthServerLoginController {
+
+  private final AuthServerProperties props;
+
+  public AuthServerLoginController(AuthServerProperties props) {
+    this.props = props;
+  }
 
   @GetMapping(value = "/login", produces = MediaType.TEXT_HTML_VALUE)
   public String login(HttpServletRequest request) {
@@ -63,6 +70,8 @@ public class AuthServerLoginController {
             .alert { padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-bottom: 12px; }
             .err { background: #FBEFEA; border: 1px solid #E2B3A3; color: #7C2B14; }
             .ok { background: #E8F1EC; border: 1px solid #A9C5B6; color: #03502A; }
+            .forgot { margin: 16px 0 0; text-align: center; font-size: 13.5px; }
+            .forgot a { color: #046A38; }
           </style>
         </head>
         <body>
@@ -79,10 +88,39 @@ public class AuthServerLoginController {
               <input id="password" name="password" type="password" autocomplete="current-password" required>
               <button type="submit">Sign in</button>
             </form>
+            <p class="forgot"><a href="%s">Forgot password?</a></p>
           </main>
         </body>
         </html>
-        """.formatted(banner, csrfField);
+        """.formatted(banner, csrfField, escape(forgotUrl(request)));
+  }
+
+  /**
+   * Where "Forgot password?" points: the console's forgot form.
+   *
+   * <p>The sign-in page is served by the API and the form lives in the console SPA. On a
+   * deployed same-origin build they share an origin, so a relative link is right. In local
+   * development the console runs on its own port (Vite) while this page is served by the API,
+   * so a localhost request points at the console origin the operator configured as a redirect
+   * URI instead. A misconfigured redirect URI never breaks the sign-in page: it falls back
+   * to the relative link.
+   */
+  private String forgotUrl(HttpServletRequest request) {
+    var host = request.getServerName();
+    if ("localhost".equals(host) || "127.0.0.1".equals(host) || "::1".equals(host)) {
+      var first = props.redirectUris().stream().findFirst().orElse(null);
+      if (first != null && !first.isBlank()) {
+        try {
+          var origin = URI.create(first.trim());
+          if (origin.getScheme() != null && origin.getAuthority() != null) {
+            return origin.getScheme() + "://" + origin.getAuthority() + "/console?forgot=1";
+          }
+        } catch (RuntimeException ignored) {
+          // Fall through to the relative link below.
+        }
+      }
+    }
+    return "/console?forgot=1";
   }
 
   private static String escape(String value) {

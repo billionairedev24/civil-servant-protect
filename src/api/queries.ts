@@ -9,7 +9,8 @@ import type { CspApi } from './client'
 import { useAuth } from './auth'
 import { useApi } from './provider'
 import type {
-  AssistedJoining, Attention, BatchDetail, BenefitCase, BenefitCaseQueueItem, BeneficiarySet,
+  AssistedJoining, Attention, BatchDetail, BenefitAmountHistoryEntry, BenefitAmounts, BenefitCase,
+  BenefitCaseQueueItem, BeneficiarySet,
   ConsentReadBack, CycleRow, DataExchange, DemoOutbox, DemoResetResult, ExceptionDetail, ExceptionRangeSummary, IngestResult, Leaver,
   Ledger, MandateRegister, MandateView, MemberDetail, MemberSummary, MyBenefitCase, OutboxMessage, PayrollBatches, ProtectionCard, ReconcileResult, Reconciliation, ReviewItem, RollFile,
   Roster,
@@ -37,6 +38,8 @@ export const keys = {
   schedule: () => ['products', 'schedule'] as const,
   dependants: () => [...keys.member(), 'dependants'] as const,
   benefitCase: (ref: string) => ['benefit-case', ref] as const,
+  benefitAmounts: () => ['benefit-amounts'] as const,
+  benefitAmountsHistory: () => ['benefit-amounts', 'history'] as const,
   sponsor: () => ['sponsor'] as const,
   sponsors: () => ['sponsor', 'list'] as const,
   dashboard: (sponsorId?: string) =>
@@ -289,6 +292,7 @@ export function useBenefitCase(ref: string): UseQueryResult<BenefitCase> {
     enabled: api !== null && ref !== '',
   })
 }
+
 
 /**
  * Replace the beneficiary set.
@@ -673,6 +677,48 @@ export function useReconcileBatch(sponsorId: string) {
       queryClient.invalidateQueries({ queryKey: keys.sponsor() })
       queryClient.invalidateQueries({ queryKey: keys.payrollBatch(sponsorId, batchId) })
     },
+  })
+}
+
+/** The benefit amounts the scheme pays, as currently priced — one read for every screen that shows a figure. */
+export function useBenefitAmounts(): UseQueryResult<BenefitAmounts> {
+  const { api } = useApi()
+  const { session } = useAuth()
+  const mayRead =
+    session?.permissions.includes('BENEFIT_CASE_CREATE') === true ||
+    session?.permissions.includes('BENEFIT_CASE_READ_ANY') === true ||
+    session?.permissions.includes('BENEFIT_AMOUNTS_MANAGE') === true
+  return useQuery({
+    queryKey: keys.benefitAmounts(),
+    queryFn: () => api!.benefitAmounts(),
+    staleTime: 60_000,
+    enabled: api !== null && mayRead,
+  })
+}
+
+/** Change the benefit amounts. Scheme admin only; the server refuses anyone else. */
+export function useUpdateBenefitAmounts() {
+  const { api } = useApi()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: Partial<BenefitAmounts> & { note?: string }) => api!.updateBenefitAmounts(body),
+    onSuccess: (amounts) => {
+      queryClient.setQueryData(keys.benefitAmounts(), amounts)
+      queryClient.invalidateQueries({ queryKey: keys.benefitAmountsHistory() })
+      queryClient.invalidateQueries({ queryKey: keys.benefitCaseQueue() })
+    },
+  })
+}
+
+/** The change history for the benefit amounts, newest first. */
+export function useBenefitAmountsHistory(): UseQueryResult<{ entries: BenefitAmountHistoryEntry[] }> {
+  const { api } = useApi()
+  const { session } = useAuth()
+  return useQuery({
+    queryKey: keys.benefitAmountsHistory(),
+    queryFn: () => api!.benefitAmountsHistory(),
+    staleTime: 30_000,
+    enabled: api !== null && session?.permissions.includes('BENEFIT_AMOUNTS_MANAGE') === true,
   })
 }
 

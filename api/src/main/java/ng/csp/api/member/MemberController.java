@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import ng.csp.api.identity.SessionUser;
+import ng.csp.api.benefit.api.BenefitAmountsService;
 import ng.csp.api.domain.Pricing;
 import ng.csp.api.member.api.CardService;
 import ng.csp.api.member.api.MemberService;
@@ -36,11 +37,14 @@ public class MemberController {
   private final MemberService members;
   private final CardService cards;
   private final CardQr qr;
+  private final BenefitAmountsService amounts;
 
-  public MemberController(MemberService members, CardService cards, CardQr qr) {
+  public MemberController(
+      MemberService members, CardService cards, CardQr qr, BenefitAmountsService amounts) {
     this.members = members;
     this.cards = cards;
     this.qr = qr;
+    this.amounts = amounts;
   }
 
   @GetMapping("/members/me/summary")
@@ -143,9 +147,37 @@ public class MemberController {
     return members.removeDependant(session.requireMemberId(), dependantId);
   }
 
-  /** The benefit schedule. Keyed, not positional, so a locale can reorder it. */
+  /**
+   * The benefit schedule. Keyed, not positional, so a locale can reorder it.
+   *
+   * <p>The tiers and contributions are the static schedule; the family
+   * benefit on each tier is the served configuration, so an amount the
+   * scheme admin changed is the amount an enrolment screen shows — the
+   * alternative is the app and the API disagreeing about what a family is
+   * owed, which is the failure this endpoint exists to prevent.
+   */
   @GetMapping("/products/schedule")
   public Pricing.Schedule schedule() {
-    return Pricing.SCHEDULE;
+    var current = Pricing.SCHEDULE;
+    return new Pricing.Schedule(
+        current.wordingVersion(),
+        current.effectiveFrom(),
+        current.tiers().stream()
+            .map(
+                tier ->
+                    new Pricing.Tier(
+                        tier.code(),
+                        tier.name(),
+                        tier.contributionMinor(),
+                        tier.benefits().stream()
+                            .map(
+                                benefit ->
+                                    "family_benefit".equals(benefit.key())
+                                        ? Pricing.Benefit.of(
+                                            benefit.key(),
+                                            amounts.amountMinorFor("death", tier.code()) / 100)
+                                        : benefit)
+                            .toList()))
+            .toList());
   }
 }

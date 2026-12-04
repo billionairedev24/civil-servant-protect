@@ -17,6 +17,7 @@ import { useAuth } from '../../../api/auth'
 import { initialsOf } from '../../../api/format'
 import type { Enrolled, Leaver, MemberDetail, RosterMember, SponsorBenefitCase } from '../../../api/types'
 import { fill, useT, type Strings } from '../../../i18n'
+import { caseMemberName, kindLabel } from './Assessing'
 
 /**
  * What a member's month looks like, as a row.
@@ -937,7 +938,7 @@ export function ConsoleBenefitCases() {
                 <Mono size={11.5} color={C.faint} style={{ minWidth: 110 }}>{cl.ref}</Mono>
                 <span style={{ flex: 1, minWidth: 150 }}>
                   <span style={{ display: 'block', fontSize: 14, fontWeight: 600 }}>
-                    {fill(t.con_ppl_late, { name: cl.memberName })}
+                    {caseMemberName(t, cl.kind, cl.memberName)}
                   </span>
                   <span style={{ display: 'block', fontSize: 12, color: C.faint, marginTop: 1 }}>
                     {/* One string: the same line read "reported30.11.2026" live when the
@@ -1002,7 +1003,7 @@ function caseLook(t: Strings, cl: SponsorBenefitCase): {
   tone: 'green' | 'ochre' | 'clay' | 'neutral'
   icon: string
 } {
-  const kind = t.con_ppl_case_kind
+  const kind = kindLabel(t, cl.kind)
 
   // `awaitingSponsor` is the projection's name for status 'reported' — a newly
   // reported case, not a case waiting on the sponsor. Nothing is asked of

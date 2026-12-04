@@ -117,7 +117,7 @@ export function HomeScreen() {
           <Icon name="ph ph-file-text" size={26} color={C.g} />
           <span style={{ flex: 1 }}>
             <span style={{ display: 'block', fontSize: 18, fontWeight: 700 }}>{t.make_claim}</span>
-            <span style={{ display: 'block', fontSize: 13, color: C.mut, marginTop: 2 }}>{t.claim_sub}</span>
+            <span style={{ display: 'block', fontSize: 13, color: C.mut, marginTop: 2 }}>{t.ph_ben2_claim_sub}</span>
           </span>
           <Icon name="ph ph-caret-right" size={18} color={C.faint} />
         </button>
@@ -144,7 +144,7 @@ export function HomeScreen() {
             <Mono size={11} color={C.mut}>{homeRef}</Mono>
           </span>
           <span style={{ display: 'block', fontSize: 13, lineHeight: 1.45, color: C.gInk2, marginTop: 3 }}>
-            {t.claim_status_sub}
+            {t.ph_ben2_track_sub}
           </span>
         </span>
       </button>

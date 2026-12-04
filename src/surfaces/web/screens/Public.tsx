@@ -312,8 +312,8 @@ export function WebSignIn() {
             self-service enrolment flow no member account has ever had — and this
             one, which promised a benefit case with no account and reached nothing. The
             first is gone. The second is below, backed by `/v1/auth/kin/*`: the
-            member cannot sign in to report their own death, so their family
-            needs a way in that is not the member's.
+            family of a member who cannot sign in for themselves needs a way in
+            that is not the member's.
           */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '26px 0 18px' }}>
             <div style={{ flex: 1, height: 1, background: C.line2 }} />
@@ -690,7 +690,7 @@ export function WebSignIn() {
 }
 
 /**
- * Reporting a death for somebody who has died.
+ * Requesting a benefit for a member, without an account.
  *
  * The door the sign-in page used to offer and nothing served. It is real now:
  * the member's CSP-ID and a number already named on their record, checked
@@ -698,8 +698,8 @@ export function WebSignIn() {
  * and the server answers the same either way, so this cannot be used to ask
  * whether a given person is enrolled.
  *
- * What it leads to is deliberately narrow. A relative signs in to report the
- * death and follow the benefit case; they do not get the member's ledger, membership,
+ * What it leads to is deliberately narrow. A relative signs in to request a
+ * benefit and follow the case; they do not get the member's ledger, membership,
  * dependants or the other beneficiaries' shares, and that is enforced by the
  * row-level scope rather than by which screens this app happens to render.
  */

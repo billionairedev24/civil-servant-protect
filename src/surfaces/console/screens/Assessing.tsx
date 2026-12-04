@@ -13,7 +13,7 @@ import { NotLive, dayFirst, naira, useLive } from '../../../api/live'
 import { useApi } from '../../../api/provider'
 import { useAuth } from '../../../api/auth'
 import type { CspApi } from '../../../api/client'
-import type { BenefitCaseQueueItem } from '../../../api/types'
+import type { BenefitCase, BenefitCaseQueueItem } from '../../../api/types'
 import { fill, useT, type Strings } from '../../../i18n'
 
 /** The wording a case's status deserves in front of the person deciding it. */
@@ -40,6 +40,33 @@ const SKIN = {
   clay: { fg: C.clayInk, bg: C.clayBg, bc: C.clay },
   grey: { fg: C.mut, bg: C.white, bc: C.line },
 } as const
+
+/** Which benefit this case is for, in words — never the wire value. */
+export function kindLabel(t: Strings, kind: string | undefined): string {
+  switch (kind) {
+    case 'accident':
+      return t.con_ben2_kind_accident
+    case 'sickness':
+      return t.con_ben2_kind_sickness
+    case 'disability':
+      return t.con_ben2_kind_disability
+    case 'funeral_advance':
+      return t.con_ben2_kind_funeral_advance
+    default:
+      return t.con_ben2_kind_death
+  }
+}
+
+/**
+ * "Late {name}" only when the member has died. A living member on an
+ * accident, sickness or disability case is named plainly — calling them
+ * late would tell the room something untrue about a living person.
+ */
+export function caseMemberName(t: Strings, kind: string | undefined, name: string): string {
+  return kind === 'accident' || kind === 'sickness' || kind === 'disability'
+    ? name
+    : fill(t.con_ppl_late, { name })
+}
 
 /**
  * The benefit officer's queue, and the two decisions that come after it.
@@ -133,7 +160,7 @@ export function ConsoleAssessing() {
         open={openRef !== null}
         onClose={() => setOpenRef(null)}
         kicker={t.con_as_kicker}
-        title={openCaseSummary ? fill(t.con_ppl_late, { name: openCaseSummary.memberName }) : (openRef ?? t.con_as_case_title)}
+        title={openCaseSummary ? caseMemberName(t, openCaseSummary.kind, openCaseSummary.memberName) : (openRef ?? t.con_as_case_title)}
         subtitle={
           openCaseSummary
             ? `${openCaseSummary.ref} · ${openCaseSummary.cspId}${openCaseSummary.mda ? ` · ${openCaseSummary.mda}` : ''}`
@@ -179,10 +206,11 @@ function QueueRow({
       <Mono size={11.5} color={C.faint} style={{ minWidth: 110 }}>{benefitCase.ref}</Mono>
       <span style={{ flex: 1, minWidth: 150 }}>
         <span style={{ display: 'block', fontSize: 14, fontWeight: 600 }}>
-          {fill(t.con_ppl_late, { name: benefitCase.memberName })}
+          {caseMemberName(t, benefitCase.kind, benefitCase.memberName)}
         </span>
         <span style={{ display: 'block', fontSize: 12, color: C.faint, marginTop: 1 }}>
-          {benefitCase.cspId}
+          {kindLabel(t, benefitCase.kind)}
+          {' · '}{benefitCase.cspId}
           {benefitCase.mda ? ` · ${benefitCase.mda}` : ''}
           {' '}· {fill(t.con_as_reported, { date: dayFirst(benefitCase.reportedAt) })}
           {benefitCase.outstandingDocs > 0 && ` · ${fill(t.con_as_papers, { n: String(benefitCase.outstandingDocs), s: benefitCase.outstandingDocs > 1 ? 's' : '' })}`}
@@ -251,6 +279,13 @@ function BenefitCaseDetail({
   }
 
   const noteTooShort = note.trim().length < 4
+
+  // What an approval would pay, from the scheme rules: the benefit for
+  // this kind and tier, less any funeral advance already paid to the family.
+  const payableMinor =
+    benefitCase.tierAmountMinor != null
+      ? benefitCase.tierAmountMinor - (benefitCase.funeralAdvanceMinor ?? 0)
+      : null
 
   /*
    * A failed read used to vanish: the click handler voided the promise and
@@ -370,6 +405,7 @@ function BenefitCaseDetail({
       {benefitCase.status === 'verifying' && (
         <div style={{ marginTop: 16, paddingTop: 14, borderTop: `1px solid ${C.line7}` }}>
           <Kicker size={9.5}>{t.con_as_your_decision}</Kicker>
+          <AmountBreakdown benefitCase={benefitCase} />
           {!mayDecide ? (
             <div style={{ fontSize: 13, lineHeight: 1.5, color: C.mut, marginTop: 8 }}>
               {t.con_as_no_decide}
@@ -398,7 +434,7 @@ function BenefitCaseDetail({
                     inputMode="decimal"
                     value={amount}
                     onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))}
-                    placeholder="5000000"
+                    placeholder={payableMinor != null ? String(Math.round(payableMinor / 100)) : '5000000'}
                     style={{ width: '100%' }}
                   />
                 </label>
@@ -464,6 +500,7 @@ function BenefitCaseDetail({
       {benefitCase.status === 'approved' && (
         <div style={{ marginTop: 16, paddingTop: 14, borderTop: `1px solid ${C.line7}` }}>
           <Kicker size={9.5}>{t.con_as_send_money}</Kicker>
+          <AmountBreakdown benefitCase={benefitCase} />
           {!mayPay ? (
             <div style={{ fontSize: 13, lineHeight: 1.5, color: C.mut, marginTop: 8 }}>
               {t.con_as_approved_note}
@@ -528,6 +565,57 @@ function BenefitCaseDetail({
           )}
         </div>
       )}
+    </div>
+  )
+}
+
+/**
+ * What this case pays, from the scheme rules.
+ *
+ * The gross is the benefit for this kind and tier, read from the served
+ * configuration — so it moves when the admin moves the amounts. A death case
+ * shows the funeral advance already paid coming off it, and the payable the
+ * approval would set. Nothing here is typed in: the officer confirms the
+ * figure, never sets it.
+ */
+function AmountBreakdown({ benefitCase }: { benefitCase: BenefitCase }) {
+  const t = useT()
+  const gross = benefitCase.tierAmountMinor
+  if (gross == null || gross <= 0) return null
+  const advance = benefitCase.funeralAdvanceMinor ?? 0
+  return (
+    <div
+      style={{
+        marginTop: 10, padding: '12px 14px',
+        border: `1px solid ${C.line}`, borderRadius: 10, background: C.white,
+      }}
+    >
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 13 }}>
+        <span style={{ color: C.mut }}>
+          {kindLabel(t, benefitCase.kind)} · {t.con_ben2_amount}
+        </span>
+        <Mono size={12.5} weight={600}>{naira(gross)}</Mono>
+      </div>
+      {advance > 0 && (
+        <>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 13, marginTop: 6 }}>
+            <span style={{ color: C.mut }}>{t.con_ben2_less_advance}</span>
+            <Mono size={12.5} weight={600}>−{naira(advance)}</Mono>
+          </div>
+          <div
+            style={{
+              display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 13,
+              marginTop: 8, paddingTop: 8, borderTop: `1px solid ${C.line7}`,
+            }}
+          >
+            <span style={{ fontWeight: 600 }}>{t.con_ben2_payable}</span>
+            <Mono size={12.5} weight={700}>{naira(gross - advance)}</Mono>
+          </div>
+        </>
+      )}
+      <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 8 }}>
+        {t.con_ben2_amount_note}
+      </div>
     </div>
   )
 }

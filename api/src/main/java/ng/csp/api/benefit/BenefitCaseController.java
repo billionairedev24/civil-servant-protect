@@ -41,7 +41,14 @@ public class BenefitCaseController {
   public record OpenCase(
       @NotBlank @Size(min = 2) String reporterRelation,
       UUID beneficiaryId,
-      Map<String, Object> answers) {}
+      Map<String, Object> answers,
+      /**
+       * Which benefit is being requested: {@code "death" | "accident" |
+       * "sickness" | "disability" | "funeral_advance"}. Absent means the
+       * death benefit, as before — the documents the case asks for follow
+       * the kind.
+       */
+      String kind) {}
 
   @PostMapping("/benefit-cases")
   @PreAuthorize("hasAuthority('PERM_BENEFIT_CASE_CREATE')")
@@ -49,7 +56,7 @@ public class BenefitCaseController {
   public BenefitCaseService.Opened open(SessionUser session, @Valid @RequestBody OpenCase body) {
     return cases.open(
         session, body.reporterRelation(), body.beneficiaryId(),
-        body.answers() == null ? Map.of() : body.answers());
+        body.answers() == null ? Map.of() : body.answers(), body.kind());
   }
 
   @GetMapping("/benefit-cases/{ref}")
@@ -166,8 +173,9 @@ public class BenefitCaseController {
   /**
    * Decide a benefit case.
    *
-   * <p>{@code amountMinor} is optional and, if given, must match the amount the tier rules give
-   * for this member — the officer confirms the amount, never sets it.
+   * <p>{@code amountMinor} is optional and, if given, must match the amount the scheme rules give
+   * for this kind and tier — the officer confirms the amount, never sets it. For a death case
+   * that is the family benefit less any funeral advance already paid to the family.
    */
   @PostMapping("/benefit-cases/{ref}/decide")
   @PreAuthorize("hasAuthority('PERM_BENEFIT_CASE_DECIDE')")

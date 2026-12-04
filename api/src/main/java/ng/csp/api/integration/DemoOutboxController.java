@@ -56,9 +56,10 @@ public class DemoOutboxController {
    *
    * <p>{@code msisdn} is the address it went to — a phone number for SMS, an email address for
    * officer mail. {@code subject} is the subject line; {@code recipientName} the person it went
-   * to; {@code channel} is "sms" or "email"; {@code template} is one of the six template ids
+   * to; {@code channel} is "sms" or "email"; {@code template} is one of the seven template ids
    * ("otp", "return_arrived", "exceptions_waiting", "batch_authorised", "enrolled",
-   * "left_payroll"). The old fields stay as they were, so the sign-in screens that read the
+   * "left_payroll"), or "password_reset" for an officer password-reset code. The old fields stay
+   * as they were, so the sign-in screens that read the
    * code out of {@code body} keep working unchanged.
    */
   public record OutboxMessage(

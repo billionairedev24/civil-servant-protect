@@ -18,6 +18,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.OAuth2AuthorizationServerConfiguration;
@@ -117,15 +118,40 @@ public class AuthServerConfig {
   }
 
   @Bean
-  UserDetailsService authServerUsers(PasswordEncoder encoder, AuthServerProperties props) {
+  UserDetailsService authServerUsers(
+      PasswordEncoder encoder, AuthServerProperties props, JdbcClient db) {
     return username ->
         props.findByUsername(username)
             .map(
-                u ->
-                    User.withUsername(u.username())
-                        .password(encoder.encode(u.password()))
-                        .roles(u.role())
-                        .build())
+                u -> {
+                  /*
+                   * A password set through the console overrides the configured
+                   * one while it stands: the hash in users.password_hash is
+                   * what the officer chose, the configured password is what
+                   * the operator set. Both are in the delegating encoder's
+                   * format ({bcrypt}…), so the same encoder verifies either
+                   * — the lookup below only picks which stored value to check
+                   * against, it never re-hashes or compares plaintext.
+                   */
+                  var storedHash =
+                      db.sql(
+                              """
+                              SELECT password_hash FROM users
+                               WHERE oidc_subject = :s AND disabled_at IS NULL
+                              """)
+                          .param("s", u.subject())
+                          .query(String.class)
+                          .optional()
+                          .orElse(null);
+                  var password =
+                      storedHash != null && !storedHash.isBlank()
+                          ? storedHash
+                          : encoder.encode(u.password());
+                  return User.withUsername(u.username())
+                      .password(password)
+                      .roles(u.role())
+                      .build();
+                })
             .orElseThrow(() -> new UsernameNotFoundException("Unknown console user: " + username));
   }
 

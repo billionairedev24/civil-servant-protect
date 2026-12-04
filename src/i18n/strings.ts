@@ -242,9 +242,14 @@ export interface Strings {
   doc_claimant_id: string
   doc_member_id_card: string
   doc_burial_permit: string
+  doc_death_notification: string
   doc_medical_report: string
   doc_police_report: string
   doc_specialist_assessment: string
+  doc_admission_records: string
+  doc_disability_report: string
+  doc_hospital_report: string
+  doc_medical_bills: string
   doc_add: string
   doc_replace: string
   doc_sending: string
@@ -391,6 +396,28 @@ export interface Strings {
   mw_note_officer_none: string
   mw_note_sms: string
   mw_note_paid: string
+  // Benefit requests, five cover types (Dec 2026). Amounts come from the API,
+  // never from these strings — the keys below name the type, they never carry
+  // a figure. Non-English lines are best-effort, for native-speaker review.
+  mw_ben2_kind_death: string
+  mw_ben2_kind_accident: string
+  mw_ben2_kind_sickness: string
+  mw_ben2_kind_disability: string
+  mw_ben2_kind_funeral_advance: string
+  mw_ben2_type_death: string
+  mw_ben2_type_accident: string
+  mw_ben2_type_sickness: string
+  mw_ben2_type_disability: string
+  mw_ben2_type_funeral_advance: string
+  mw_ben2_who_sub_self: string
+  mw_ben2_who_sub_family: string
+  mw_ben2_amount_label: string
+  mw_ben2_amount_line: string
+  mw_ben2_funeral_note: string
+  mw_ben2_amounts_error: string
+  mw_ben2_track_sub: string
+  mw_ben2_track_sub_death: string
+  mw_ben2_note_docs: string
   mw_documents: string
   mw_received_badge: string
   mw_waiting_badge: string
@@ -462,6 +489,17 @@ export interface Strings {
   ph_case_no_api: string
   ph_case_send_first: string
   ph_case_step: string
+  ph_ben2_amount_label: string
+  ph_ben2_amounts_error: string
+  ph_ben2_claim_sub: string
+  ph_ben2_funeral_note: string
+  ph_ben2_kind_accident: string
+  ph_ben2_kind_death: string
+  ph_ben2_kind_disability: string
+  ph_ben2_kind_funeral_advance: string
+  ph_ben2_kind_sickness: string
+  ph_ben2_track_sub: string
+  ph_ben2_who_self_h: string
   ph_contrib_empty: string
   ph_contrib_mandate_from: string
   ph_contrib_mandate_kicker: string
@@ -685,6 +723,25 @@ export interface Strings {
   con_signin_continue: string
   con_signin_footer: string
   con_signin_session: string
+  con_pwd_forgot_link: string
+  con_pwd_title: string
+  con_pwd_sub: string
+  con_pwd_username: string
+  con_pwd_send_code: string
+  con_pwd_sending: string
+  con_pwd_code_sub: string
+  con_pwd_code: string
+  con_pwd_new: string
+  con_pwd_confirm: string
+  con_pwd_set: string
+  con_pwd_min: string
+  con_pwd_mismatch: string
+  con_pwd_done_title: string
+  con_pwd_done_body: string
+  con_pwd_back: string
+  con_pwd_outbox: string
+  con_pwd_err_send: string
+  con_pwd_err_reset: string
   con_rolegate_title: string
   con_rolegate_body: string
   con_rolegate_body_anon: string
@@ -1110,6 +1167,12 @@ export interface Strings {
   con_adm_days_ago: string
   con_adm_settings_sub: string
   con_adm_roles_readonly: string
+  con_pwd_change_title: string
+  con_pwd_change_sub: string
+  con_pwd_current: string
+  con_pwd_change_btn: string
+  con_pwd_changed: string
+  con_pwd_err_change: string
   con_adm_deduction_code: string
   con_adm_code_note: string
   con_adm_cutoff: string
@@ -1205,6 +1268,16 @@ export interface Strings {
   con_as_decline: string
   con_as_say_why: string
   con_as_ask_more_note: string
+  /** Benefit kinds and the assessor's amount breakdown (benefit-kinds round, Dec 2026). Non-English lines are best-effort, for native-speaker review. */
+  con_ben2_kind_death: string
+  con_ben2_kind_accident: string
+  con_ben2_kind_sickness: string
+  con_ben2_kind_disability: string
+  con_ben2_kind_funeral_advance: string
+  con_ben2_amount: string
+  con_ben2_less_advance: string
+  con_ben2_payable: string
+  con_ben2_amount_note: string
   con_as_send_money: string
   con_as_approved_note: string
   con_as_pay_body: string
@@ -1288,6 +1361,7 @@ export interface Strings {
   con_out_nothing_email: string
   con_out_nothing_sms: string
   con_out_tpl_otp: string
+  con_out_tpl_pwdreset: string
   con_out_tpl_return: string
   con_out_tpl_exc: string
   con_out_tpl_auth: string
@@ -1427,6 +1501,11 @@ export interface Strings {
   adm_tab_cases: string
   adm_tab_more: string
   adm_signin_title: string
+  adm_pwd_reset_btn: string
+  adm_pwd_reset_for: string
+  adm_pwd_reset_sub: string
+  adm_pwd_reset_done: string
+  adm_pwd_err_reset: string
   adm_screen_fallback: string
   adm_home_fallback_dashboard: string
   adm_home_fallback_console: string
@@ -1437,6 +1516,18 @@ export interface Strings {
   adm_select_mda: string
   adm_more_screens: string
   adm_more_joining: string
+  /** Benefit-amounts editor (benefit-kinds round, Dec 2026). Non-English lines are best-effort, for native-speaker review. */
+  adm_ben2_title: string
+  adm_ben2_sub: string
+  adm_ben2_flat: string
+  adm_ben2_tier: string
+  adm_ben2_save: string
+  adm_ben2_saved: string
+  adm_ben2_note_label: string
+  adm_ben2_note_ph: string
+  adm_ben2_history: string
+  adm_ben2_history_empty: string
+  adm_ben2_readonly: string
   // i18n part 2 — leftovers (Dec 4): "a month" fragment, spouse placeholder,
   // phone More-screen copy, biometric prompt. Non-English lines are
   // best-effort, for native-speaker review.
@@ -1459,7 +1550,7 @@ export const STRINGS: Record<Lang, Strings> = {
     signin_sub: "Use whichever one you have.",
     google: "Continue with Google",
     phone_btn: "Use my phone number",
-    bene_title: "Request a benefit for someone who has died",
+    bene_title: "Request a benefit",
     bene_sub: "No account needed. You need their CSP-ID.",
     hr_title: "I am an HR officer",
     hr_sub: "Sign in with your MDA email",
@@ -1570,7 +1661,7 @@ export const STRINGS: Record<Lang, Strings> = {
     new_total: "New monthly total",
     new_total_sub: "₦2,500 a month for the standard plan, from October.",
     language: "LANGUAGE",
-    bene_page_title: "Requesting a benefit for someone who has died",
+    bene_page_title: "Requesting a benefit",
     bene_page_sub: "You do not need an account or their phone. We check your name against the people they nominated.",
     their_id: "THEIR CSP-ID OR SERVICE NUMBER",
     your_number: "YOUR PHONE NUMBER",
@@ -1580,8 +1671,8 @@ export const STRINGS: Record<Lang, Strings> = {
     acc_q: ["Who was hurt?", "When did it happen?", "Where did it happen?", "Is anyone in hospital now?"],
     acc_o: [["Me", "My spouse", "My child"], ["Today", "Yesterday", "Earlier this week"], ["On the road", "At work", "At home", "Somewhere else"], ["Yes, right now", "Treated and discharged", "No hospital"]],
     acc_send: "Send report",
-    cl_q: ["What has happened?", "Who are you requesting a benefit for?", "Send us four papers", "Check this is right", "Your benefit request is in"],
-    cl_h: ["The papers are the same for every family.", "You can report for yourself or for a member who has died.", "Photograph each one. You can add the rest later.", "Once you send it, the stages are time-stamped and cannot be changed.", "Reference BEN-2026-0091"],
+    cl_q: ["What has happened?", "Who are you requesting a benefit for?", "Send us the papers", "Check this is right", "Your benefit request is in"],
+    cl_h: ["Choose what happened. The papers and the amount depend on your plan.", "You can report for yourself or for a member who has died.", "Photograph each one. You can add the rest later.", "Once you send it, the stages are time-stamped and cannot be changed.", "Reference BEN-2026-0091"],
     cl_o: [["Someone has died"], ["Myself", "My spouse", "A member who has died"]],
     cl_cta: ["Next", "Next", "These are ready", "Send my benefit request", "Track this request"],
     sched: ["Life cover", "Accident cover", "Permanent disability", "Temporary disability", "Accident medical bills", "First benefit payment", "Children's education"],
@@ -1650,7 +1741,12 @@ export const STRINGS: Record<Lang, Strings> = {
     doc_burial_permit: "Burial permit",
     doc_medical_report: "Medical report",
     doc_police_report: "Police report",
+    doc_death_notification: "Hospital or medical notification of death",
     doc_specialist_assessment: "Specialist's assessment",
+    doc_admission_records: "Admission records",
+    doc_disability_report: "Medical report confirming permanent total disability",
+    doc_hospital_report: "Hospital report",
+    doc_medical_bills: "Medical bills",
     doc_add: "Add",
     doc_replace: "Replace",
     doc_sending: "Sending…",
@@ -1796,6 +1892,26 @@ export const STRINGS: Record<Lang, Strings> = {
     mw_note_officer_none: "Being read now.",
     mw_note_sms: "You are told by SMS and here, in {lang}.",
     mw_note_paid: "Paid to the account on your record, not to the sponsor.",
+    // Benefit requests, five cover types (Dec 2026) — amounts come from the API, never from these strings.
+    mw_ben2_kind_death: "Someone has died",
+    mw_ben2_kind_accident: "An accident happened",
+    mw_ben2_kind_sickness: "A serious illness",
+    mw_ben2_kind_disability: "A permanent disability",
+    mw_ben2_kind_funeral_advance: "A funeral advance is needed",
+    mw_ben2_type_death: "Death benefit",
+    mw_ben2_type_accident: "Accident benefit",
+    mw_ben2_type_sickness: "Sickness benefit",
+    mw_ben2_type_disability: "Disability benefit",
+    mw_ben2_type_funeral_advance: "Funeral advance",
+    mw_ben2_who_sub_self: "You are reporting for yourself.",
+    mw_ben2_who_sub_family: "You can report as their spouse, or as someone they named.",
+    mw_ben2_amount_label: "Amount",
+    mw_ben2_amount_line: "{type}: {amount} for your plan.",
+    mw_ben2_funeral_note: "Paid fast for the burial, and taken off the family benefit when the death benefit is paid.",
+    mw_ben2_amounts_error: "We could not load the benefit amounts. Check your connection and try again.",
+    mw_ben2_track_sub: "{type} request. Nothing needed from you.",
+    mw_ben2_track_sub_death: "First part of the family benefit, {amount}. Nothing needed from you.",
+    mw_ben2_note_docs: "{type} papers read and accepted.",
     mw_documents: "DOCUMENTS",
     mw_received_badge: "RECEIVED",
     mw_waiting_badge: "WAITING",
@@ -1833,7 +1949,7 @@ export const STRINGS: Record<Lang, Strings> = {
     mw_phone_ussd_title: "USSD and WhatsApp fallback",
     mw_phone_ussd_body: "*347*55# works with no data at all.",
     mw_nav_join: "Join or verify",
-    mw_nav_kin: "Request a benefit for someone who died",
+    mw_nav_kin: "Request a benefit",
     mw_nav_dashboard: "Dashboard",
     mw_nav_benefits: "Benefit detail",
     mw_nav_card: "Protection card",
@@ -1867,6 +1983,17 @@ export const STRINGS: Record<Lang, Strings> = {
     ph_case_no_api: "This build has no API address, so there is no benefit request to attach papers to. Set CSP_API_URL and rebuild.",
     ph_case_send_first: "Send the papers before you finish.",
     ph_case_step: "{step} of {total}",
+    ph_ben2_amount_label: "Benefit for this request",
+    ph_ben2_amounts_error: "We could not load the benefit amounts. You can still send the papers — the amount on your case comes from the office.",
+    ph_ben2_claim_sub: "For yourself, or for someone you care for",
+    ph_ben2_funeral_note: "Paid fast for the burial. It is deducted from the family benefit when the death benefit settles.",
+    ph_ben2_kind_accident: "An accident",
+    ph_ben2_kind_death: "Someone has died",
+    ph_ben2_kind_disability: "A permanent disability",
+    ph_ben2_kind_funeral_advance: "A funeral advance",
+    ph_ben2_kind_sickness: "A serious illness",
+    ph_ben2_track_sub: "We check it and let you know at each stage.",
+    ph_ben2_who_self_h: "This request is for yourself.",
     ph_contrib_empty: "Nothing yet. The first deduction shows here once it arrives.",
     ph_contrib_mandate_from: "From {date}.",
     ph_contrib_mandate_kicker: "DEDUCTION MANDATE",
@@ -2091,6 +2218,25 @@ export const STRINGS: Record<Lang, Strings> = {
     con_signin_continue: "Continue to sign in",
     con_signin_footer: "This is for staff who run the scheme for an employer. If you are a member of the scheme yourself, sign in at the member app with your phone number.",
     con_signin_session: "Sessions end after 20 minutes idle.",
+    con_pwd_forgot_link: "Forgot password?",
+    con_pwd_title: "Reset your password",
+    con_pwd_sub: "Enter your console username. We will send a 6-digit code to your scheme email — in the demo, read it in the demo outbox.",
+    con_pwd_username: "Username",
+    con_pwd_send_code: "Send me a code",
+    con_pwd_sending: "Sending…",
+    con_pwd_code_sub: "Enter the 6-digit code we sent to your scheme email. It expires in 5 minutes.",
+    con_pwd_code: "6-digit code",
+    con_pwd_new: "New password",
+    con_pwd_confirm: "Confirm new password",
+    con_pwd_set: "Set new password",
+    con_pwd_min: "At least 8 characters.",
+    con_pwd_mismatch: "The new passwords do not match.",
+    con_pwd_done_title: "Password set",
+    con_pwd_done_body: "Your password is set. Sign in with it as usual.",
+    con_pwd_back: "Back to sign in",
+    con_pwd_outbox: "Read the code in the demo outbox",
+    con_pwd_err_send: "We could not send a code. Please try again.",
+    con_pwd_err_reset: "We could not set your new password. Please try again.",
     con_rolegate_title: "Not available for your role",
     con_rolegate_body: "{screen} is not something your role can open — you are signed in as {name} ({role}). Nothing was loaded for it, so there is no half-filled screen behind this message.",
     con_rolegate_body_anon: "{screen} is not something your role can open. Nothing was loaded for it, so there is no half-filled screen behind this message.",
@@ -2516,6 +2662,12 @@ export const STRINGS: Record<Lang, Strings> = {
     con_adm_days_ago: "{days} days ago",
     con_adm_settings_sub: "Who can act on behalf of {name}, and the details that decide how money is collected.",
     con_adm_roles_readonly: "Roles are read-only here — this lists who can do what; it cannot grant or change a role.",
+    con_pwd_change_title: "Change your password",
+    con_pwd_change_sub: "Your password signs you in to the console and the scheme admin console.",
+    con_pwd_current: "Current password",
+    con_pwd_change_btn: "Change password",
+    con_pwd_changed: "Your password is changed.",
+    con_pwd_err_change: "We could not change your password. Check your current password and try again.",
     con_adm_deduction_code: "Deduction code",
     con_adm_code_note: "Quoted on every row of the schedule",
     con_adm_cutoff: "Payroll cut-off",
@@ -2611,6 +2763,15 @@ export const STRINGS: Record<Lang, Strings> = {
     con_as_decline: "Decline",
     con_as_say_why: "Say why first — a decision with no reason on the record is the one an ombudsman asks about.",
     con_as_ask_more_note: "Asking for more is not available in this demo: the family would not be told, and they would have no new upload prompt for what was asked for. Approve or decline instead, with a reason.",
+    con_ben2_kind_death: "Death benefit",
+    con_ben2_kind_accident: "Accident benefit",
+    con_ben2_kind_sickness: "Sickness benefit",
+    con_ben2_kind_disability: "Disability benefit",
+    con_ben2_kind_funeral_advance: "Funeral advance",
+    con_ben2_amount: "Benefit amount",
+    con_ben2_less_advance: "Less funeral advance already paid",
+    con_ben2_payable: "Payable",
+    con_ben2_amount_note: "From the scheme rules — the amount is set by the member's tier, not by the officer.",
     con_as_send_money: "SEND THE MONEY",
     con_as_approved_note: "Approved. Operations sends it — and never the person who approved it, which the database holds as well as this screen.",
     con_as_pay_body: "{amount} to the account on the member's record. NIBSS is asked whose account this is first, and the name it returns is what gets stored — that is what catches a transposed digit.",
@@ -2694,6 +2855,7 @@ export const STRINGS: Record<Lang, Strings> = {
     con_out_nothing_email: "No officer emails yet. Authorise a batch, receive a return file, or propose an exception fix and the email will land here.",
     con_out_nothing_sms: "No member SMS yet. Enrol a member, take one off the schedule, or send a member a sign-in code and the SMS will land here.",
     con_out_tpl_otp: "Sign-in code",
+    con_out_tpl_pwdreset: "Password reset code",
     con_out_tpl_return: "Return file arrived",
     con_out_tpl_exc: "Exceptions waiting",
     con_out_tpl_auth: "Batch authorised",
@@ -2832,6 +2994,11 @@ export const STRINGS: Record<Lang, Strings> = {
     adm_tab_cases: "Cases",
     adm_tab_more: "More",
     adm_signin_title: "Scheme admin",
+    adm_pwd_reset_btn: "Reset password",
+    adm_pwd_reset_for: "Reset password for {name}",
+    adm_pwd_reset_sub: "Set a new password for this officer. They will need it the next time they sign in — tell them what it is.",
+    adm_pwd_reset_done: "Password reset for {name}.",
+    adm_pwd_err_reset: "We could not reset that password. Please try again.",
     adm_screen_fallback: "This screen",
     adm_home_fallback_dashboard: "Dashboard",
     adm_home_fallback_console: "Sponsor console",
@@ -2841,6 +3008,17 @@ export const STRINGS: Record<Lang, Strings> = {
     adm_select_mda: "Select oversight MDA",
     adm_more_screens: "More screens",
     adm_more_joining: "Joining review",
+    adm_ben2_title: "Benefit amounts",
+    adm_ben2_sub: "What each benefit pays, by tier. Change one here and members and officers see the new amount on next load — no redeploy.",
+    adm_ben2_flat: "Funeral advance (flat)",
+    adm_ben2_tier: "{contribution} a month",
+    adm_ben2_save: "Save amounts",
+    adm_ben2_saved: "Amounts saved — members and officers see the new figures on next load.",
+    adm_ben2_note_label: "Why is this changing?",
+    adm_ben2_note_ph: "e.g. Actuarial review, January 2027",
+    adm_ben2_history: "Change history",
+    adm_ben2_history_empty: "No changes yet — these are the amounts the scheme started with.",
+    adm_ben2_readonly: "These amounts are set by the scheme admin (Ibrahim). You can read them here.",
     // i18n part 2 — leftovers
     mw_a_month: "a month",
     mw_placeholder_spouse: "Spouse",
@@ -2859,7 +3037,7 @@ export const STRINGS: Record<Lang, Strings> = {
     signin_sub: "Yi amfani da duk wanda kake da shi.",
     google: "Ci gaba da Google",
     phone_btn: "Yi amfani da lambar wayata",
-    bene_title: "Nemi biya ga wanda ya rasu",
+    bene_title: "Nemi biya",
     bene_sub: "Ba a bukatar asusu. Kana bukatar CSP-ID nasu.",
     hr_title: "Ni jami'in HR ne",
     hr_sub: "Shiga da imel na MDA",
@@ -2970,7 +3148,7 @@ export const STRINGS: Record<Lang, Strings> = {
     new_total: "Sabon jimillar wata",
     new_total_sub: "₦2,500 a wata don tsarin ma'aikata, daga Oktoba.",
     language: "HARSHE",
-    bene_page_title: "Neman biya ga wanda ya rasu",
+    bene_page_title: "Neman biya",
     bene_page_sub: "Ba sai ka na da asusu ko wayarsu ba. Za mu duba sunanka a cikin waɗanda suka zaɓa.",
     their_id: "CSP-ID NASU KO LAMBAR AIKI",
     your_number: "LAMBAR WAYARKA",
@@ -2980,8 +3158,8 @@ export const STRINGS: Record<Lang, Strings> = {
     acc_q: ["Wa ya ji rauni?", "Yaushe ya faru?", "A ina ya faru?", "Akwai wanda ke asibiti yanzu?"],
     acc_o: [["Ni", "Matata/mijina", "Ɗana"], ["Yau", "Jiya", "Farkon wannan makon"], ["A kan hanya", "A wurin aiki", "A gida", "Wani wuri"], ["Eh, yanzu", "An yi masa magani an sallame", "Babu asibiti"]],
     acc_send: "Aika rahoto",
-    cl_q: ["Me ya faru?", "Wa kake nema wa biya?", "Aiko mana takardu huɗu", "Duba ko daidai ne", "An karɓi buƙatarka"],
-    cl_h: ["Takardun iri ɗaya ne ga kowane iyali.", "Zaka iya bayar da rahoto wa kanka ko wa memba da ya rasu.", "Ɗauki hoton kowanne. Sauran za ka iya ƙarawa daga baya.", "Idan ka aika, matakan za su sami lokaci kuma ba za a canza ba.", "Lamba BEN-2026-0091"],
+    cl_q: ["Me ya faru?", "Wa kake nema wa biya?", "Aiko mana takardu", "Duba ko daidai ne", "An karɓi buƙatarka"],
+    cl_h: ["Zaɓi abin da ya faru. Takardu da adadin sun dogara da shirinka.", "Zaka iya bayar da rahoto wa kanka ko wa memba da ya rasu.", "Ɗauki hoton kowanne. Sauran za ka iya ƙarawa daga baya.", "Idan ka aika, matakan za su sami lokaci kuma ba za a canza ba.", "Lamba BEN-2026-0091"],
     cl_o: [["Wani ya mutu"], ["Ni kaina", "Matata/mijina", "Memba da ya rasu"]],
     cl_cta: ["Na gaba", "Na gaba", "Sun shirya", "Aika buƙatata", "Bi diddigin wannan"],
     sched: ["Inshorar rayuwa", "Inshorar haɗari", "Nakasa ta dindindin", "Nakasa ta ɗan lokaci", "Kuɗin asibiti na haɗari", "Biyan amfanin iyali na farko", "Ilimin yara"],
@@ -3050,7 +3228,12 @@ export const STRINGS: Record<Lang, Strings> = {
     doc_burial_permit: "Izinin binnewa",
     doc_medical_report: "Rahoton likita",
     doc_police_report: "Rahoton 'yan sanda",
+    doc_death_notification: "Sanarwar mutuwa daga asibiti ko likita",
     doc_specialist_assessment: "Kimanin ƙwararre",
+    doc_admission_records: "Bayanan kwanciya a asibiti",
+    doc_disability_report: "Rahoton likita da ke tabbatar da nakasa ta dindindin",
+    doc_hospital_report: "Rahoton asibiti",
+    doc_medical_bills: "Kuɗin asibiti",
     doc_add: "Ƙara",
     doc_replace: "Sauya",
     doc_sending: "Ana aikawa…",
@@ -3196,6 +3379,26 @@ export const STRINGS: Record<Lang, Strings> = {
     mw_note_officer_none: "Ana karanta su yanzu.",
     mw_note_sms: "Za a sanar da kai ta SMS da a nan, a {lang}.",
     mw_note_paid: "Za a biya zuwa asusun da ke rikodinka, ba ga sponsor ba.",
+    // Benefit requests, five cover types (Dec 2026) — amounts come from the API, never from these strings.
+    mw_ben2_kind_death: "Wani ya rasu",
+    mw_ben2_kind_accident: "Haɗari ya faru",
+    mw_ben2_kind_sickness: "Ciwon mai tsanani",
+    mw_ben2_kind_disability: "Nakasa ta dindindin",
+    mw_ben2_kind_funeral_advance: "Ana buƙatar kuɗin jana'iza",
+    mw_ben2_type_death: "Biyan mutuwa",
+    mw_ben2_type_accident: "Biyan haɗari",
+    mw_ben2_type_sickness: "Biyan ciwo",
+    mw_ben2_type_disability: "Biyan nakasa",
+    mw_ben2_type_funeral_advance: "Kuɗin jana'iza",
+    mw_ben2_who_sub_self: "Kana bayar da rahoto wa kanka.",
+    mw_ben2_who_sub_family: "Zaka iya bayar da rahoto a matsayin matar/mijinsu, ko a matsayin wanda suka zaɓa.",
+    mw_ben2_amount_label: "Adadi",
+    mw_ben2_amount_line: "{type}: {amount} ga shirinka.",
+    mw_ben2_funeral_note: "Za a biya da sauri don binnewa, kuma za a cire daga biyan iyali idan an biya biyan mutuwa.",
+    mw_ben2_amounts_error: "Ba mu iya loda adadin biyan ba. Duba haɗinka kuma ka sake gwadawa.",
+    mw_ben2_track_sub: "Buƙatar {type}. Ba a bukatar komai daga gare ka.",
+    mw_ben2_track_sub_death: "Kashi na farko na biyan iyali, {amount}. Ba a bukatar komai daga gare ka.",
+    mw_ben2_note_docs: "An karanta takardun {type} kuma an karɓa.",
     mw_documents: "TAKARDU",
     mw_received_badge: "AN KARƁA",
     mw_waiting_badge: "ANA JIRA",
@@ -3233,7 +3436,7 @@ export const STRINGS: Record<Lang, Strings> = {
     mw_phone_ussd_title: "USSD da WhatsApp a madadin",
     mw_phone_ussd_body: "*347*55# yana aiki ba tare da data ba kwata-kwata.",
     mw_nav_join: "Shiga ko tabbatar",
-    mw_nav_kin: "Nemi biya ga wanda ya rasu",
+    mw_nav_kin: "Nemi biya",
     mw_nav_dashboard: "Allon gida",
     mw_nav_benefits: "Bayanin amfanin iyali",
     mw_nav_card: "Katin kariya",
@@ -3267,6 +3470,17 @@ export const STRINGS: Record<Lang, Strings> = {
     ph_case_no_api: "Wannan sigar ba ta da adireshin API, don haka babu buƙatar amfanin da za a haɗa takardu da ita. Saita CSP_API_URL ka sake ginawa.",
     ph_case_send_first: "Aika takardu kafin ka gama.",
     ph_case_step: "{step} cikin {total}",
+    ph_ben2_amount_label: "Fa'idar wannan buƙata",
+    ph_ben2_amounts_error: "Ba mu iya loda adadin fa'idar ba. Za ka iya aika takardu — adadin da ke kan shari'arka daga ofishi yake.",
+    ph_ben2_claim_sub: "Don kanka, ko don wanda kake ƙauna",
+    ph_ben2_funeral_note: "Ana biya da sauri don jana'iza. Za a cire shi daga fa'idar iyali lokacin da fa'idar mutuwa ta biya.",
+    ph_ben2_kind_accident: "Hatsari",
+    ph_ben2_kind_death: "Wani ya mutu",
+    ph_ben2_kind_disability: "Nakasa ta dindindin",
+    ph_ben2_kind_funeral_advance: "Kuɗin jana'iza a gaba",
+    ph_ben2_kind_sickness: "Cuta mai tsanani",
+    ph_ben2_track_sub: "Za mu duba shi mu sanar da kai a kowane mataki.",
+    ph_ben2_who_self_h: "Wannan buƙata don kanka ce.",
     ph_contrib_empty: "Babu komai tukuna. Cirewa ta farko za ta bayyana a nan idan ta zo.",
     ph_contrib_mandate_from: "Daga {date}.",
     ph_contrib_mandate_kicker: "UMARNIN CIREWA",
@@ -3491,6 +3705,25 @@ export const STRINGS: Record<Lang, Strings> = {
     con_signin_continue: "Ci gaba da shiga",
     con_signin_footer: "Wannan don maʼaikatan da ke gudanar da shirin ga maʼaikaci ne. Idan kai memba ne na shirin da kanka, shiga a app na memba da lambar wayarka.",
     con_signin_session: "Zama yana ƙarewa bayan mintuna 20 ba tare da aiki ba.",
+    con_pwd_forgot_link: "Ka manta kalmar sirri?",
+    con_pwd_title: "Sake saita kalmar sirrinka",
+    con_pwd_sub: "Shigar da sunan mai amfani na kọnsol ɗinka. Za mu aiko lambar lambobi shida zuwa imel ɗin tsarinka — a cikin demo, karanta ta a cikin akwatin demo.",
+    con_pwd_username: "Sunan mai amfani",
+    con_pwd_send_code: "Aiko mini lamba",
+    con_pwd_sending: "Ana aikawa…",
+    con_pwd_code_sub: "Shigar da lambar lambobi shida da muka aiko zuwa imel ɗin tsarinka. Tana ƙarewa cikin mintuna 5.",
+    con_pwd_code: "Lambar lambobi shida",
+    con_pwd_new: "Sabuwar kalmar sirri",
+    con_pwd_confirm: "Tabbatar da sabuwar kalmar sirri",
+    con_pwd_set: "Saita sabuwar kalmar sirri",
+    con_pwd_min: "Aƙalla haruffa 8.",
+    con_pwd_mismatch: "Sabbin kalmomin sirri ba su yi daidai ba.",
+    con_pwd_done_title: "An saita kalmar sirri",
+    con_pwd_done_body: "An saita kalmar sirrinka. Shiga da ita kamar yadda aka saba.",
+    con_pwd_back: "Koma ga shiga",
+    con_pwd_outbox: "Karanta lambar a cikin akwatin demo",
+    con_pwd_err_send: "Ba mu iya aiko lamba ba. Ka sake gwadawa.",
+    con_pwd_err_reset: "Ba mu iya saita sabuwar kalmar sirrinka ba. Ka sake gwadawa.",
     con_rolegate_title: "Ba ya nan ga aikinka",
     con_rolegate_body: "{screen} ba abin da aikinka zai iya buɗewa ba ne — ka shiga a matsayin {name} ({role}). Ba a loda komai a kai ba, don haka babu wani allon da ba a kammala ba a bayan wannan saƙon.",
     con_rolegate_body_anon: "{screen} ba abin da aikinka zai iya buɗewa ba ne. Ba a loda komai a kai ba, don haka babu wani allon da ba a kammala ba a bayan wannan saƙon.",
@@ -3916,6 +4149,12 @@ export const STRINGS: Record<Lang, Strings> = {
     con_adm_days_ago: "Kwanaki {days} da suka wuce",
     con_adm_settings_sub: "Wanda zai iya aiki a madadin {name}, da kuma bayanan da ke yanke shawarar yadda ake tattara kuɗi.",
     con_adm_roles_readonly: "Matsayi karatu ne kawai a nan — wannan yana lissafa wanda zai iya yin abin da; ba zai iya bayarwa ko canza matsayi ba.",
+    con_pwd_change_title: "Canza kalmar sirrinka",
+    con_pwd_change_sub: "Kalmar sirrinka ce ke shigar da kai cikin kọnsol da kọnsol ɗin gudanar da tsari.",
+    con_pwd_current: "Kalmar sirri ta yanzu",
+    con_pwd_change_btn: "Canza kalmar sirri",
+    con_pwd_changed: "An canza kalmar sirrinka.",
+    con_pwd_err_change: "Ba mu iya canza kalmar sirrinka ba. Duba kalmar sirri ta yanzu sannan ka sake gwadawa.",
     con_adm_deduction_code: "Lambar cirewa",
     con_adm_code_note: "Ana ambata a kowane layi na jadawali",
     con_adm_cutoff: "Ranar yankewar albashi",
@@ -4011,6 +4250,15 @@ export const STRINGS: Record<Lang, Strings> = {
     con_as_decline: "Ƙi",
     con_as_say_why: "Faɗi dalilin da farko — shawarar da ba ta da dalili a rikodin ita ce wadda mai binciken ƙara zai tambaya game da ita.",
     con_as_ask_more_note: "Neman ƙari ba ya nan a wannan demo: ba za a gaya wa iyali ba, kuma ba za su sami sabon umarnin ɗorawa don abin da aka nema ba. Amince ko ƙi a maimakon haka, tare da dalili.",
+    con_ben2_kind_death: "Biyan mutuwa",
+    con_ben2_kind_accident: "Biyan haɗari",
+    con_ben2_kind_sickness: "Biyan rashin lafiya",
+    con_ben2_kind_disability: "Biyan nakasa",
+    con_ben2_kind_funeral_advance: "Kuɗin binnewa a gaba",
+    con_ben2_amount: "Adadin biyan",
+    con_ben2_less_advance: "A cire kuɗin binnewa da aka riga aka biya",
+    con_ben2_payable: "Abin da za a biya",
+    con_ben2_amount_note: "Daga ƙa'idojin tsarin — adadin ya dogara da matakin memba, ba jami'in ba.",
     con_as_send_money: "AIKA KUƊIN",
     con_as_approved_note: "An amince. Ayyuka ne ke aika shi — kuma ba mutumin da ya amince da shi ba, wanda bayanan ke riƙe kamar wannan allo.",
     con_as_pay_body: "{amount} zuwa asusun da ke kan rikodin memba. Ana tambayar NIBSS na wa asusun nan da farko, kuma sunan da ta dawo shi ne abin da ake ajiyewa — shi ne abin da ke kama lambar da aka musanya.",
@@ -4094,6 +4342,7 @@ export const STRINGS: Record<Lang, Strings> = {
     con_out_nothing_email: "Babu imel ɗin jamiʼi tukuna. Amince da batch, karɓi fayil ɗin dawowa, ko gabatar da gyaran matsala kuma imel ɗin zai zo nan.",
     con_out_nothing_sms: "Babu SMS ɗin memba tukuna. Yi wa memba rijista, cire ɗaya daga jadawali, ko aika wa memba lambar shiga kuma SMS ɗin zai zo nan.",
     con_out_tpl_otp: "Lambar shiga",
+    con_out_tpl_pwdreset: "Lambar sake saita kalmar sirri",
     con_out_tpl_return: "Fayil ɗin dawowa ya zo",
     con_out_tpl_exc: "Matsaloli na jiran",
     con_out_tpl_auth: "An amince da batch",
@@ -4232,6 +4481,11 @@ export const STRINGS: Record<Lang, Strings> = {
     adm_tab_cases: "Lamurra",
     adm_tab_more: "Ƙari",
     adm_signin_title: "Mai gudanar da tsari",
+    adm_pwd_reset_btn: "Sake saita kalmar sirri",
+    adm_pwd_reset_for: "Sake saita kalmar sirri ga {name}",
+    adm_pwd_reset_sub: "Saita sabuwar kalmar sirri ga wannan jami'i. Za su buƙace ta a lokacin da za su shiga na gaba — faɗa musu mene ne.",
+    adm_pwd_reset_done: "An sake saita kalmar sirri ga {name}.",
+    adm_pwd_err_reset: "Ba mu iya sake saita wannan kalmar sirri ba. Ka sake gwadawa.",
     adm_screen_fallback: "Wannan allon",
     adm_home_fallback_dashboard: "Dashbọọd",
     adm_home_fallback_console: "Kwamitin mai tallafi",
@@ -4241,6 +4495,17 @@ export const STRINGS: Record<Lang, Strings> = {
     adm_select_mda: "Zaɓi MDA da ake kulawa",
     adm_more_screens: "Ƙarin alluna",
     adm_more_joining: "Binciken shiga",
+    adm_ben2_title: "Adadin biya",
+    adm_ben2_sub: "Abin da kowace biya ke biya, bisa mataki. Canja ɗaya a nan, membobi da jami'ai za su ga sabon adadi a karo na gaba — ba a buƙatar sake kunnawa.",
+    adm_ben2_flat: "Kuɗin binnewa a gaba (ɗaya)",
+    adm_ben2_tier: "{contribution} a wata",
+    adm_ben2_save: "Ajiye adadin",
+    adm_ben2_saved: "An ajiye adadin — membobi da jami'ai za su ga sabbin adadi a karo na gaba.",
+    adm_ben2_note_label: "Me ya sa ake canja wannan?",
+    adm_ben2_note_ph: "misali: Binciken lissafi, Janairu 2027",
+    adm_ben2_history: "Tarihin canje-canje",
+    adm_ben2_history_empty: "Babu canji tukuna — waɗannan su ne adadin da tsarin ya fara da su.",
+    adm_ben2_readonly: "Mai gudanar da tsarin (Ibrahim) ne ke saita waɗannan adadi. Za ka iya karanta su a nan.",
     // i18n part 2 — leftovers
     mw_a_month: "a wata",
     mw_placeholder_spouse: "Mata/miji",
@@ -4259,7 +4524,7 @@ export const STRINGS: Record<Lang, Strings> = {
     signin_sub: "Lo èyíkéyìí tí o ní.",
     google: "Tẹ̀síwájú pẹ̀lú Google",
     phone_btn: "Lo nọ́mbà fóònù mi",
-    bene_title: "Bèèrè owó fún ẹni tí ó kú",
+    bene_title: "Bèèrè owó",
     bene_sub: "A kò nílò àkántì. O nílò CSP-ID wọn.",
     hr_title: "Òṣìṣẹ́ HR ni mí",
     hr_sub: "Wọlé pẹ̀lú ímeèlì MDA rẹ",
@@ -4370,7 +4635,7 @@ export const STRINGS: Record<Lang, Strings> = {
     new_total: "Àpapọ̀ oṣù tuntun",
     new_total_sub: "₦2,500 ìlànà iléeṣẹ́ fún oṣù kan, láti Oṣù Kẹwàá.",
     language: "ÈDÈ",
-    bene_page_title: "Bíbèèrè owó fún ẹni tí ó kú",
+    bene_page_title: "Bíbèèrè owó",
     bene_page_sub: "O kò nílò àkántì tàbí fóònù wọn. A ó ṣàyẹ̀wò orúkọ rẹ nínú àwọn tí wọ́n dárúkọ.",
     their_id: "CSP-ID WỌN TÀBÍ NỌ́MBÀ IṢẸ́",
     your_number: "NỌ́MBÀ FÓÒNÙ RẸ",
@@ -4380,8 +4645,8 @@ export const STRINGS: Record<Lang, Strings> = {
     acc_q: ["Ta ni ó fara pa?", "Nígbà wo ni ó ṣẹlẹ̀?", "Níbo ni ó ṣẹlẹ̀?", "Ẹnìkan wà ní ilé ìwòsàn nísinsìnyí?"],
     acc_o: [["Èmi", "Ọkọ/aya mi", "Ọmọ mi"], ["Lónìí", "Àná", "Ní ìbẹ̀rẹ̀ ọ̀sẹ̀ yìí"], ["Ní ojú ọ̀nà", "Ní ibi iṣẹ́", "Ní ilé", "Ibòmíràn"], ["Bẹ́ẹ̀ ni, nísinsìnyí", "A tọ́jú rẹ̀ a jọ̀wọ́ lọ", "Kò sí ilé ìwòsàn"]],
     acc_send: "Fi ìròyìn ránṣẹ́",
-    cl_q: ["Kí ni ó ṣẹlẹ̀?", "Ta ni o ń bèèrè fún?", "Fi ìwé mẹ́rin ránṣẹ́", "Ṣàyẹ̀wò pé ó tọ̀nà", "A ti gba ìbéèrè rẹ"],
-    cl_h: ["Àwọn ìwé náà kan náà ni fún gbogbo ẹbí.", "O lè sọ fún ara rẹ tàbí fún ọmọ ẹgbẹ́ tí ó kú.", "Ya fọ́tò ọ̀kọ̀ọ̀kan. Àwọn tí ó kù lè wá lẹ́yìn.", "Tí o bá fi ránṣẹ́, àwọn ìgbésẹ̀ ní àkókò, a kò lè yí wọn padà.", "Nọ́mbà BEN-2026-0091"],
+    cl_q: ["Kí ni ó ṣẹlẹ̀?", "Ta ni o ń bèèrè fún?", "Fi ìwé ránṣẹ́", "Ṣàyẹ̀wò pé ó tọ̀nà", "A ti gba ìbéèrè rẹ"],
+    cl_h: ["Yan ohun tí ó ṣẹlẹ̀. Àwọn ìwé àti iye owó náà sinmi lórí ètò rẹ.", "O lè sọ fún ara rẹ tàbí fún ọmọ ẹgbẹ́ tí ó kú.", "Ya fọ́tò ọ̀kọ̀ọ̀kan. Àwọn tí ó kù lè wá lẹ́yìn.", "Tí o bá fi ránṣẹ́, àwọn ìgbésẹ̀ ní àkókò, a kò lè yí wọn padà.", "Nọ́mbà BEN-2026-0091"],
     cl_o: [["Ẹnìkan kú"], ["Èmi fúnra mi", "Ọkọ/aya mi", "Ọmọ ẹgbẹ́ tí ó kú"]],
     cl_cta: ["Tókàn", "Tókàn", "Wọ́n ti ṣetán", "Fi ìbéèrè mi ránṣẹ́", "Tọ́ èyí"],
     sched: ["Ìbòjú ìgbésí ayé", "Ìbòjú jàǹbá", "Àbùkù pípẹ́", "Àbùkù ìgbà díẹ̀", "Owó ilé ìwòsàn jàǹbá", "Ìsanwó àǹfààní ìdílé àkọ́kọ́", "Ẹ̀kọ́ àwọn ọmọ"],
@@ -4450,7 +4715,12 @@ export const STRINGS: Record<Lang, Strings> = {
     doc_burial_permit: "Ìwé ìyọ̀nda láti sin òkú",
     doc_medical_report: "Ìròyìn ìwòsàn",
     doc_police_report: "Ìròyìn ọlọ́pàá",
+    doc_death_notification: "Ìkìlọ̀ ikú láti ilé ìwòsàn tàbí lọ́wọ́ dókítà",
     doc_specialist_assessment: "Àyẹ̀wò ògbóǹtarìgì",
+    doc_admission_records: "Ìwé ìgbàgbọ́ sí ilé ìwòsàn",
+    doc_disability_report: "Ìròyìn dókítà tó ń jẹ́rìí àìlera títí láé",
+    doc_hospital_report: "Ìròyìn ilé ìwòsàn",
+    doc_medical_bills: "Owó ìwòsàn",
     doc_add: "Fi kún",
     doc_replace: "Rọ́pò",
     doc_sending: "Ó ń lọ…",
@@ -4596,6 +4866,26 @@ export const STRINGS: Record<Lang, Strings> = {
     mw_note_officer_none: "A ń kà wọ́n nísinsìnyí.",
     mw_note_sms: "A ó sọ fún ọ nípasẹ̀ SMS àti níbí, ní {lang}.",
     mw_note_paid: "A ó san sí àkántì tí ó wà lórí ìwé rẹ, kì í ṣe sí sponsor.",
+    // Benefit requests, five cover types (Dec 2026) — amounts come from the API, never from these strings.
+    mw_ben2_kind_death: "Ẹni kan ti kú",
+    mw_ben2_kind_accident: "Ìjàǹbá kan ṣẹlẹ̀",
+    mw_ben2_kind_sickness: "Àìsàn líle",
+    mw_ben2_kind_disability: "Àìlera pípẹ́",
+    mw_ben2_kind_funeral_advance: "A nílò owó ìsìnkú",
+    mw_ben2_type_death: "Owó ikú",
+    mw_ben2_type_accident: "Owó ìjàǹbá",
+    mw_ben2_type_sickness: "Owó àìsàn",
+    mw_ben2_type_disability: "Owó àìlera",
+    mw_ben2_type_funeral_advance: "Owó ìsìnkú",
+    mw_ben2_who_sub_self: "O ń sọ fún ara rẹ.",
+    mw_ben2_who_sub_family: "O lè sọ gẹ́gẹ́ bí ìyàwó tàbí ọkọ wọn, tàbí gẹ́gẹ́ bí ẹni tí wọ́n dárúkọ.",
+    mw_ben2_amount_label: "Iye",
+    mw_ben2_amount_line: "{type}: {amount} fún ètò rẹ.",
+    mw_ben2_funeral_note: "A ó san ní kíákíá fún ìsìnkú, a ó sì yọ kúrò nínú owó ìdílé nígbà tí a bá san owó ikú.",
+    mw_ben2_amounts_error: "A kò lè gbé iye owó náà. Ṣàyẹ̀wò ìsopọ̀ rẹ kí o sì tún gbìyànjú.",
+    mw_ben2_track_sub: "Ìbéèrè {type}. Kò sí nǹkan tí a nílò lọ́wọ́ rẹ.",
+    mw_ben2_track_sub_death: "Apá àkọ́kọ́ nínú owó ìdílé, {amount}. Kò sí nǹkan tí a nílò lọ́wọ́ rẹ.",
+    mw_ben2_note_docs: "A ti ka àwọn ìwé {type} a sì ti gba wọ́n.",
     mw_documents: "ÀWỌN ÌWÉ",
     mw_received_badge: "A GBÀ Á",
     mw_waiting_badge: "N DÚRÓ",
@@ -4633,7 +4923,7 @@ export const STRINGS: Record<Lang, Strings> = {
     mw_phone_ussd_title: "USSD àti WhatsApp bí àṣàyàn mìíràn",
     mw_phone_ussd_body: "*347*55# ń ṣiṣẹ́ láìsí dátà rárá.",
     mw_nav_join: "Darapọ̀ tàbí jẹ́rìí",
-    mw_nav_kin: "Bèèrè owó fún ẹni tí ó kú",
+    mw_nav_kin: "Bèèrè owó",
     mw_nav_dashboard: "Ojú ìṣàkóso",
     mw_nav_benefits: "Àlàyé àǹfààní",
     mw_nav_card: "Káàdì ààbò",
@@ -4667,6 +4957,17 @@ export const STRINGS: Record<Lang, Strings> = {
     ph_case_no_api: "Ìkọ́ yìí kò ní àdírẹ́sì API, nítorí náà kò sí ìbéèrè àǹfààní láti so ìwé mọ́. Ṣètò CSP_API_URL kí o sì tún un kọ́.",
     ph_case_send_first: "Fi àwọn ìwé ránṣẹ́ kí o tó parí.",
     ph_case_step: "{step} nínú {total}",
+    ph_ben2_amount_label: "Àǹfààní fún ìbéèrè yìí",
+    ph_ben2_amounts_error: "A kò lè gbé iye àǹfààní náà. O lè fi ìwé náà ránṣẹ́ — iye tí ó wà lórí ọ̀ràn rẹ ń bọ̀ láti ọ́fíìsì.",
+    ph_ben2_claim_sub: "Fún ara rẹ, tàbí fún ẹni tí o ní ìfẹ́",
+    ph_ben2_funeral_note: "A ń san án kíákíá fún ìsìnkú. A ó yọ kúrò nínú àǹfààní ìdílé nígbà tí àǹfààní ikú bá yanjú.",
+    ph_ben2_kind_accident: "Ìjàǹbá",
+    ph_ben2_kind_death: "Ẹnìkan kú",
+    ph_ben2_kind_disability: "Àìlera títí láé",
+    ph_ben2_kind_funeral_advance: "Owó ìsìnkú ní ìbẹ̀rẹ̀",
+    ph_ben2_kind_sickness: "Àìsàn tó le",
+    ph_ben2_track_sub: "A ó ṣàyẹ̀wò rẹ̀, a ó sì jẹ́ kí o mọ̀ ní gbogbo ìpele.",
+    ph_ben2_who_self_h: "Ìbéèrè yìí jẹ́ fún ara rẹ.",
     ph_contrib_empty: "Kò sí ohunkóhun síbẹ̀. Ìyọkúrò àkọ́kọ́ yóò farahàn níbí nígbà tí ó bá dé.",
     ph_contrib_mandate_from: "Láti {date}.",
     ph_contrib_mandate_kicker: "ÀṢẸ ÌYỌKÚRÒ",
@@ -4891,6 +5192,25 @@ export const STRINGS: Record<Lang, Strings> = {
     con_signin_continue: "Tẹ̀síwájú láti wọlé",
     con_signin_footer: "Èyí jẹ́ fún òṣìṣẹ́ tí ó ń ṣe ẹgbẹ́ náà fún agbanisíṣẹ́. Tí ìwọ fúnra rẹ bá jẹ́ ọmọ ẹgbẹ́, wọlé ní àpù ọmọ ẹgbẹ́ pẹ̀lú nọ́mbà fóònù rẹ.",
     con_signin_session: "Àkókò ìjókòó parí lẹ́yìn ìṣẹ́jú 20 tí kò sí ìṣiṣẹ́.",
+    con_pwd_forgot_link: "Ṣé o gbàgbé ọ̀rọ̀ ìpamọ́?",
+    con_pwd_title: "Tún ọ̀rọ̀ ìpamọ́ rẹ ṣe",
+    con_pwd_sub: "Tẹ orúkọ ìjọba console rẹ. A óo ránṣẹ́ koodu nọ́mbà mẹ́fà sí ímeèlì ètò rẹ — nínú ìfihàn, ka á nínú àpótí ìfihàn.",
+    con_pwd_username: "Orúkọ ìjọba",
+    con_pwd_send_code: "Rán mi ní koodu",
+    con_pwd_sending: "Ń ránṣẹ́…",
+    con_pwd_code_sub: "Tẹ koodu nọ́mbà mẹ́fà tí a ránṣẹ́ sí ímeèlì ètò rẹ. Ó ń parí ní ìṣẹ́jú márùn-ún.",
+    con_pwd_code: "Koodu nọ́mbà mẹ́fà",
+    con_pwd_new: "Ọ̀rọ̀ ìpamọ́ tuntun",
+    con_pwd_confirm: "Jẹ́rìí ọ̀rọ̀ ìpamọ́ tuntun",
+    con_pwd_set: "Ṣe ọ̀rọ̀ ìpamọ́ tuntun",
+    con_pwd_min: "Ó kéré tán ó jẹ́ àmì mẹ́jọ.",
+    con_pwd_mismatch: "Àwọn ọ̀rọ̀ ìpamọ́ tuntun kò báramu.",
+    con_pwd_done_title: "Ọ̀rọ̀ ìpamọ́ ti ṣetán",
+    con_pwd_done_body: "Ọ̀rọ̀ ìpamọ́ rẹ ti ṣetán. Wọlé pẹ̀lú rẹ̀ bí ìṣe.",
+    con_pwd_back: "Padà sí ìwọlé",
+    con_pwd_outbox: "Ka koodu náà nínú àpótí ìfihàn",
+    con_pwd_err_send: "A kò lè rán koodu. Jọ̀wọ́ tún gbìyànjú.",
+    con_pwd_err_reset: "A kò lè ṣe ọ̀rọ̀ ìpamọ́ tuntun rẹ. Jọ̀wọ́ tún gbìyànjú.",
     con_rolegate_title: "Kò sí fún iṣẹ́ rẹ",
     con_rolegate_body: "{screen} kò jẹ́ ohun tí iṣẹ́ rẹ lè ṣí — o wọlé bí {name} ({role}). A kò kó ohunkóhun, nítorí náà kò sí ojú ìwòyí tí kò parí lẹ́yìn ìfiránṣẹ́ yìí.",
     con_rolegate_body_anon: "{screen} kò jẹ́ ohun tí iṣẹ́ rẹ lè ṣí. A kò kó ohunkóhun, nítorí náà kò sí ojú ìwòyí tí kò parí lẹ́yìn ìfiránṣẹ́ yìí.",
@@ -5316,6 +5636,12 @@ export const STRINGS: Record<Lang, Strings> = {
     con_adm_days_ago: "Ọjọ́ {days} sẹ́yìn",
     con_adm_settings_sub: "Ẹni tí ó lè ṣiṣẹ́ ní ipò {name}, àti àwọn àlàyé tí ó pinnu bí a ṣe ń kó owó jọ.",
     con_adm_roles_readonly: "Àwọn ipa jẹ́ kíkà nìkan níbí — èyí ni àkójọ ẹni tí ó lè ṣe ohun tí; kò lè fún tàbí yí ipa padà.",
+    con_pwd_change_title: "Yí ọ̀rọ̀ ìpamọ́ rẹ padà",
+    con_pwd_change_sub: "Ọ̀rọ̀ ìpamọ́ rẹ ni ó ń wọ ọ́ wọlé sí console àti console adámì ètò.",
+    con_pwd_current: "Ọ̀rọ̀ ìpamọ́ lọ́wọ́lọ́wọ́",
+    con_pwd_change_btn: "Yí ọ̀rọ̀ ìpamọ́ padà",
+    con_pwd_changed: "Ọ̀rọ̀ ìpamọ́ rẹ ti yí padà.",
+    con_pwd_err_change: "A kò lè yí ọ̀rọ̀ ìpamọ́ rẹ padà. Ṣàyẹ̀wò ọ̀rọ̀ ìpamọ́ lọ́wọ́lọ́wọ́ rẹ kí o sì tún gbìyànjú.",
     con_adm_deduction_code: "Kóòdù ìyọkúrò",
     con_adm_code_note: "A ń sọ ọ́ ní gbogbo ìlà ìṣètò",
     con_adm_cutoff: "Ọjọ́ ìkẹyìn owó oṣù",
@@ -5411,6 +5737,15 @@ export const STRINGS: Record<Lang, Strings> = {
     con_as_decline: "Kọ̀",
     con_as_say_why: "Sọ ìdí ní àkọ́kọ́ — ìpinnu tí kò ní ìdí lórí àkọsílẹ̀ ni ẹni tí olùṣọ́ ẹ̀tọ́ yóò béèrè nípa rẹ̀.",
     con_as_ask_more_note: "Bíbèèrè sí i kò sí nínú ìdánwò yìí: a kò ní sọ fún ìdílé náà, wọn kò sì ní ní ìmọ̀ràn ìgbé sókè tuntun fún ohun tí a béèrè fún. Fọwọ́ sí tàbí kọ̀ ní ìpò rẹ̀, pẹ̀lú ìdí kan.",
+    con_ben2_kind_death: "Owó ẹni tí ó kú",
+    con_ben2_kind_accident: "Owó ìjàǹbá",
+    con_ben2_kind_sickness: "Owó àìsàn",
+    con_ben2_kind_disability: "Owó àìlera",
+    con_ben2_kind_funeral_advance: "Owó ìsìnkú níwájú",
+    con_ben2_amount: "Iye owó",
+    con_ben2_less_advance: "Yọ owó ìsìnkú tí a ti san",
+    con_ben2_payable: "Ohun tí a ó san",
+    con_ben2_amount_note: "Láti inú òfin ètò náà — iye náà da lórí ìpele ọmọ ẹgbẹ́, kì í ṣe lórí ọ̀gá.",
     con_as_send_money: "FI OWÓ RÁNṢẸ́",
     con_as_approved_note: "A ti fọwọ́ sí. Àwọn iṣẹ́ ni ó ń fi ránṣẹ́ — kì í ṣe ẹni tí ó fọwọ́ sí i, èyí tí dátà náà ń mú bí ìbòjú yìí.",
     con_as_pay_body: "{amount} sí àkántì tí ó wà lórí àkọsílẹ̀ ọmọ ẹgbẹ́. A ń béèrè NIBSS ní àkọ́kọ́ pé àkántì ta ni èyí, orúkọ tí ó bá padà ni a óò fi pamọ́ — èyí ni ohun tí ó ń mú nọ́mbà tí a yí padà.",
@@ -5494,6 +5829,7 @@ export const STRINGS: Record<Lang, Strings> = {
     con_out_nothing_email: "Kò sí ímeèlù òṣìṣẹ́ síbẹ̀. Fọwọ́ sí batch kan, gba fáìlì ìpadàbọ̀, tàbí dabaa àtúnṣe ìṣòro, ìmeèlù náà yóò dé níbí.",
     con_out_nothing_sms: "Kò sí SMS ọmọ ẹgbẹ́ síbẹ̀. Forúkọsílẹ̀ ọmọ ẹgbẹ́ kan, yọ ọ̀kan kúrò nínú ìṣètò, tàbí fi kóòdù ìwọlé ránṣẹ́ sí ọmọ ẹgbẹ́ kan, SMS náà yóò dé níbí.",
     con_out_tpl_otp: "Kóòdù ìwọlé",
+    con_out_tpl_pwdreset: "Koodu àtúnṣe ọ̀rọ̀ ìpamọ́",
     con_out_tpl_return: "Fáìlì ìpadàbọ̀ ti dé",
     con_out_tpl_exc: "Ìṣòro ń dúró",
     con_out_tpl_auth: "A ti fọwọ́ sí batch",
@@ -5632,6 +5968,11 @@ export const STRINGS: Record<Lang, Strings> = {
     adm_tab_cases: "Ẹjọ́",
     adm_tab_more: "Òmíràn",
     adm_signin_title: "Alábòójútó ètò",
+    adm_pwd_reset_btn: "Tún ọ̀rọ̀ ìpamọ́ ṣe",
+    adm_pwd_reset_for: "Tún ọ̀rọ̀ ìpamọ́ ṣe fún {name}",
+    adm_pwd_reset_sub: "Ṣe ọ̀rọ̀ ìpamọ́ tuntun fún òṣìṣẹ́ yìí. Wọn yóò nílò rẹ̀ nígbà tí wọn bá wọlé lẹ́ẹ̀kan sí i — sọ fún wọn ohun tí ó jẹ́.",
+    adm_pwd_reset_done: "A tún ọ̀rọ̀ ìpamọ́ ṣe fún {name}.",
+    adm_pwd_err_reset: "A kò lè tún ọ̀rọ̀ ìpamọ́ yẹn ṣe. Jọ̀wọ́ tún gbìyànjú.",
     adm_screen_fallback: "Ojú-ìwé yìí",
     adm_home_fallback_dashboard: "Dáṣíbọ́ọ̀dù",
     adm_home_fallback_console: "Kọ́nsọ́ọ̀lù onígbọ̀wọ́",
@@ -5641,6 +5982,17 @@ export const STRINGS: Record<Lang, Strings> = {
     adm_select_mda: "Yan MDA tí a ń bójútó",
     adm_more_screens: "Àwọn ojú-ìwé míràn",
     adm_more_joining: "Àtúnyẹ̀wò dídara pọ̀",
+    adm_ben2_title: "Iye owó ìsan",
+    adm_ben2_sub: "Ohun tí owó kọ̀ọ̀kan ń san, ní ìpele. Yí ọ̀kan padà níbí, ọmọ ẹgbẹ́ àti ọ̀gá yóò rí iye tuntun nígbà tí wọ́n bá tún wọlé — kò sí àtúnṣe.",
+    adm_ben2_flat: "Owó ìsìnkú níwájú (kan)",
+    adm_ben2_tier: "{contribution} lọ́sù",
+    adm_ben2_save: "Fi iye pamọ́",
+    adm_ben2_saved: "A ti fi iye pamọ́ — ọmọ ẹgbẹ́ àti ọ̀gá yóò rí àwọn nọ́mbà tuntun nígbà tí wọ́n bá tún wọlé.",
+    adm_ben2_note_label: "Kí ló dé tí èyí ń yípadà?",
+    adm_ben2_note_ph: "àpẹẹrẹ: Àtúnyẹ̀wò ìṣirò, Oṣù Kínní 2027",
+    adm_ben2_history: "Ìtàn àwọn àyípadà",
+    adm_ben2_history_empty: "Kò sí àyípadà síbẹ̀ — àwọn iye wọ̀nyí ni ètò náà bẹ̀rẹ̀ pẹ̀lú.",
+    adm_ben2_readonly: "Olùṣàkóso ètò náà (Ibrahim) ni ó ń ṣètò àwọn iye wọ̀nyí. O lè kà wọ́n níbí.",
     // i18n part 2 — leftovers
     mw_a_month: "lóṣooṣù",
     mw_placeholder_spouse: "Ọkọ/aya",
@@ -5659,7 +6011,7 @@ export const STRINGS: Record<Lang, Strings> = {
     signin_sub: "Jiri nke ọ bụla i nwere.",
     google: "Jiri Google gaa n'ihu",
     phone_btn: "Jiri nọmba ekwentị m",
-    bene_title: "Rịọ ego maka onye nwụrụ anwụ",
+    bene_title: "Rịọ ego",
     bene_sub: "Akaụntụ adịghị mkpa. Ị chọrọ CSP-ID ha.",
     hr_title: "Abụ m onye ọrụ HR",
     hr_sub: "Jiri email MDA gị banye",
@@ -5770,7 +6122,7 @@ export const STRINGS: Record<Lang, Strings> = {
     new_total: "Nchikota ọnwa ọhụrụ",
     new_total_sub: "₦2,500 atụmatụ onye ọrụ kwa ọnwa, site na Ọktoba.",
     language: "ASỤSỤ",
-    bene_page_title: "Ịrịọ ego maka onye nwụrụ anwụ",
+    bene_page_title: "Ịrịọ ego",
     bene_page_sub: "Ị chọghị akaụntụ ma ọ bụ ekwentị ha. Anyị ga-elele aha gị n'ime ndị ha kpọrọ.",
     their_id: "CSP-ID HA MA Ọ BỤ NỌMBA ỌRỤ",
     your_number: "NỌMBA EKWENTỊ GỊ",
@@ -5780,8 +6132,8 @@ export const STRINGS: Record<Lang, Strings> = {
     acc_q: ["Onye merụrụ ahụ?", "Kedu mgbe o mere?", "Ebee o mere?", "Onye ọ bụla nọ n'ụlọ ọgwụ ugbu a?"],
     acc_o: [["Mụ onwe m", "Di/nwunye m", "Nwa m"], ["Taa", "Ụnyaahụ", "N'izu a"], ["N'okporo ụzọ", "N'ọrụ", "N'ụlọ", "Ebe ọzọ"], ["Ee, ugbu a", "A gwọrọ ya hapụ ya", "Ọ dịghị ụlọ ọgwụ"]],
     acc_send: "Zipụ akụkọ",
-    cl_q: ["Gịnị mere?", "Onye ka ị na-arịọ maka ya?", "Zitere anyị akwụkwọ anọ", "Lelee ma ọ ziri ezi", "Anataala arịrịọ gị"],
-    cl_h: ["Akwụkwọ ndị a bụ otu maka ezinaụlọ niile.", "Ị nwere ike ịkọ maka onwe gị ma ọ bụ maka onye so na mmemme nwụrụ.", "Sepụta foto nke ọ bụla. Ndị ọzọ nwere ike bịa emesịa.", "Ozugbo i zipụrụ ya, nzọụkwụ nwere oge, enweghị ike ịgbanwe ya.", "Nọmba BEN-2026-0091"],
+    cl_q: ["Gịnị mere?", "Onye ka ị na-arịọ maka ya?", "Zitere anyị akwụkwọ", "Lelee ma ọ ziri ezi", "Anataala arịrịọ gị"],
+    cl_h: ["Họrọ ihe mere. Akwụkwọ na ego dabere na atụmatụ gị.", "Ị nwere ike ịkọ maka onwe gị ma ọ bụ maka onye so na mmemme nwụrụ.", "Sepụta foto nke ọ bụla. Ndị ọzọ nwere ike bịa emesịa.", "Ozugbo i zipụrụ ya, nzọụkwụ nwere oge, enweghị ike ịgbanwe ya.", "Nọmba BEN-2026-0091"],
     cl_o: [["Mmadụ nwụrụ"], ["Mụ onwe m", "Di/nwunye m", "Onye so na mmemme nwụrụ"]],
     cl_cta: ["Ọzọ", "Ọzọ", "Ha dị njikere", "Zipụ arịrịọ m", "Soro nke a"],
     sched: ["Nchedo ndụ", "Nchedo ihe mberede", "Nkwarụ na-adigide", "Nkwarụ nwa oge", "Ụgwọ ụlọ ọgwụ mberede", "Ịkwụ ụgwọ uru ezinaụlọ mbụ", "Agụmakwụkwọ ụmụaka"],
@@ -5850,7 +6202,12 @@ export const STRINGS: Record<Lang, Strings> = {
     doc_burial_permit: "Ikike olili",
     doc_medical_report: "Akụkọ ahụike",
     doc_police_report: "Akụkọ ndị uwe ojii",
+    doc_death_notification: "Ọkwa ọnwụ site n'ụlọ ọgwụ ma ọ bụ dọkịta",
     doc_specialist_assessment: "Ntụle onye ọkachamara",
+    doc_admission_records: "Ndekọ nnabata n'ụlọ ọgwụ",
+    doc_disability_report: "Akụkọ dọkịta na-egosi nkwarụ na-adịgide",
+    doc_hospital_report: "Akụkọ ụlọ ọgwụ",
+    doc_medical_bills: "Ụgwọ ụlọ ọgwụ",
     doc_add: "Tinye",
     doc_replace: "Dochie",
     doc_sending: "A na-ezipụ…",
@@ -5996,6 +6353,26 @@ export const STRINGS: Record<Lang, Strings> = {
     mw_note_officer_none: "A na-agụ ha ugbu a.",
     mw_note_sms: "A ga-agwa gị site na SMS na ebe a, na {lang}.",
     mw_note_paid: "A ga-akwụ ya na akaụntụ dị na ndekọ gị, ọ bụghị onye nkwado.",
+    // Benefit requests, five cover types (Dec 2026) — amounts come from the API, never from these strings.
+    mw_ben2_kind_death: "Onye nwụrụ anwụ",
+    mw_ben2_kind_accident: "Ihe mberede mere",
+    mw_ben2_kind_sickness: "Ọrịa siri ike",
+    mw_ben2_kind_disability: "Nkwarụ na-adịgide adịgide",
+    mw_ben2_kind_funeral_advance: "Achọrọ ego olili",
+    mw_ben2_type_death: "Ego ọnwụ",
+    mw_ben2_type_accident: "Ego ihe mberede",
+    mw_ben2_type_sickness: "Ego ọrịa",
+    mw_ben2_type_disability: "Ego nkwarụ",
+    mw_ben2_type_funeral_advance: "Ego olili",
+    mw_ben2_who_sub_self: "Ị na-akọ maka onwe gị.",
+    mw_ben2_who_sub_family: "Ị nwere ike ịkọ dị ka nwunye ma ọ bụ di ha, ma ọ bụ dị ka onye ha kpọrọ aha.",
+    mw_ben2_amount_label: "Ego ole",
+    mw_ben2_amount_line: "{type}: {amount} maka atụmatụ gị.",
+    mw_ben2_funeral_note: "A ga-akwụ ya ọsọ ọsọ maka olili, a ga-ewepụkwa ya n'ego ezinaụlọ mgbe a kwụrụ ego ọnwụ.",
+    mw_ben2_amounts_error: "Anyị enweghị ike ibudata ego ndị ahụ. Lelee njikọ gị ma nwaa ọzọ.",
+    mw_ben2_track_sub: "Arịrịọ {type}. Ọ dịghị ihe achọrọ n'aka gị.",
+    mw_ben2_track_sub_death: "Akụkụ mbụ nke ego ezinaụlọ, {amount}. Ọ dịghị ihe achọrọ n'aka gị.",
+    mw_ben2_note_docs: "A gụọla akwụkwọ {type} ma nabata ha.",
     mw_documents: "AKWỤKWỌ",
     mw_received_badge: "ANATALA",
     mw_waiting_badge: "NA-ECHERE",
@@ -6033,7 +6410,7 @@ export const STRINGS: Record<Lang, Strings> = {
     mw_phone_ussd_title: "USSD na WhatsApp ndabere",
     mw_phone_ussd_body: "*347*55# na-arụ ọrụ na-enweghị data ma ọlị.",
     mw_nav_join: "Sonye ma ọ bụ kwado",
-    mw_nav_kin: "Rịọ ego maka onye nwụrụ anwụ",
+    mw_nav_kin: "Rịọ ego",
     mw_nav_dashboard: "Desktọpụ",
     mw_nav_benefits: "Nkọwa uru",
     mw_nav_card: "Kaadị nchebe",
@@ -6067,6 +6444,17 @@ export const STRINGS: Record<Lang, Strings> = {
     ph_case_no_api: "Ụdị a enweghị adreesị API, ya mere enweghị arịrịọ uru iji tinye akwụkwọ na ya. Tọọ CSP_API_URL ma wughachi ya.",
     ph_case_send_first: "Zipụ akwụkwọ tupu ị mechie.",
     ph_case_step: "{step} n'ime {total}",
+    ph_ben2_amount_label: "Uru maka arịrịọ a",
+    ph_ben2_amounts_error: "Anyị enweghị ike ibu ego uru ahụ. Ị ka nwere ike izipu akwụkwọ — ego dị na okwu gị si n'ụlọ ọrụ abịa.",
+    ph_ben2_claim_sub: "Maka onwe gị, ma ọ bụ maka onye ị hụrụ n'anya",
+    ph_ben2_funeral_note: "A na-akwụ ya ọsọ ọsọ maka olili. A ga-ewepụ ya n'uru ezinaụlọ mgbe uru ọnwụ kwụsịrị.",
+    ph_ben2_kind_accident: "Ihe mberede",
+    ph_ben2_kind_death: "Onye nwụrụ anwụ",
+    ph_ben2_kind_disability: "Nkwarụ na-adịgide",
+    ph_ben2_kind_funeral_advance: "Ego olili tupu oge",
+    ph_ben2_kind_sickness: "Ọrịa siri ike",
+    ph_ben2_track_sub: "Anyị ga-enyocha ya ma gwa gị n'ọkwa ọ bụla.",
+    ph_ben2_who_self_h: "Arịrịọ a bụ maka onwe gị.",
     ph_contrib_empty: "Ọ dịghị ihe ọzọ. Mwepụ mbụ ga-apụta ebe a mgbe ọ bịara.",
     ph_contrib_mandate_from: "Site na {date}.",
     ph_contrib_mandate_kicker: "IWU MWEPỤ",
@@ -6291,6 +6679,25 @@ export const STRINGS: Record<Lang, Strings> = {
     con_signin_continue: "Gaa nʼihu ịbanye",
     con_signin_footer: "Nke a bụ maka ndị ọrụ na-ahụ maka atụmatụ maka onye ọrụ. Ọ bụrụ na ị bụ onye otu nʼonwe gị, jiri nọmba ekwentị gị banye na ngwa otu.",
     con_signin_session: "Oge na-agwụ mgbe nkeji 20 na-enweghị ọrụ.",
+    con_pwd_forgot_link: "Ị chefuru okwuntughe?",
+    con_pwd_title: "Tọgharịa okwuntughe gị",
+    con_pwd_sub: "Tinye aha njirimara console gị. Anyị ga-eziga koodu ọnụọgụgụ isii na email atụmatụ gị — na demo, gụọ ya na igbe demo.",
+    con_pwd_username: "Aha njirimara",
+    con_pwd_send_code: "Zitere m koodu",
+    con_pwd_sending: "Na-eziga…",
+    con_pwd_code_sub: "Tinye koodu ọnụọgụgụ isii anyị zitere na email atụmatụ gị. Ọ na-agwụ n'ime nkeji 5.",
+    con_pwd_code: "Koodu ọnụọgụgụ isii",
+    con_pwd_new: "Okwuntughe ọhụrụ",
+    con_pwd_confirm: "Kwenye okwuntughe ọhụrụ",
+    con_pwd_set: "Tọọ okwuntughe ọhụrụ",
+    con_pwd_min: "Opekata mpe mkpụrụedemede 8.",
+    con_pwd_mismatch: "Okwuntughe ọhụrụ adabaghị.",
+    con_pwd_done_title: "Edebere okwuntughe",
+    con_pwd_done_body: "Edebere okwuntughe gị. Jiri ya banye dị ka ọ dị.",
+    con_pwd_back: "Laghachi na nbanye",
+    con_pwd_outbox: "Gụọ koodu na igbe demo",
+    con_pwd_err_send: "Anyị enweghị ike izipu koodu. Biko nwaa ọzọ.",
+    con_pwd_err_reset: "Anyị enweghị ike ịtọ okwuntughe ọhụrụ gị. Biko nwaa ọzọ.",
     con_rolegate_title: "Adịghị maka ọrụ gị",
     con_rolegate_body: "{screen} abụghị ihe ọrụ gị nwere ike imeghe — ị banyere dị ka {name} ({role}). Ebugotaghị ihe ọ bụla maka ya, yabụ enweghị ihu ọkara nʼazụ ozi a.",
     con_rolegate_body_anon: "{screen} abụghị ihe ọrụ gị nwere ike imeghe. Ebugotaghị ihe ọ bụla maka ya, yabụ enweghị ihu ọkara nʼazụ ozi a.",
@@ -6716,6 +7123,12 @@ export const STRINGS: Record<Lang, Strings> = {
     con_adm_days_ago: "Ụbọchị {days} gara aga",
     con_adm_settings_sub: "Onye nwere ike ime ihe nʼaha {name}, na nkọwa ndị na-ekpebi otu esi anakọta ego.",
     con_adm_roles_readonly: "Ọrụ bụ ịgụ naanị ebe a — nke a na-edepụta onye nwere ike ime ihe; ọ nweghị ike inye ma ọ bụ gbanwee ọrụ.",
+    con_pwd_change_title: "Gbanwee okwuntughe gị",
+    con_pwd_change_sub: "Okwuntughe gị na-abanye gị na console na console nchịkwa atụmatụ.",
+    con_pwd_current: "Okwuntughe dị ugbu a",
+    con_pwd_change_btn: "Gbanwee okwuntughe",
+    con_pwd_changed: "Agbanweela okwuntughe gị.",
+    con_pwd_err_change: "Anyị enweghị ike ịgbanwe okwuntughe gị. Lelee okwuntughe gị dị ugbu a wee nwaa ọzọ.",
     con_adm_deduction_code: "Koodu mwepụ",
     con_adm_code_note: "A na-ekwu ya na ahịrị ọ bụla nke usoro",
     con_adm_cutoff: "Ngwụcha ụgwọ ọnwa",
@@ -6811,6 +7224,15 @@ export const STRINGS: Record<Lang, Strings> = {
     con_as_decline: "Jụ",
     con_as_say_why: "Buru ụzọ kwuo ihe kpatara ya — mkpebi na-enweghị ihe kpatara na ndekọ bụ nke onye ombudsman na-ajụ maka ya.",
     con_as_ask_more_note: "Ịrịọ maka ọzọ adịghị na ngosi a: agaghị agwa ezinụlọ ahụ, ha agaghịkwa enwe mkpali bulite ọhụrụ maka ihe a rịọrọ. Kwado ma ọ bụ jụ kama, na ihe kpatara ya.",
+    con_ben2_kind_death: "Ego onye nwụrụ anwụ",
+    con_ben2_kind_accident: "Ego ihe mberede",
+    con_ben2_kind_sickness: "Ego ọrịa",
+    con_ben2_kind_disability: "Ego nkwarụ",
+    con_ben2_kind_funeral_advance: "Ego olili ozu n'ihu",
+    con_ben2_amount: "Ego ole",
+    con_ben2_less_advance: "Wepụ ego olili ozu akwụgoro",
+    con_ben2_payable: "Ego a ga-akwụ",
+    con_ben2_amount_note: "Site n'iwu atụmatụ — ego ahụ dabere n'ọkwa onye otu, ọ bụghị n'onye ọrụ.",
     con_as_send_money: "ZIGARA EGO AHỤ",
     con_as_approved_note: "Akwadoro. Ọrụ na-eziga ya — ọ bụghịkwa onye kwadoro ya, nke nchekwa data na-ejide dị ka ihuenyo a.",
     con_as_pay_body: "{amount} gaa na akaụntụ dị na ndekọ onye otu. A na-ajụ NIBSS onye akaụntụ a bụ na mbụ, aha ọ na-eweghachi bụ ihe a na-echekwa — nke ahụ bụ ihe na-ejide ọnụọgụ agbanwere.",
@@ -6894,6 +7316,7 @@ export const STRINGS: Record<Lang, Strings> = {
     con_out_nothing_email: "Enwebeghị email onye ọrụ. Kwado batch, nata faịlụ nlọghachi, ma ọ bụ tụpụta ndozi nsogbu, email ahụ ga-abata ebe a.",
     con_out_nothing_sms: "Enwebeghị SMS onye otu. Debanye aha onye otu, wepụ otu na usoro, ma ọ bụ zigara onye otu koodu nbanye, SMS ahụ ga-abata ebe a.",
     con_out_tpl_otp: "Koodu nbanye",
+    con_out_tpl_pwdreset: "Koodu ịtọgharịa okwuntughe",
     con_out_tpl_return: "Faịlụ nlọghachi abịala",
     con_out_tpl_exc: "Nsogbu na-echere",
     con_out_tpl_auth: "Akwadoro batch",
@@ -7032,6 +7455,11 @@ export const STRINGS: Record<Lang, Strings> = {
     adm_tab_cases: "Okwu",
     adm_tab_more: "Ọzọ",
     adm_signin_title: "Onye nchịkwa atụmatụ",
+    adm_pwd_reset_btn: "Tọgharịa okwuntughe",
+    adm_pwd_reset_for: "Tọgharịa okwuntughe maka {name}",
+    adm_pwd_reset_sub: "Tọọ okwuntughe ọhụrụ maka onye ọrụ a. Ha ga-achọ ya oge ọzọ ha ga-abanye — gwa ha ihe ọ bụ.",
+    adm_pwd_reset_done: "Atọgharịala okwuntughe maka {name}.",
+    adm_pwd_err_reset: "Anyị enweghị ike ịtọgharịa okwuntughe ahụ. Biko nwaa ọzọ.",
     adm_screen_fallback: "Ihuenyo a",
     adm_home_fallback_dashboard: "Dashbọọdụ",
     adm_home_fallback_console: "Kọnsụl onye nkwado",
@@ -7041,6 +7469,17 @@ export const STRINGS: Record<Lang, Strings> = {
     adm_select_mda: "Họrọ MDA a na-elekọta",
     adm_more_screens: "Ihuenyo ndị ọzọ",
     adm_more_joining: "Nyocha isonyere",
+    adm_ben2_title: "Ego ole a ga-akwụ",
+    adm_ben2_sub: "Ihe uru ọ bụla na-akwụ, site n'ọkwa. Gbanwee otu ebe a, ndị otu na ndị ọrụ ga-ahụ ego ọhụrụ na ntinye ọzọ — enweghị mbugharị ọzọ.",
+    adm_ben2_flat: "Ego olili ozu n'ihu (otu)",
+    adm_ben2_tier: "{contribution} n'ọnwa",
+    adm_ben2_save: "Chekwaa ego",
+    adm_ben2_saved: "Echekwara ego — ndị otu na ndị ọrụ ga-ahụ ọnụọgụ ọhụrụ na ntinye ọzọ.",
+    adm_ben2_note_label: "Gịnị mere nke a ji agbanwe?",
+    adm_ben2_note_ph: "dịka: Nyocha mkpuchi, Jenụwarị 2027",
+    adm_ben2_history: "Akụkọ mgbanwe",
+    adm_ben2_history_empty: "Enweghị mgbanwe ọ bụla — ndị a bụ ego atụmatụ ahụ ji malite.",
+    adm_ben2_readonly: "Onye nchịkwa atụmatụ (Ibrahim) na-edobe ego ndị a. Ị nwere ike ịgụ ha ebe a.",
     // i18n part 2 — leftovers
     mw_a_month: "kwa ọnwa",
     mw_placeholder_spouse: "Di/nwunye",
@@ -7059,7 +7498,7 @@ export const STRINGS: Record<Lang, Strings> = {
     signin_sub: "Use any one wey you get.",
     google: "Use Google",
     phone_btn: "I go use my phone number",
-    bene_title: "Request benefit for person wey don die",
+    bene_title: "Request benefit",
     bene_sub: "You no need account. You need their CSP-ID.",
     hr_title: "I be HR officer",
     hr_sub: "Enta with your MDA email",
@@ -7170,7 +7609,7 @@ export const STRINGS: Record<Lang, Strings> = {
     new_total: "New total every month",
     new_total_sub: "₦2,500 every month for di employer plan, from October.",
     language: "LANGUAGE",
-    bene_page_title: "Requesting benefit for person wey don die",
+    bene_page_title: "Requesting benefit",
     bene_page_sub: "You no need account or their phone. We go check your name against di people dem name.",
     their_id: "THEIR CSP-ID OR SERVICE NUMBER",
     your_number: "YOUR PHONE NUMBER",
@@ -7180,8 +7619,8 @@ export const STRINGS: Record<Lang, Strings> = {
     acc_q: ["Who injure?", "When e happen?", "Where e happen?", "Anybody dey hospital now?"],
     acc_o: [["Na me", "My husband/wife", "My pikin"], ["Today", "Yesterday", "Earlier dis week"], ["For road", "For work", "For house", "Somewhere else"], ["Yes, right now", "Dem treat and discharge", "No hospital"]],
     acc_send: "Send di report",
-    cl_q: ["Wetin happen?", "Who you dey request benefit for?", "Send us four papers", "Check say dis one correct", "Your benefit request don enta"],
-    cl_h: ["Di papers na di same for every family.", "You can report for yourself or for member wey don die.", "Snap each one. Di rest you can add later.", "Once you send am, di stages get time stamp and nobody can change am.", "Reference BEN-2026-0091"],
+    cl_q: ["Wetin happen?", "Who you dey request benefit for?", "Send us di papers", "Check say dis one correct", "Your benefit request don enta"],
+    cl_h: ["Choose wetin happen. Di papers and di amount depend on your plan.", "You can report for yourself or for member wey don die.", "Snap each one. Di rest you can add later.", "Once you send am, di stages get time stamp and nobody can change am.", "Reference BEN-2026-0091"],
     cl_o: [["Person don die"], ["Myself", "My husband/wife", "Member wey don die"]],
     cl_cta: ["Next", "Next", "Dem ready", "Send my benefit request", "Track dis request"],
     sched: ["Life cover", "Accident cover", "Permanent disability", "Temporary disability", "Accident hospital bills", "First benefit payment", "Children school"],
@@ -7250,7 +7689,12 @@ export const STRINGS: Record<Lang, Strings> = {
     doc_burial_permit: "Burial permit",
     doc_medical_report: "Medical report",
     doc_police_report: "Police report",
+    doc_death_notification: "Hospital or medical notification of death",
     doc_specialist_assessment: "Specialist assessment",
+    doc_admission_records: "Admission records",
+    doc_disability_report: "Medical report wey confirm permanent total disability",
+    doc_hospital_report: "Hospital report",
+    doc_medical_bills: "Hospital bills",
     doc_add: "Add am",
     doc_replace: "Change am",
     doc_sending: "E dey send am…",
@@ -7396,6 +7840,26 @@ export const STRINGS: Record<Lang, Strings> = {
     mw_note_officer_none: "Dem dey read am now.",
     mw_note_sms: "Dem go tell you by SMS and here, for {lang}.",
     mw_note_paid: "Dem go pay am to di account for your record, no be to di sponsor.",
+    // Benefit requests, five cover types (Dec 2026) — amounts come from the API, never from these strings.
+    mw_ben2_kind_death: "Somebody don die",
+    mw_ben2_kind_accident: "Accident happen",
+    mw_ben2_kind_sickness: "Serious sickness",
+    mw_ben2_kind_disability: "Permanent disability",
+    mw_ben2_kind_funeral_advance: "We need funeral advance",
+    mw_ben2_type_death: "Death benefit",
+    mw_ben2_type_accident: "Accident benefit",
+    mw_ben2_type_sickness: "Sickness benefit",
+    mw_ben2_type_disability: "Disability benefit",
+    mw_ben2_type_funeral_advance: "Funeral advance",
+    mw_ben2_who_sub_self: "You dey report for yourself.",
+    mw_ben2_who_sub_family: "You fit report as their husband or wife, or as person dem name.",
+    mw_ben2_amount_label: "Amount",
+    mw_ben2_amount_line: "{type}: {amount} for your plan.",
+    mw_ben2_funeral_note: "Dem go pay am quick for di burial, and dem go comot am from di family benefit when dem pay di death benefit.",
+    mw_ben2_amounts_error: "We no fit load di benefit amounts. Check your connection and try again.",
+    mw_ben2_track_sub: "{type} request. Nothing needed from you.",
+    mw_ben2_track_sub_death: "First part of di family benefit, {amount}. Nothing needed from you.",
+    mw_ben2_note_docs: "Dem don read {type} papers and accept dem.",
     mw_documents: "DOCUMENTS",
     mw_received_badge: "E DON COME",
     mw_waiting_badge: "E DEY WAIT",
@@ -7433,7 +7897,7 @@ export const STRINGS: Record<Lang, Strings> = {
     mw_phone_ussd_title: "USSD and WhatsApp fallback",
     mw_phone_ussd_body: "*347*55# dey work with no data at all.",
     mw_nav_join: "Join or verify",
-    mw_nav_kin: "Request benefit for person wey die",
+    mw_nav_kin: "Request benefit",
     mw_nav_dashboard: "Dashboard",
     mw_nav_benefits: "Benefit detail",
     mw_nav_card: "Protection card",
@@ -7467,6 +7931,17 @@ export const STRINGS: Record<Lang, Strings> = {
     ph_case_no_api: "Dis build no get API address, so no benefit request to attach papers to. Set CSP_API_URL and rebuild.",
     ph_case_send_first: "Send di papers before you finish.",
     ph_case_step: "{step} of {total}",
+    ph_ben2_amount_label: "Benefit for dis request",
+    ph_ben2_amounts_error: "We no fit load di benefit amounts. You fit still send di papers — di amount for your case go come from office.",
+    ph_ben2_claim_sub: "For yourself, or for pesin wey you care for",
+    ph_ben2_funeral_note: "Dem go pay am quick for burial. Dem go comot am from family benefit wen death benefit settle.",
+    ph_ben2_kind_accident: "Accident",
+    ph_ben2_kind_death: "Somebody don die",
+    ph_ben2_kind_disability: "Permanent disability",
+    ph_ben2_kind_funeral_advance: "Funeral advance",
+    ph_ben2_kind_sickness: "Serious sickness",
+    ph_ben2_track_sub: "We go check am and let you know for each stage.",
+    ph_ben2_who_self_h: "Dis request na for yourself.",
     ph_contrib_empty: "Nothing yet. Di first deduction go show here when e arrive.",
     ph_contrib_mandate_from: "From {date}.",
     ph_contrib_mandate_kicker: "DEDUCTION MANDATE",
@@ -7691,6 +8166,25 @@ export const STRINGS: Record<Lang, Strings> = {
     con_signin_continue: "Continue to sign in",
     con_signin_footer: "Dis one na for staff wey dey run di scheme for employer. If you be member yourself, sign in for member app with your phone number.",
     con_signin_session: "Sessions dey end after 20 minutes idle.",
+    con_pwd_forgot_link: "You forget your password?",
+    con_pwd_title: "Reset your password",
+    con_pwd_sub: "Enter your console username. We go send 6-digit code to your scheme email — for demo, read am for demo outbox.",
+    con_pwd_username: "Username",
+    con_pwd_send_code: "Send me code",
+    con_pwd_sending: "Sending…",
+    con_pwd_code_sub: "Enter the 6-digit code we send to your scheme email. E go expire in 5 minutes.",
+    con_pwd_code: "6-digit code",
+    con_pwd_new: "New password",
+    con_pwd_confirm: "Confirm new password",
+    con_pwd_set: "Set new password",
+    con_pwd_min: "At least 8 characters.",
+    con_pwd_mismatch: "The new passwords no match.",
+    con_pwd_done_title: "Password don set",
+    con_pwd_done_body: "Your password don set. Sign in with am as usual.",
+    con_pwd_back: "Go back to sign in",
+    con_pwd_outbox: "Read the code for demo outbox",
+    con_pwd_err_send: "We no fit send code. Try again.",
+    con_pwd_err_reset: "We no fit set your new password. Try again.",
     con_rolegate_title: "E no dey for your role",
     con_rolegate_body: "{screen} no be something your role fit open — you sign in as {name} ({role}). Dem no load anything for am, so no half-filled screen dey behind dis message.",
     con_rolegate_body_anon: "{screen} no be something your role fit open. Dem no load anything for am, so no half-filled screen dey behind dis message.",
@@ -8116,6 +8610,12 @@ export const STRINGS: Record<Lang, Strings> = {
     con_adm_days_ago: "{days} days ago",
     con_adm_settings_sub: "Who fit act on behalf of {name}, and di details wey decide how dem dey collect money.",
     con_adm_roles_readonly: "Roles na read-only here — dis na list who fit do wetin; e no fit grant or change role.",
+    con_pwd_change_title: "Change your password",
+    con_pwd_change_sub: "Your password na wetin dey sign you in to console and scheme admin console.",
+    con_pwd_current: "Current password",
+    con_pwd_change_btn: "Change password",
+    con_pwd_changed: "Your password don change.",
+    con_pwd_err_change: "We no fit change your password. Check your current password and try again.",
     con_adm_deduction_code: "Deduction code",
     con_adm_code_note: "Dem dey quote am for every row of di schedule",
     con_adm_cutoff: "Payroll cut-off",
@@ -8211,6 +8711,15 @@ export const STRINGS: Record<Lang, Strings> = {
     con_as_decline: "Decline",
     con_as_say_why: "Talk why first — decision wit no reason for di record na di one ombudsman go ask about.",
     con_as_ask_more_note: "To ask for more no dey available for dis demo: dem no go tell di family, and dem no go get new upload prompt for wetin dem ask for. Approve or decline instead, wit reason.",
+    con_ben2_kind_death: "Death benefit",
+    con_ben2_kind_accident: "Accident benefit",
+    con_ben2_kind_sickness: "Sickness benefit",
+    con_ben2_kind_disability: "Disability benefit",
+    con_ben2_kind_funeral_advance: "Funeral advance",
+    con_ben2_amount: "Benefit amount",
+    con_ben2_less_advance: "Minus funeral advance wey dem don pay",
+    con_ben2_payable: "Amount to pay",
+    con_ben2_amount_note: "Na from scheme rules — na member tier dey set the amount, no be officer.",
     con_as_send_money: "SEND DI MONEY",
     con_as_approved_note: "Don approve. Na operations dey send am — and never di pesin wey approve am, wey di database hold like dis screen.",
     con_as_pay_body: "{amount} to di account for di member record. Dem go ask NIBSS first whose account dis be, and di name e return na wetin dem go store — na dat one dey catch transposed digit.",
@@ -8294,6 +8803,7 @@ export const STRINGS: Record<Lang, Strings> = {
     con_out_nothing_email: "No officer emails yet. Authorise batch, receive return file, or propose exception fix and di email go land here.",
     con_out_nothing_sms: "No member SMS yet. Enrol member, take one off di schedule, or send member sign-in code and di SMS go land here.",
     con_out_tpl_otp: "Sign-in code",
+    con_out_tpl_pwdreset: "Password reset code",
     con_out_tpl_return: "Return file don arrive",
     con_out_tpl_exc: "Exceptions dey wait",
     con_out_tpl_auth: "Batch don authorise",
@@ -8432,6 +8942,11 @@ export const STRINGS: Record<Lang, Strings> = {
     adm_tab_cases: "Cases",
     adm_tab_more: "More",
     adm_signin_title: "Scheme admin",
+    adm_pwd_reset_btn: "Reset password",
+    adm_pwd_reset_for: "Reset password for {name}",
+    adm_pwd_reset_sub: "Set new password for dis officer. Dem go need am next time dem sign in — tell dem wetin e be.",
+    adm_pwd_reset_done: "Password don reset for {name}.",
+    adm_pwd_err_reset: "We no fit reset dat password. Try again.",
     adm_screen_fallback: "Dis screen",
     adm_home_fallback_dashboard: "Dashboard",
     adm_home_fallback_console: "Sponsor console",
@@ -8441,6 +8956,17 @@ export const STRINGS: Record<Lang, Strings> = {
     adm_select_mda: "Choose oversight MDA",
     adm_more_screens: "More screens",
     adm_more_joining: "Joining review",
+    adm_ben2_title: "Benefit amounts",
+    adm_ben2_sub: "Wetin each benefit dey pay, by tier. Change one here and members and officers go see the new amount next time dem load — no redeploy.",
+    adm_ben2_flat: "Funeral advance (flat)",
+    adm_ben2_tier: "{contribution} per month",
+    adm_ben2_save: "Save amounts",
+    adm_ben2_saved: "Amounts don save — members and officers go see the new figures next time dem load.",
+    adm_ben2_note_label: "Why dis one dey change?",
+    adm_ben2_note_ph: "e.g. Actuarial review, January 2027",
+    adm_ben2_history: "Change history",
+    adm_ben2_history_empty: "No change yet — na these amounts the scheme start with.",
+    adm_ben2_readonly: "Na scheme admin (Ibrahim) dey set these amounts. You fit read dem here.",
     // i18n part 2 — leftovers
     mw_a_month: "every month",
     mw_placeholder_spouse: "Husband/wife",

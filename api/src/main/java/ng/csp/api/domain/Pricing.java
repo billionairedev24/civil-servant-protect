@@ -10,10 +10,13 @@ import java.util.List;
  * "Known gaps". It lives in one class so that replacing it with the fund's modelled figures is
  * one file and a migration rather than a hunt through handlers.
  *
- * <p>There is one benefit per tier: the family benefit paid to the nominated beneficiary when a
- * member dies (§5, §7). The schedule carries no accident, disability, weekly-income, hospital,
- * or funeral-advance rows — the design defines no such benefits, and the funeral advance was
- * never a split payment: the family benefit is one amount, paid once.
+ * <p>The tiers and contributions live here. The benefit amounts do not any
+ * more: they are the served configuration ({@code benefit_amounts}, read
+ * through {@code BenefitAmountsService}), seeded with these same figures
+ * and editable by the scheme admin. {@link #benefitAmountFor} is gone with
+ * them — a caller that needs what a tier pays reads the configuration, so
+ * the figure an officer approves and the figure a member is shown are the
+ * same row, never two copies of it.
  */
 public final class Pricing {
 
@@ -21,7 +24,7 @@ public final class Pricing {
 
   /** A benefit row. Keyed, not positional, so a locale can reorder them. */
   public record Benefit(String key, Long valueMinor, String text) {
-    static Benefit of(String key, long naira) {
+    public static Benefit of(String key, long naira) {
       return new Benefit(key, Money.naira(naira), null);
     }
 
@@ -71,16 +74,6 @@ public final class Pricing {
         .filter(t -> t.code().equals(tierCode))
         .findFirst()
         .map(Tier::contributionMinor)
-        .orElse(0L);
-  }
-
-  /** The family benefit this tier pays when a member dies (§7 step 3). */
-  public static long benefitAmountFor(String tierCode) {
-    return SCHEDULE.tiers().stream()
-        .filter(t -> t.code().equals(tierCode))
-        .findFirst()
-        .flatMap(t -> t.benefits().stream().filter(b -> b.key().equals("family_benefit")).findFirst())
-        .map(Benefit::valueMinor)
         .orElse(0L);
   }
 }

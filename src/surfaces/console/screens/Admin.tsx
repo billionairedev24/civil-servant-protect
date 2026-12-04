@@ -1,5 +1,5 @@
 import { friendly } from '../../../api/problems'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Icon } from '../../../components/Icon'
 import {
   BatchStatusChart,
@@ -14,12 +14,16 @@ import { C } from '../../../theme/tokens'
 import { reports, tone } from '../data'
 import { useConsole } from '../state'
 import {
-  useAuditTrail, useConsoleUsers, useReport, useResetDemoData, useSponsorDashboard, useStuckIntegrationCalls,
+  useAuditTrail, useBenefitAmounts, useBenefitAmountsHistory, useConsoleUsers, useReport,
+  useResetDemoData, useSponsorDashboard, useStuckIntegrationCalls, useUpdateBenefitAmounts,
 } from '../../../api/queries'
 import { useAuth } from '../../../api/auth'
-import { LONG_MONTHS, NotLive, dayFirst, useLive } from '../../../api/live'
+import { useApi } from '../../../api/provider'
+import type { BenefitAmounts, ConsoleUser } from '../../../api/types'
+import { LONG_MONTHS, NotLive, dayFirst, naira, useLive } from '../../../api/live'
 import { initialsOf } from '../../../api/format'
 import { fill, useT, type Strings } from '../../../i18n'
+import { kindLabel } from './Assessing'
 
 /**
  * When somebody was last here, in the words an admin uses.
@@ -44,6 +48,12 @@ export function ConsoleSettings() {
      (ROLES_MANAGE) would also offer it to the sponsor admin, and wiping the
      demo is the scheme operator's call, not the roster admin's. */
   const isOps = session?.role === 'csp_admin'
+  /* The admin password reset is Ibrahim's alone: the sponsor admin runs the
+     roster. Ops also holds ROLES_MANAGE and sees this list, but the server
+     refuses an admin reset from anyone but the sponsor admin — the button is
+     not shown for them either. */
+  const isAdmin = session?.role === 'sponsor_admin'
+  const [resetTarget, setResetTarget] = useState<ConsoleUser | null>(null)
   const { data: dash } = useLive(useSponsorDashboard(activeSponsorId || undefined))
   /*
    * The users list is the one read on this screen that needs ROLES_MANAGE.
@@ -146,11 +156,27 @@ export function ConsoleSettings() {
               <span style={{ flex: 'none', fontSize: 12, color: C.faint, minWidth: 104 }}>
                 {u.disabled ? t.con_adm_disabled : lastSeen(t, u.lastSeenAt)}
               </span>
+              {isAdmin && !u.disabled && session?.userId !== u.id && (
+                <button
+                  type="button"
+                  onClick={() => setResetTarget(u)}
+                  style={{
+                    flex: 'none', padding: '6px 10px', borderRadius: 8,
+                    border: `1px solid ${C.line}`, background: C.white, cursor: 'pointer',
+                    fontSize: 12.5, fontWeight: 600, color: C.g,
+                  }}
+                >
+                  {t.adm_pwd_reset_btn}
+                </button>
+              )}
             </div>
           )
         })}
       </div>
         </>
+      )}
+      {resetTarget && (
+        <AdminResetForm user={resetTarget} onClose={() => setResetTarget(null)} />
       )}
       {!mayManageRoles && (
         <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.faint, marginTop: 22, maxWidth: 640 }}>
@@ -245,11 +271,431 @@ export function ConsoleSettings() {
         </Panel>
       </div>
 
+      {/* The benefit amounts (§8.8: scheme-rule configuration). The editor
+          is the scheme admin's; anyone else who may open settings sees the
+          figures read-only. */}
+      <BenefitAmountsPanel />
+
       {/* The demo reset lives here, not on the outbox page: the outbox opens
           in a second tab with no session, and a reset needs a signed-in
           officer behind it. Ops only — see isOps above. */}
       {isOps && <DemoResetPanel />}
+
+      {/* Every signed-in officer's own password, on the same screen in the
+          console and the scheme admin console — this component is shared. */}
+      <ChangePasswordCard />
     </>
+  )
+}
+
+/**
+ * What each benefit pays, and the one place it changes.
+ *
+ * The figures come from the served configuration, not from a constant in
+ * this build: an amount saved here is the amount the member's benefit
+ * request flow and the benefit officer's decision screen show on next load,
+ * with no redeploy. Every change is written to the change history below and
+ * to the audit trail, with who changed it and why.
+ */
+function BenefitAmountsPanel() {
+  const t = useT()
+  const { can } = useAuth()
+  const { data: amounts, failed } = useLive(useBenefitAmounts())
+  const { data: history } = useLive(useBenefitAmountsHistory())
+  const save = useUpdateBenefitAmounts()
+  const mayEdit = can('BENEFIT_AMOUNTS_MANAGE')
+
+  const [draft, setDraft] = useState<BenefitAmounts | null>(null)
+  const [note, setNote] = useState('')
+  const [saved, setSaved] = useState(false)
+  const [saveError, setSaveError] = useState<unknown>(null)
+
+  // Seeded from the served figures the first time they arrive — and only
+  // then, so typing is never overwritten by a refetch.
+  useEffect(() => {
+    if (amounts && draft === null) setDraft(amounts)
+  }, [amounts, draft])
+
+  if (!amounts || !draft) {
+    return (
+      <>
+        <Kicker size={9.5} style={{ marginTop: 26 }}>{t.adm_ben2_title}</Kicker>
+        {failed
+          ? <NotLive what={t.adm_ben2_title} />
+          : <div style={{ fontSize: 13, color: C.faint, marginTop: 9 }}>{t.loading}</div>}
+      </>
+    )
+  }
+
+  const tieredKinds = ['death', 'disability', 'accident', 'sickness'] as const
+  const tiers = Object.keys(draft.death).map(Number).sort((a, b) => a - b)
+  const invalid =
+    tieredKinds.some((k) => tiers.some((c) => !(draft[k][String(c)] > 0))) ||
+    !(draft.funeral_advance > 0)
+  const dirty = JSON.stringify(draft) !== JSON.stringify(amounts) || note.trim() !== ''
+
+  const setTier = (kind: (typeof tieredKinds)[number], contribution: number, value: string) => {
+    const n = Number(value.replace(/[^\d]/g, '') || '0')
+    setDraft({ ...draft, [kind]: { ...draft[kind], [String(contribution)]: n } })
+    setSaved(false)
+    setSaveError(null)
+  }
+
+  const submit = () => {
+    if (!mayEdit || save.isPending || invalid) return
+    setSaveError(null)
+    save.mutate(
+      { ...draft, note: note.trim() || undefined },
+      {
+        onSuccess: (next) => {
+          setDraft(next)
+          setNote('')
+          setSaved(true)
+        },
+        onError: (err) => setSaveError(err),
+      },
+    )
+  }
+
+  return (
+    <>
+      <Kicker size={9.5} style={{ marginTop: 26 }}>{t.adm_ben2_title}</Kicker>
+      <PageSub style={{ lineHeight: 1.55, maxWidth: 640, marginTop: 6 }}>
+        {t.adm_ben2_sub}
+      </PageSub>
+      {!mayEdit && (
+        <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.faint, marginTop: 8, maxWidth: 640 }}>
+          {t.adm_ben2_readonly}
+        </div>
+      )}
+
+      <Panel pad={16} style={{ marginTop: 12 }}>
+        {tieredKinds.map((kind, i) => (
+          <div
+            key={kind}
+            style={{
+              padding: '13px 0',
+              borderBottom: `1px solid ${i === tieredKinds.length - 1 ? 'transparent' : C.line7}`,
+            }}
+          >
+            <div style={{ fontSize: 13, fontWeight: 600 }}>{kindLabel(t, kind)}</div>
+            <div style={{ display: 'flex', gap: 10, marginTop: 9, flexWrap: 'wrap' }}>
+              {tiers.map((c) => (
+                <label key={c} style={{ flex: '1 1 120px', minWidth: 0 }}>
+                  <span style={{ display: 'block', fontSize: 11.5, color: C.mut, marginBottom: 4 }}>
+                    {fill(t.adm_ben2_tier, { contribution: String(c) })}
+                  </span>
+                  <input
+                    className="field"
+                    inputMode="numeric"
+                    value={draft[kind][String(c)] === 0 ? '' : String(draft[kind][String(c)])}
+                    onChange={(e) => setTier(kind, c, e.target.value)}
+                    disabled={!mayEdit}
+                    style={{ width: '100%' }}
+                  />
+                </label>
+              ))}
+            </div>
+          </div>
+        ))}
+        <div style={{ paddingTop: 13 }}>
+          <div style={{ display: 'flex', gap: 10, marginTop: 9, flexWrap: 'wrap' }}>
+            <label style={{ flex: '0 1 180px' }}>
+              <span style={{ display: 'block', fontSize: 11.5, color: C.mut, marginBottom: 4 }}>
+                {t.adm_ben2_flat}
+              </span>
+              <input
+                className="field"
+                inputMode="numeric"
+                value={draft.funeral_advance === 0 ? '' : String(draft.funeral_advance)}
+                onChange={(e) => {
+                  setDraft({ ...draft, funeral_advance: Number(e.target.value.replace(/[^\d]/g, '') || '0') })
+                  setSaved(false)
+                  setSaveError(null)
+                }}
+                disabled={!mayEdit}
+                style={{ width: '100%' }}
+              />
+            </label>
+            {mayEdit && (
+              <label style={{ flex: '1 1 260px', minWidth: 0 }}>
+                <span style={{ display: 'block', fontSize: 11.5, color: C.mut, marginBottom: 4 }}>
+                  {t.adm_ben2_note_label}
+                </span>
+                <input
+                  className="field"
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder={t.adm_ben2_note_ph}
+                  style={{ width: '100%' }}
+                />
+              </label>
+            )}
+          </div>
+        </div>
+
+        {mayEdit && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 16, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              style={{ height: 42, padding: '0 18px', fontSize: 14 }}
+              disabled={!dirty || invalid || save.isPending}
+              onClick={submit}
+            >
+              {save.isPending ? t.con_sched_sending : t.adm_ben2_save}
+            </button>
+            {saved && (
+              <span style={{ fontSize: 12.5, color: C.gd }}>{t.adm_ben2_saved}</span>
+            )}
+          </div>
+        )}
+        {saveError != null && (
+          <div
+            style={{
+              marginTop: 11, padding: '12px 14px', borderRadius: 10,
+              border: `1px solid ${C.clay}`, background: C.clayBg,
+              fontSize: 13, lineHeight: 1.5, color: C.clayInk,
+            }}
+          >
+            {friendly(saveError, t.con_as_refused)}
+          </div>
+        )}
+      </Panel>
+
+      {/* The change history (§8.8): who changed what, from what, and why. */}
+      {history && (
+        <>
+          <Kicker size={9.5} style={{ marginTop: 22 }}>{t.adm_ben2_history}</Kicker>
+          {history.entries.length === 0 ? (
+            <div style={{ fontSize: 12.5, color: C.faint, marginTop: 9 }}>{t.adm_ben2_history_empty}</div>
+          ) : (
+            <div style={{ marginTop: 9, display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {history.entries.slice(0, 8).map((e, i) => (
+                <div
+                  key={`${e.changedAt}-${i}`}
+                  style={{
+                    display: 'flex', alignItems: 'baseline', gap: 12, padding: '11px 14px',
+                    border: `1px solid ${C.line7}`, borderRadius: 10, background: '#FDFDFB', flexWrap: 'wrap',
+                  }}
+                >
+                  <Mono size={11.5} color={C.faint} style={{ flex: 'none', minWidth: 92 }}>
+                    {dayFirst(e.changedAt)}
+                  </Mono>
+                  <span style={{ flex: 1, minWidth: 180, fontSize: 13 }}>
+                    {kindLabel(t, e.kind)}
+                    {e.contributionNaira != null
+                      ? ` · ${fill(t.adm_ben2_tier, { contribution: String(e.contributionNaira) })}`
+                      : ` · ${t.adm_ben2_flat}`}
+                    {' · '}
+                    {e.previousAmountNaira == null ? '—' : naira(e.previousAmountNaira * 100)}
+                    {' → '}
+                    {naira(e.newAmountNaira * 100)}
+                    {e.note ? ` · ${e.note}` : ''}
+                  </span>
+                  <span style={{ flex: 'none', fontSize: 12.5, color: C.mut }}>
+                    {e.changedBy ?? t.con_adm_system}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </>
+  )
+}
+
+const pwdLabel = {
+  display: 'block', fontSize: 12, fontWeight: 600, color: C.mut,
+  margin: '12px 0 6px', textTransform: 'uppercase', letterSpacing: '.05em',
+} as const
+const pwdInput = {
+  width: '100%', boxSizing: 'border-box', padding: '11px 12px',
+  border: `1.5px solid ${C.line}`, borderRadius: 10, fontSize: 15,
+} as const
+
+/**
+ * The signed-in officer's own password.
+ *
+ * The current password must be given: a session alone is not proof the
+ * person at the keyboard is the officer, on a shared office machine. This
+ * card is shared by the console and the scheme admin console, so it is the
+ * admin equivalent too — one component, one endpoint, both apps.
+ */
+function ChangePasswordCard() {
+  const t = useT()
+  const { api } = useApi()
+  const [current, setCurrent] = useState('')
+  const [pw, setPw] = useState('')
+  const [pw2, setPw2] = useState('')
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const submit = async () => {
+    if (!api) return
+    if (pw.length < 8) {
+      setMsg({ ok: false, text: t.con_pwd_min })
+      return
+    }
+    if (pw !== pw2) {
+      setMsg({ ok: false, text: t.con_pwd_mismatch })
+      return
+    }
+    setBusy(true)
+    setMsg(null)
+    try {
+      await api.changeOfficerPassword(current, pw)
+      setMsg({ ok: true, text: t.con_pwd_changed })
+      setCurrent('')
+      setPw('')
+      setPw2('')
+    } catch (e: unknown) {
+      setMsg({ ok: false, text: friendly(e, t.con_pwd_err_change) })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Panel pad={17} style={{ marginTop: 26 }}>
+      <div style={{ fontSize: 14, fontWeight: 700 }}>{t.con_pwd_change_title}</div>
+      <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.mut, marginTop: 6 }}>
+        {t.con_pwd_change_sub}
+      </div>
+      <label htmlFor="pwd-current" style={pwdLabel}>{t.con_pwd_current}</label>
+      <input
+        id="pwd-current"
+        type="password"
+        autoComplete="current-password"
+        value={current}
+        onChange={(e) => setCurrent(e.target.value)}
+        style={pwdInput}
+      />
+      <label htmlFor="pwd-change-new" style={pwdLabel}>{t.con_pwd_new}</label>
+      <input
+        id="pwd-change-new"
+        type="password"
+        autoComplete="new-password"
+        value={pw}
+        onChange={(e) => setPw(e.target.value)}
+        style={pwdInput}
+      />
+      <p style={{ fontSize: 12.5, color: C.faint, margin: '6px 0 0' }}>{t.con_pwd_min}</p>
+      <label htmlFor="pwd-change-confirm" style={pwdLabel}>{t.con_pwd_confirm}</label>
+      <input
+        id="pwd-change-confirm"
+        type="password"
+        autoComplete="new-password"
+        value={pw2}
+        onChange={(e) => setPw2(e.target.value)}
+        style={pwdInput}
+      />
+      {msg && (
+        <div style={{ fontSize: 13, lineHeight: 1.45, marginTop: 12, color: msg.ok ? C.gd : C.clayInk }}>
+          {msg.text}
+        </div>
+      )}
+      <button
+        type="button"
+        className="btn btn-primary"
+        style={{ marginTop: 16 }}
+        disabled={busy || !current || !pw || !pw2}
+        onClick={() => void submit()}
+      >
+        {t.con_pwd_change_btn}
+      </button>
+    </Panel>
+  )
+}
+
+/**
+ * Reset another officer's password, for the scheme administrator (Ibrahim).
+ *
+ * The admin sets the new password directly and tells the officer what it is
+ * out of band — there is no temporary-password step, and no email is sent
+ * from here. The server refuses anyone but the sponsor admin, a disabled
+ * account, a member row, and the admin resetting their own password (that
+ * goes through change-password, where the current one is checked).
+ */
+function AdminResetForm({ user, onClose }: { user: ConsoleUser; onClose: () => void }) {
+  const t = useT()
+  const { api } = useApi()
+  const [pw, setPw] = useState('')
+  const [pw2, setPw2] = useState('')
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const submit = async () => {
+    if (!api) return
+    if (pw.length < 8) {
+      setMsg({ ok: false, text: t.con_pwd_min })
+      return
+    }
+    if (pw !== pw2) {
+      setMsg({ ok: false, text: t.con_pwd_mismatch })
+      return
+    }
+    setBusy(true)
+    setMsg(null)
+    try {
+      await api.adminResetOfficerPassword(user.id, pw)
+      setMsg({ ok: true, text: fill(t.adm_pwd_reset_done, { name: user.name }) })
+      setPw('')
+      setPw2('')
+    } catch (e: unknown) {
+      setMsg({ ok: false, text: friendly(e, t.adm_pwd_err_reset) })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Panel pad={17} style={{ marginTop: 16 }}>
+      <div style={{ fontSize: 14, fontWeight: 700 }}>
+        {fill(t.adm_pwd_reset_for, { name: user.name })}
+      </div>
+      <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.mut, marginTop: 6 }}>
+        {t.adm_pwd_reset_sub}
+      </div>
+      <label htmlFor="pwd-admin-new" style={pwdLabel}>{t.con_pwd_new}</label>
+      <input
+        id="pwd-admin-new"
+        type="password"
+        autoComplete="new-password"
+        value={pw}
+        onChange={(e) => setPw(e.target.value)}
+        style={pwdInput}
+      />
+      <p style={{ fontSize: 12.5, color: C.faint, margin: '6px 0 0' }}>{t.con_pwd_min}</p>
+      <label htmlFor="pwd-admin-confirm" style={pwdLabel}>{t.con_pwd_confirm}</label>
+      <input
+        id="pwd-admin-confirm"
+        type="password"
+        autoComplete="new-password"
+        value={pw2}
+        onChange={(e) => setPw2(e.target.value)}
+        style={pwdInput}
+      />
+      {msg && (
+        <div style={{ fontSize: 13, lineHeight: 1.45, marginTop: 12, color: msg.ok ? C.gd : C.clayInk }}>
+          {msg.text}
+        </div>
+      )}
+      <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={busy || !pw || !pw2}
+          onClick={() => void submit()}
+        >
+          {t.adm_pwd_reset_btn}
+        </button>
+        <button type="button" className="btn" onClick={onClose}>
+          {t.back}
+        </button>
+      </div>
+    </Panel>
   )
 }
 

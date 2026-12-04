@@ -1,49 +1,134 @@
 import { Icon } from '../../../components/Icon'
 import { Kicker, Mono } from '../../../components/primitives'
-import { useBenefitCase, useMyBenefitCases, useSummary } from '../../../api/queries'
+import { useBenefitCase, useBenefitAmounts, useMyBenefitCases, useSummary } from '../../../api/queries'
 import { useBenefitCaseWizard } from '../../../api/benefit-case'
+import type { BenefitAmounts, BenefitKind } from '../../../api/types'
 import { webFile } from '../../../api/client'
 import { DocumentPicker, docName } from '../../../components/DocumentPicker'
-import { fill } from '../../../i18n'
-import { NotLive, dayFirst, useLive } from '../../../api/live'
+import { fill, type Strings } from '../../../i18n'
+import { NotLive, dayFirst, naira, useLive } from '../../../api/live'
 import { C, MONO } from '../../../theme/tokens'
 import { PageTitle, Panel } from '../../../components/surface'
 import { useWeb } from '../state'
 
 const CL_ICONS = [
-  ['ph ph-flower-lotus'],
+  ['ph ph-flower-lotus', 'ph ph-first-aid-kit', 'ph ph-heartbeat', 'ph ph-wheelchair', 'ph ph-hand-heart'],
   ['ph ph-user', 'ph ph-heart', 'ph ph-flower-lotus'],
 ]
+
+/**
+ * The five cover types, in the order the wizard lists them. The wire values
+ * are the shared contract — every benefit worker builds to these.
+ */
+const BENEFIT_KINDS: BenefitKind[] = ['death', 'accident', 'sickness', 'disability', 'funeral_advance']
+
+/** "What happened?" — the dropdown labels, one per kind. */
+function kindLabelFor(kind: BenefitKind, t: Strings): string {
+  return {
+    death: t.mw_ben2_kind_death,
+    accident: t.mw_ben2_kind_accident,
+    sickness: t.mw_ben2_kind_sickness,
+    disability: t.mw_ben2_kind_disability,
+    funeral_advance: t.mw_ben2_kind_funeral_advance,
+  }[kind]
+}
+
+/** The type as a name — "Death benefit", for the summary and track screens.
+ * Takes the wire string (the server sends a string, and a case opened before
+ * kinds existed has none) and defaults to death, like the console's kindLabel. */
+function typeNameFor(kind: string, t: Strings): string {
+  switch (kind) {
+    case 'accident':
+      return t.mw_ben2_type_accident
+    case 'sickness':
+      return t.mw_ben2_type_sickness
+    case 'disability':
+      return t.mw_ben2_type_disability
+    case 'funeral_advance':
+      return t.mw_ben2_type_funeral_advance
+    default:
+      return t.mw_ben2_type_death
+  }
+}
+
+/**
+ * What this kind pays for this member's tier, in naira — from the amounts
+ * endpoint, never from this build. The funeral advance is one flat figure;
+ * the rest are keyed by the monthly contribution in naira. Null when the
+ * amounts have not loaded, or when they hold nothing for this tier.
+ */
+function amountForKind(
+  kind: BenefitKind,
+  amounts: BenefitAmounts | undefined,
+  contributionMinor: number | null | undefined,
+): number | null {
+  if (!amounts) return null
+  if (kind === 'funeral_advance') return amounts.funeral_advance
+  if (contributionMinor == null) return null
+  return amounts[kind][String(contributionMinor / 100)] ?? null
+}
 
 /**
  * Benefit-case wizard. Same five steps as the phone, but the document step
  * takes real scans up to 10 MB rather than camera photos — both land in the
  * same store with the same OCR pass.
+ *
+ * Step 1 is a choice of five cover types, not one fixed death: the kind
+ * decides who can report it, which papers the server asks for, and the amount
+ * — which comes from GET /v1/benefit-amounts for the member's tier, never
+ * from a figure held here. A member reports an accident, a sickness or a
+ * disability for themselves; a death or a funeral advance is reported by
+ * their spouse or by somebody they named.
  */
 export function WebBenefitCase() {
   const { t, clStep, cl, set, go } = useWeb()
   const benefitCase = useBenefitCaseWizard()
 
+  // The kind this request is for, from the first step's choice.
+  const kind: BenefitKind = BENEFIT_KINDS[cl[0]] ?? 'death'
+  // Accident, sickness and disability happen to the member; death and a
+  // funeral advance are reported by somebody else.
+  const selfKind = kind === 'accident' || kind === 'sickness' || kind === 'disability'
+  // Reuses the existing `cl_o[1]` labels: myself + spouse for a self request,
+  // spouse + a member who has died for a family one.
+  const whoOptions = selfKind
+    ? [t.cl_o[1][0] ?? '', t.cl_o[1][1] ?? '']
+    : [t.cl_o[1][1] ?? '', t.cl_o[1][2] ?? '']
+  const whoRelations = selfKind ? ['self', 'spouse'] : ['spouse', 'next_of_kin']
+
   // The server's list for this case: empty until the case is opened.
   const docs = benefitCase.ref ? benefitCase.requiredDocs : []
   const { data: summary } = useLive(useSummary())
+  // What this kind pays for this member's tier. Read on load; an unreachable
+  // endpoint is an error on screen, never a figure from this build.
+  const amountsQuery = useBenefitAmounts()
+  const amountNaira = amountForKind(kind, amountsQuery.data, summary?.benefit.contributionMinor)
   const receivedDocs = docs.filter((k) => benefitCase.docState[k] === 'received').length
   // The summary step shows only what the case and the member record actually
   // hold. There is no bank account on the record the API exposes, so no
   // "Paid to" row — that needs a backend endpoint.
   const caseSummary: [string, string][] = [
-    [t.sum_k[0], t.mw_case_summary_value],
+    [t.sum_k[0], typeNameFor(kind, t)],
     [t.sum_k[1], summary ? `${summary.member.fullName} · ${summary.member.cspId}` : '—'],
-    [t.sum_k[2], t.cl_o[1][cl[1]] ?? '—'],
+    [t.sum_k[2], whoOptions[cl[1]] ?? '—'],
     [t.sum_k[3], fill(t.mw_docs_uploaded, { done: String(receivedDocs), total: String(docs.length) })],
+    [
+      t.mw_ben2_amount_label,
+      amountNaira != null
+        ? naira(amountNaira * 100)
+        : amountsQuery.isError
+          ? t.mw_ben2_amounts_error
+          : '—',
+    ],
   ]
   const busy = benefitCase.opening || Object.values(benefitCase.docState).includes('sending')
 
   const next = async () => {
     // The case is created on the way out of "who for": the server decides
-    // which papers it wants, and it needs the reporter's relation to decide.
+    // which papers it wants, and it needs the reporter's relation — and the
+    // kind — to decide.
     if (clStep === 1) {
-      const opened = await benefitCase.open(cl[1])
+      const opened = await benefitCase.open(whoRelations[cl[1]] ?? 'next_of_kin', kind)
       if (benefitCase.error && !opened) return
     }
     if (clStep < 4) return set({ clStep: clStep + 1 })
@@ -76,12 +161,18 @@ export function WebBenefitCase() {
       {/* See the note on the phone screen: `cl_h[4]` carries the mockup's case
           number, which would print above the member's real one. */}
       {clStep < 4 && (
-        <div style={{ fontSize: 14, lineHeight: 1.5, color: C.mut, marginTop: 5 }}>{t.cl_h[clStep]}</div>
+        <div style={{ fontSize: 14, lineHeight: 1.5, color: C.mut, marginTop: 5 }}>
+          {clStep === 1
+            ? selfKind
+              ? t.mw_ben2_who_sub_self
+              : t.mw_ben2_who_sub_family
+            : t.cl_h[clStep]}
+        </div>
       )}
 
       {clStep < 2 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 9, marginTop: 18, maxWidth: 560 }}>
-          {t.cl_o[clStep].map((label, i) => {
+          {(clStep === 0 ? BENEFIT_KINDS.map((k) => kindLabelFor(k, t)) : whoOptions).map((label, i) => {
             const on = cl[clStep] === i
             return (
               <button
@@ -91,6 +182,10 @@ export function WebBenefitCase() {
                 onClick={() => {
                   const next = cl.slice()
                   next[clStep] = i
+                  // A new kind gets a fresh "who": the options themselves
+                  // change, so a carried-over choice would point at the
+                  // wrong person.
+                  if (clStep === 0) next[1] = 0
                   set({ cl: next })
                 }}
                 style={{
@@ -105,6 +200,27 @@ export function WebBenefitCase() {
               </button>
             )
           })}
+          {clStep === 0 && (
+            <div style={{ fontSize: 13.5, lineHeight: 1.55, marginTop: 4, color: C.mut }}>
+              {amountsQuery.isError ? (
+                <span style={{ color: C.clayInk }}>{t.mw_ben2_amounts_error}</span>
+              ) : amountNaira != null ? (
+                <>
+                  <span style={{ fontWeight: 600, color: C.ink }}>
+                    {fill(t.mw_ben2_amount_line, {
+                      type: typeNameFor(kind, t),
+                      amount: naira(amountNaira * 100),
+                    })}
+                  </span>
+                  {kind === 'funeral_advance' && (
+                    <span style={{ display: 'block', marginTop: 3 }}>{t.mw_ben2_funeral_note}</span>
+                  )}
+                </>
+              ) : amountsQuery.isFetching ? (
+                t.loading
+              ) : null}
+            </div>
+          )}
         </div>
       )}
 
@@ -224,6 +340,11 @@ export function WebBenefitCase() {
                 </div>
               ))}
             </div>
+            {kind === 'funeral_advance' && (
+              <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 10 }}>
+                {t.mw_ben2_funeral_note}
+              </div>
+            )}
           </div>
         </>
       )}
@@ -290,6 +411,18 @@ export function WebBenefitCaseTrack() {
   const ref = mine?.cases[0]?.ref ?? ''
   const { data: benefitCase, failed: detailFailed } = useLive(useBenefitCase(ref))
   const failed = listFailed || detailFailed
+  // Which cover type this case is — the detail carries it when the server
+  // does; the list row is the fallback. Absent on cases opened before kinds
+  // existed, which keep the old death-worded copy.
+  const kind = benefitCase?.kind ?? mine?.cases[0]?.kind ?? null
+  // The death subtitle's first payment is the funeral advance, read from the
+  // amounts endpoint like every other figure — never held here.
+  const { data: amounts } = useBenefitAmounts()
+  const trackSub = kind === 'death' && amounts
+    ? fill(t.mw_ben2_track_sub_death, { amount: naira(amounts.funeral_advance * 100) })
+    : kind
+      ? fill(t.mw_ben2_track_sub, { type: typeNameFor(kind, t) })
+      : t.claim_status_sub
   if (!mine || !benefitCase) {
     if (mine && mine.cases.length === 0) {
       return (
@@ -315,7 +448,9 @@ export function WebBenefitCaseTrack() {
 
   const notes = [
     fill(t.mw_note_filed, { sponsor: sponsor?.short ?? '' }),
-    t.mw_note_docs_read,
+    kind && kind !== 'death'
+      ? fill(t.mw_ben2_note_docs, { type: typeNameFor(kind, t) })
+      : t.mw_note_docs_read,
     benefitOfficer
       ? fill(t.mw_note_officer, { name: benefitOfficer.name, office: benefitOfficer.office })
       : t.mw_note_officer_none,
@@ -331,7 +466,7 @@ export function WebBenefitCaseTrack() {
           <div style={{ marginTop: 6 }}>
             <PageTitle>{t.claim_status}</PageTitle>
           </div>
-          <div style={{ fontSize: 14, color: C.mut, marginTop: 4 }}>{t.claim_status_sub}</div>
+          <div style={{ fontSize: 14, color: C.mut, marginTop: 4 }}>{trackSub}</div>
           {failed && <NotLive what={t.sh_notlive_what_benefit_request} />}
         </div>
       </div>

@@ -1,21 +1,28 @@
 import { Icon } from '../../../components/Icon'
 import { Mono, RecordRow, StepBars } from '../../../components/primitives'
-import { useBenefitCase, useMyBenefitCases, useSummary } from '../../../api/queries'
-import { useBenefitCaseWizard } from '../../../api/benefit-case'
+import { useBenefitAmounts, useBenefitCase, useMyBenefitCases, useSummary } from '../../../api/queries'
+import {
+  amountForKind,
+  BENEFIT_KINDS,
+  isSelfKind,
+  REPORTER_RELATIONS,
+  useBenefitCaseWizard,
+} from '../../../api/benefit-case'
+import type { BenefitKind } from '../../../api/types'
 import { webFile } from '../../../api/client'
 import { DocumentPicker, docName } from '../../../components/DocumentPicker'
-import { fill } from '../../../i18n'
+import { benefitKindName, fill } from '../../../i18n'
 import { NotLive, dayFirst, naira, useLive } from '../../../api/live'
 import { C, MONO } from '../../../theme/tokens'
 import { Screen, BackButton } from '../Screen'
 import { usePhone } from '../state'
 
 const CL_ICONS = [
-  ['ph ph-flower-lotus'],
+  ['ph ph-flower-lotus', 'ph ph-first-aid-kit', 'ph ph-heart', 'ph ph-user-minus', 'ph ph-hand-heart'],
   ['ph ph-user', 'ph ph-heart', 'ph ph-flower-lotus'],
 ]
 
-/** Five-step benefit-case wizard: who has died → who for → papers → review → done. */
+/** Five-step benefit-case wizard: what happened → who for → papers → review → done. */
 export function BenefitCaseScreen() {
   const { t, clStep, cl, set, go } = usePhone()
   const benefitCase = useBenefitCaseWizard()
@@ -31,23 +38,35 @@ export function BenefitCaseScreen() {
   const docs = benefitCase.ref ? benefitCase.requiredDocs : []
   const busy = benefitCase.opening || Object.values(benefitCase.docState).includes('sending')
   const { data: summary } = useLive(useSummary())
+  // `cl[0]` is the kind picked on step 1, `cl[1]` who it is for. A self-kind
+  // (accident, sickness, disability) allows only "Myself" as the reporter.
+  const kind: BenefitKind = BENEFIT_KINDS[cl[0]] ?? 'death'
+  const selfKind = isSelfKind(kind)
+  const whoOptions = selfKind ? [t.cl_o[1][0] ?? ''] : t.cl_o[1]
+  const relationIdx = Math.min(cl[1], whoOptions.length - 1)
+  // What this kind pays this member, from GET /v1/benefit-amounts for the
+  // member's tier — never a figure written here. Null until both reads land,
+  // and no amount is shown at all when the endpoint cannot be reached.
+  const { data: amounts, failed: amountsFailed } = useLive(useBenefitAmounts())
+  const amount = amountForKind(amounts, kind, summary?.benefit.contributionMinor)
+  const amountsError = amountsFailed || (amounts != null && summary != null && amount == null)
   const receivedDocs = docs.filter((k) => benefitCase.docState[k] === 'received').length
   // The summary step shows only what the case and the member record actually
   // hold. There is no bank account on the record the API exposes, so no
   // "Paid to" row — that needs a backend endpoint.
   const caseSummary: [string, string][] = [
-    [t.sum_k[0], 'Family benefit — Life cover'],
+    [t.sum_k[0], amount != null ? `${benefitKindName(t, kind)} — ${naira(amount)}` : benefitKindName(t, kind)],
     [t.sum_k[1], summary ? `${summary.member.fullName} · ${summary.member.cspId}` : '—'],
-    [t.sum_k[2], t.cl_o[1][cl[1]] ?? '—'],
+    [t.sum_k[2], t.cl_o[1][relationIdx] ?? '—'],
     [t.sum_k[3], `${receivedDocs} of ${docs.length} uploaded`],
   ]
 
   const next = async () => {
     // Leaving the "who for" step is where the case comes into existence: the
     // server decides which papers it wants, and it cannot decide that before
-    // it has been told who is asking.
+    // it has been told who is asking and what for.
     if (clStep === 1) {
-      const opened = await benefitCase.open(cl[1])
+      const opened = await benefitCase.open(REPORTER_RELATIONS[relationIdx] ?? 'next_of_kin', kind)
       if (benefitCase.error && !opened) return
     }
     if (clStep < 4) return set({ clStep: clStep + 1 })
@@ -55,6 +74,18 @@ export function BenefitCaseScreen() {
     benefitCase.reset()
     go('track')
   }
+
+  // Step titles and subtitles follow the kind: the papers step names no count
+  // — four papers is only the death list — and the "who for" subtitle for a
+  // self-kind says the request is the member's own.
+  const stepTitle = [t.cl_q[0], t.cl_q[1], t.cl_q[2], t.cl_q[3], t.cl_q[4]][clStep] ?? ''
+  const stepSub = [
+    t.cl_h[0],
+    selfKind ? t.ph_ben2_who_self_h : t.cl_h[1],
+    t.cl_h[2],
+    t.cl_h[3],
+    null,
+  ][clStep]
 
   return (
     <Screen pad="6px 22px 22px">
@@ -67,43 +98,82 @@ export function BenefitCaseScreen() {
 
       <div style={{ flex: 1, overflowY: 'auto', marginTop: 20 }}>
         <div style={{ fontSize: 25, fontWeight: 700, letterSpacing: '-.025em', textWrap: 'balance' }}>
-          {t.cl_q[clStep]}
+          {stepTitle}
         </div>
         {/* Not on the last step. `cl_h[4]` reads "Reference BEN-2026-0091" —
             in all five languages — which was the mockup's case number printed
             above the member's actual one. A reference that is not theirs is
             worse than no subtitle at all: it is the string somebody reads down
             the phone to the benefit officer. */}
-        {clStep < 4 && (
-          <div style={{ fontSize: 14, lineHeight: 1.5, color: C.mut, marginTop: 6 }}>{t.cl_h[clStep]}</div>
+        {clStep < 4 && stepSub != null && (
+          <div style={{ fontSize: 14, lineHeight: 1.5, color: C.mut, marginTop: 6 }}>{stepSub}</div>
         )}
 
         {clStep < 2 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 9, marginTop: 18 }}>
-            {t.cl_o[clStep].map((label, i) => {
-              const on = cl[clStep] === i
+            {(clStep === 0 ? BENEFIT_KINDS.map((k) => benefitKindName(t, k)) : whoOptions).map((label, i) => {
+              const selected = clStep === 0 ? cl[0] === i : relationIdx === i
               return (
                 <button
                   key={label}
                   type="button"
                   className="pick"
                   onClick={() => {
-                    const next = cl.slice()
-                    next[clStep] = i
-                    set({ cl: next })
+                    const nextCl = cl.slice()
+                    if (clStep === 0) {
+                      // Switching kinds drops the reporter: a "member who has
+                      // died" cannot report their own accident.
+                      nextCl[0] = i
+                      nextCl[1] = 0
+                    } else {
+                      nextCl[1] = i
+                    }
+                    set({ cl: nextCl })
                   }}
                   style={{
                     padding: '17px 16px',
-                    border: `1.5px solid ${on ? C.g : C.line}`,
-                    background: on ? C.gTint : C.white,
+                    border: `1.5px solid ${selected ? C.g : C.line}`,
+                    background: selected ? C.gTint : C.white,
                   }}
                 >
-                  <Icon name={CL_ICONS[clStep]?.[i] ?? 'ph ph-circle'} size={21} color={on ? C.g : C.faint} />
+                  <Icon name={CL_ICONS[clStep]?.[i] ?? 'ph ph-circle'} size={21} color={selected ? C.g : C.faint} />
                   <span style={{ fontSize: 16.5, fontWeight: 600 }}>{label}</span>
                 </button>
               )
             })}
           </div>
+        )}
+
+        {clStep === 0 && (
+          <>
+            {amountsError ? (
+              <div
+                style={{
+                  marginTop: 14, padding: 14, border: `1px solid ${C.ochre}`, borderRadius: 10,
+                  background: C.ochreBg, fontSize: 13, lineHeight: 1.5, color: C.ochreInk,
+                }}
+              >
+                {t.ph_ben2_amounts_error}
+              </div>
+            ) : amount != null ? (
+              <div
+                style={{
+                  marginTop: 14, padding: 14, border: `1px solid ${C.gBorder}`, borderRadius: 10,
+                  background: C.gTint,
+                }}
+              >
+                <Mono size={9.5} color={C.gInk} style={{ display: 'block', letterSpacing: '.12em' }}>
+                  {t.ph_ben2_amount_label}
+                </Mono>
+                <div style={{ fontSize: 26, fontWeight: 700, marginTop: 4 }}>{naira(amount)}</div>
+                {kind === 'funeral_advance' && (
+                  <div style={{ fontSize: 13, lineHeight: 1.5, color: C.gInk, marginTop: 4 }}>
+                    {t.ph_ben2_funeral_note}
+                  </div>
+                )}
+              </div>
+            ) : null}
+          </>
         )}
 
         {clStep === 2 && (
@@ -168,9 +238,9 @@ export function BenefitCaseScreen() {
                       }}
                     >
                       <div>
-                        <div style={{ fontSize: 15.5, fontWeight: 600 }}>No papers requested yet</div>
+                        <div style={{ fontSize: 15.5, fontWeight: 600 }}>{t.mw_no_papers}</div>
                         <div style={{ fontSize: 12.5, color: C.faint, marginTop: 1 }}>
-                          The papers this case needs appear here once it is opened.
+                          {t.mw_no_papers_sub}
                         </div>
                       </div>
                     </div>
@@ -297,9 +367,9 @@ export function BenefitCaseTrackScreen() {
     if (mine && mine.cases.length === 0) {
       return (
         <Screen scroll>
-          <div style={{ fontSize: 16, fontWeight: 600, paddingTop: 14 }}>Nothing open</div>
+          <div style={{ fontSize: 16, fontWeight: 600, paddingTop: 14 }}>{t.claim_status}</div>
           <div style={{ fontSize: 13.5, lineHeight: 1.5, color: C.mut, marginTop: 6 }}>
-            No benefit case has been reported.
+            {t.ph_track_none}
           </div>
         </Screen>
       )
@@ -322,6 +392,10 @@ export function BenefitCaseTrackScreen() {
       <Mono size={10.5} color={C.faint} style={{ display: 'block', letterSpacing: '.1em', paddingTop: 14 }}>
         {benefitCase.ref}
       </Mono>
+      {/* What the case is for, in the member's words — not every case is a death. */}
+      <div style={{ fontSize: 13, fontWeight: 600, color: C.gd, marginTop: 6 }}>
+        {benefitKindName(t, benefitCase.kind)}
+      </div>
       <div style={{ fontSize: 36, fontWeight: 700, letterSpacing: '-.035em', marginTop: 2 }}>
         {naira(benefitCase.amountMinor)}
       </div>

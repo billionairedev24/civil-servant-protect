@@ -26,6 +26,16 @@ public enum Permission {
   BENEFIT_CASE_READ_ANY,
   BENEFIT_CASE_DECIDE,
   /**
+   * Editing the benefit amounts the scheme pays (§8.8: scheme-rule
+   * configuration).
+   *
+   * <p>Held by the scheme admin (Ibrahim) only — not by operations, who pay
+   * the amounts but do not set them, and not by the benefit officer, who
+   * decides cases against them. An amount an admin changes is served to
+   * members and officers on next load, with no redeploy.
+   */
+  BENEFIT_AMOUNTS_MANAGE,
+  /**
    * Sending an approved benefit case's money.
    *
    * Separate from {@link #BENEFIT_CASE_DECIDE} on purpose. The benefit officer decides a case is
@@ -60,5 +70,6 @@ public enum Permission {
           CYCLE_CLOSE);
 
   static final Set<Permission> ADMIN_SET =
-      Set.of(SPONSOR_READ, SCHEDULE_UPLOAD, EXCEPTION_PROPOSE, MEMBERS_MANAGE, ROLES_MANAGE);
+      Set.of(SPONSOR_READ, SCHEDULE_UPLOAD, EXCEPTION_PROPOSE, MEMBERS_MANAGE, ROLES_MANAGE,
+          BENEFIT_AMOUNTS_MANAGE);
 }

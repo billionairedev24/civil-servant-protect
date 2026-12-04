@@ -28,7 +28,7 @@ usernames in `render.yaml:45-60`):
 | Amina — preparer | `SPONSOR_READ`, `SCHEDULE_UPLOAD`, `BATCH_BUILD`, `EXCEPTION_PROPOSE` |
 | Musa — approver | `SPONSOR_READ`, `SCHEDULE_UPLOAD`, `BATCH_BUILD`, `BATCH_AUTHORISE`, `EXCEPTION_PROPOSE`, `EXCEPTION_RESOLVE`, `CYCLE_CLOSE` |
 | Ngozi — viewer | `SPONSOR_READ` |
-| Ibrahim — admin | `SPONSOR_READ`, `SCHEDULE_UPLOAD`, `EXCEPTION_PROPOSE`, `MEMBERS_MANAGE`, `ROLES_MANAGE` |
+| Ibrahim — admin | `SPONSOR_READ`, `SCHEDULE_UPLOAD`, `EXCEPTION_PROPOSE`, `MEMBERS_MANAGE`, `ROLES_MANAGE`, `BENEFIT_AMOUNTS_MANAGE` |
 | Assessor | `BENEFIT_CASE_READ_ANY`, `BENEFIT_CASE_DECIDE` |
 | Ops — csp_admin | `SPONSOR_READ`, `BENEFIT_CASE_READ_ANY`, `BENEFIT_CASE_PAY`, `MEMBERS_MANAGE`, `ROLES_MANAGE` |
 
@@ -59,6 +59,7 @@ on the controller), **aspect** (`@MakerChecker` on the service method),
 | Benefit-case read | ✓² | ✓² | ✓² | ✓² | ✓³ | ✓³ | ² Sponsor-scoped, limited projection, no amount/cause/documents — annotation `SPONSOR_READ` (`SponsorController.java:256`, `GET /sponsors/{id}/benefit-cases`); ³ scheme-wide queue — annotation `BENEFIT_CASE_READ_ANY` (`BenefitCaseController.java:137`) |
 | Benefit-case decide | ✗ | ✗ | ✗ | ✗ | ✓ | ✗ | Annotation `BENEFIT_CASE_DECIDE` (`BenefitCaseController.java:172`); frontend `can('BENEFIT_CASE_DECIDE')` (`Assessing.tsx:63,207,302`) |
 | Benefit-case pay | ✗ | ✗ | ✗ | ✗ | ✗ | ✓† | Annotation `BENEFIT_CASE_PAY` (`BenefitCaseController.java:154`) + service payer≠decider (`BenefitCaseService.java:697`) + DB `payer_is_not_decider` (`V21__benefit_cases_replace_claims.sql:144`); frontend `can('BENEFIT_CASE_PAY')` (`Assessing.tsx:64,380`) |
+| Benefit amounts (edit the per-kind, per-tier amounts; served to members and officers on next load) | ✗ | ✗ | ✗ | ✓ | ✗ | ✗ | Annotation `BENEFIT_AMOUNTS_MANAGE` (`BenefitAmountsController.java`) + history table `benefit_amount_history` + audit-log row (`V25__benefit_kinds_and_amounts.sql`); frontend: the editor renders only when `can('BENEFIT_AMOUNTS_MANAGE')` (`Admin.tsx`), read-only otherwise |
 | Reports / charts read | ✓ | ✓ | ✓ | ✓ | ✗ | ✓¹ | Annotation `SPONSOR_READ` (`SponsorController.java:275`, CSV export — a viewer may take one, by design); frontend `ConsoleReports` (`Admin.tsx`) — period chips, CSV downloads, and four charts (MonthlyContributions, BatchStatus, ExceptionsByKind, BenefitCasesByStatus), each gated in its hook on the scope it reads |
 | Scheme-wide read (any sponsor's data) | ✗ | ✗ | ✗ | ✗ | partial⁴ | ✓ | Scope: `SessionUser.assertSponsorScope` (`identity/SessionUser.java:36`) forbids cross-sponsor access, with a `CSP_ADMIN` bypass. ⁴ Assessor reads benefit cases across MDAs only — no sponsor reads at all. |
 

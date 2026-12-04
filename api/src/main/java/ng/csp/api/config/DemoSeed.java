@@ -213,7 +213,8 @@ public class DemoSeed implements CommandLineRunner {
         List.of(
             "payroll_batch_lines", "payroll_batches", "audit_log", "reconciliation_exceptions",
             "schedule_batches", "source_profiles", "benefit_case_documents", "benefit_case_stages",
-            "benefit_cases", "beneficiary_events", "beneficiaries", "dependants", "mandates",
+            "benefit_cases", "benefit_amount_history", "benefit_amounts",
+            "beneficiary_events", "beneficiaries", "dependants", "mandates",
             "consent_records", "contributions", "collection_cycles", "users", "members", "sponsors")) {
       db.sql("TRUNCATE TABLE " + table + " CASCADE").update();
     }
@@ -406,6 +407,11 @@ public class DemoSeed implements CommandLineRunner {
     }
 
     seedAllBenefitCases(byServiceNo, userIds);
+    seedPaidFuneralAdvance(byServiceNo, userIds);
+    // The served benefit amounts: re-seeded here because a demo reset
+    // truncates the table, and a migration only runs once — without this a
+    // reset would leave the scheme with no priced benefits at all.
+    seedBenefitAmounts();
     log.info("seeded {} Federal MDAs (sponsors), {} members across CSP back-office",
         SPONSORS.size(), allRoster.size());
     log.info("  worker OTP logins (each shows only their own Ministry):");
@@ -1002,6 +1008,116 @@ public class DemoSeed implements CommandLineRunner {
               .update();
         }
       }
+    }
+  }
+
+  /**
+   * The benefit amounts the scheme pays, at their approved draft defaults.
+   *
+   * <p>The same rows V25 seeds. A reset truncates them, so they are
+   * re-inserted here rather than left to a migration that will not run
+   * again — and an admin's edits are deliberately lost by a reset, because
+   * a reset is a return to the clean demo.
+   */
+  private void seedBenefitAmounts() {
+    db.sql(
+            """
+            INSERT INTO benefit_amounts (kind, contribution_naira, amount_minor) VALUES
+              ('death',         1500, 200000000),
+              ('death',         2500, 500000000),
+              ('death',         4000, 1000000000),
+              ('death',         6000, 2000000000),
+              ('disability',    1500, 200000000),
+              ('disability',    2500, 500000000),
+              ('disability',    4000, 1000000000),
+              ('disability',    6000, 2000000000),
+              ('accident',      1500, 25000000),
+              ('accident',      2500, 50000000),
+              ('accident',      4000, 75000000),
+              ('accident',      6000, 100000000),
+              ('sickness',      1500, 25000000),
+              ('sickness',      2500, 50000000),
+              ('sickness',      4000, 75000000),
+              ('sickness',      6000, 100000000),
+              ('funeral_advance', 0, 25000000)
+            ON CONFLICT (kind, contribution_naira) DO NOTHING
+            """)
+        .update();
+  }
+
+  /**
+   * A funeral advance already paid, on the same member as the verifying
+   * death case (BEN-…-0091).
+   *
+   * <p>The deduction, demonstrated: when the assessor approves that death
+   * case, the family benefit is ₦5,000,000 and ₦250,000 of funeral advance
+   * has already been paid, so ₦4,750,000 is payable. Without a paid advance
+   * in the seed the deduction path is code nobody has ever watched run.
+   */
+  private void seedPaidFuneralAdvance(Map<String, SeededMember> byServiceNo, Map<String, UUID> userIds) {
+    var year = LocalDate.now(ZoneOffset.UTC).getYear();
+    var mem = byServiceNo.get(DECEASED_SERVICE_NO);
+    if (mem == null) {
+      return;
+    }
+    var assessorId = userIds.get("assessor");
+    var opsId = userIds.get("csp_admin");
+    var ref = "BEN-%d-0090".formatted(year);
+    var caseId =
+        db.sql(
+                """
+                INSERT INTO benefit_cases
+                  (case_ref, member_id, kind, status, reporter_relation, amount_minor,
+                   decision, decision_note, decided_by, decided_at,
+                   payout_bank_code, payout_account_number, payout_account_name,
+                   payout_session_id, paid_by, paid_at, created_at)
+                VALUES (:ref, :m, 'funeral_advance', 'paid', 'Spouse', :amt,
+                        'approve', 'Hospital notification verified', :dby, now() - interval '6 days',
+                        '011', '0012345678', 'Nominated Family Account', :psess, :pby,
+                        now() - interval '5 days', now() - interval '7 days')
+                RETURNING id
+                """)
+            .param("ref", ref)
+            .param("m", mem.id())
+            .param("amt", Money.naira(250_000))
+            .param("dby", assessorId)
+            .param("psess", "NIBSS-" + ref)
+            .param("pby", opsId)
+            .query(UUID.class)
+            .single();
+
+    db.sql(
+            """
+            INSERT INTO benefit_case_stages (benefit_case_id, stage_key, state, note, occurred_at)
+            VALUES (:c, 'reported', 'done', 'You told us', now() - interval '7 days'),
+                   (:c, 'documents_received', 'done', 'We received your papers', now() - interval '6 days'),
+                   (:c, 'approved', 'done', 'Hospital notification verified', now() - interval '6 days'),
+                   (:c, 'paid', 'done', 'Settled via NIBSS', now() - interval '5 days')
+            """)
+        .param("c", caseId)
+        .update();
+
+    for (var key : List.of("death_notification", "claimant_id", "member_id_card")) {
+      var title =
+          switch (key) {
+            case "death_notification" -> "Notification of death (demo copy)";
+            case "claimant_id" -> "Claimant identity (demo copy)";
+            default -> "Member identity (demo copy)";
+          };
+      var storageKey = "benefit-cases/%s/%s/%s.pdf".formatted(caseId, key, UUID.randomUUID());
+      var pdf = demoPdf(title, mem.fullName(), mem.cspId(), "A demo copy for the console, not a real document.");
+      storeDemoEvidence(storageKey, pdf);
+      db.sql(
+              """
+              INSERT INTO benefit_case_documents
+                (benefit_case_id, doc_key, state, filename, content_type, byte_size,
+                 storage_key, uploaded_at)
+              VALUES (:c, :k, 'received', :f, 'application/pdf', :size, :key,
+                      now() - interval '6 days')
+              """)
+          .param("c", caseId).param("k", key)
+          .param("f", key + ".pdf").param("size", pdf.length).param("key", storageKey)
+          .update();
     }
   }
 

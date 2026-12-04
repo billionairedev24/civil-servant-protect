@@ -70,4 +70,11 @@ public record AuthServerProperties(
     }
     return consoleUsers.stream().filter(u -> username.equals(u.username())).findFirst();
   }
+
+  public Optional<ConsoleUser> findBySubject(String subject) {
+    if (subject == null) {
+      return Optional.empty();
+    }
+    return consoleUsers.stream().filter(u -> subject.equals(u.subject())).findFirst();
+  }
 }

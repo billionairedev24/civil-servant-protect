@@ -47,3 +47,26 @@ export function reviewReasonText(t: Strings, reason: string | null): string {
       return t.ph_join_reason_default
   }
 }
+
+/**
+ * What a benefit case is for, in the member's words.
+ *
+ * One helper for the three member surfaces — they used to carry three copies
+ * of this switch over English literals. A kind the client has never heard of,
+ * and a case opened before kinds existed, both read as death: those were the
+ * only cases there were.
+ */
+export function benefitKindName(t: Strings, kind: string | null | undefined): string {
+  switch (kind) {
+    case 'accident':
+      return t.ph_ben2_kind_accident
+    case 'sickness':
+      return t.ph_ben2_kind_sickness
+    case 'disability':
+      return t.ph_ben2_kind_disability
+    case 'funeral_advance':
+      return t.ph_ben2_kind_funeral_advance
+    default:
+      return t.ph_ben2_kind_death
+  }
+}

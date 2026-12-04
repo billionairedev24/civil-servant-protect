@@ -248,7 +248,7 @@ public class MockIntegrations {
                 throw new IntegrationException.Refused(
                     "comms", "NO_PHONE", "No phone number on record for this member.");
               }
-              // The message is rendered from one of the six templates, not
+              // The message is rendered from one of the seven templates, not
               // dumped as "template {values}": the outbox screen shows it as
               // the SMS the member would have received. Unknown templates keep
               // the old raw shape rather than failing the send — a notification
@@ -257,6 +257,7 @@ public class MockIntegrations {
                   switch (template) {
                     case "enrolled" -> NotificationTemplates.enrolled(values);
                     case "left_payroll" -> NotificationTemplates.leftPayroll(values);
+                    case "benefit_case_update" -> NotificationTemplates.benefitCaseUpdate(values);
                     default -> new NotificationTemplates.Rendered(template, template + " " + values);
                   };
               outbox.add(

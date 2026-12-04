@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import ng.csp.api.identity.SessionUser;
+import ng.csp.api.benefit.api.BenefitAmountsService;
 import ng.csp.api.config.RlsScope;
 import ng.csp.api.domain.Nin;
 import ng.csp.api.domain.Pricing;
@@ -29,11 +30,13 @@ public class MemberServiceImpl implements MemberService {
   /** The context's mapper, so the audit trail is serialised exactly as a response body is. */
   private final ObjectMapper json;
   private final Nin nin;
+  private final BenefitAmountsService amounts;
 
-  public MemberServiceImpl(JdbcClient db, ObjectMapper json, Nin nin) {
+  public MemberServiceImpl(JdbcClient db, ObjectMapper json, Nin nin, BenefitAmountsService amounts) {
     this.db = db;
     this.json = json;
     this.nin = nin;
+    this.amounts = amounts;
   }
 
   // ── Records on the wire ────────────────────────────────────────────────────
@@ -141,7 +144,12 @@ public class MemberServiceImpl implements MemberService {
             m.sponsorId(), m.sponsorType(), m.sponsorName(), m.sponsorShort(),
             m.method(), m.railLabel(), m.railCode()),
         new BenefitInfo(
-            m.tier(), Pricing.benefitAmountFor(m.tier()), Pricing.contributionFor(m.tier()), m.memberSince()),
+            m.tier(),
+            // The family benefit, from the served configuration — not the
+            // static schedule — so a member whose admin changed the amounts
+            // sees the new figure here too, on next load.
+            amounts.amountMinorFor("death", m.tier()),
+            Pricing.contributionFor(m.tier()), m.memberSince()),
         new CollectionInfo(
             state.wire(),
             latest.map(Map.Entry::getKey).orElse(null),

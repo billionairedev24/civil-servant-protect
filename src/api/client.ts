@@ -8,8 +8,9 @@
  * possible rather than aspirational.
  */
 import type {
-  AddedDependant, AssistedJoining, Attention, AuditEntry, BatchDetail, BatchView, BenefitCase, BenefitCaseQueueItem,
-  BenefitCaseUpload, BenefitSchedule, BeneficiarySet, ConsentPreview, ConsentReadBack, Consented, ConsoleUser,
+  AddedDependant, AssistedJoining, Attention, AuditEntry, BatchDetail, BatchView, BenefitAmountHistoryEntry,
+  BenefitAmounts, BenefitCase, BenefitCaseQueueItem,
+  BenefitCaseUpload, BenefitKind, BenefitSchedule, BeneficiarySet, ConsentPreview, ConsentReadBack, Consented, ConsoleUser,
   CycleRow, DataExchange, DemoOutbox, DemoResetResult, Dependant, Enrolled, ExceptionDetail, ExceptionRangeSummary,
   JoiningChallenge, JoiningResolved, JoiningStatus, JoiningVerified, Leaver, Ledger, MandateRegister, MandateView, MemberDetail, MemberSummary, MyBenefitCase,
   IngestResult, Paid, PayrollBatches,
@@ -345,6 +346,60 @@ export class CspApi {
     return tokens
   }
 
+  // ── Officer passwords ──────────────────────────────────────────────────────
+
+  /**
+   * Officer forgot-password, by reset code. Console officers only — members
+   * have no passwords.
+   *
+   * The code is delivered to the officer's scheme email, which in the demo
+   * means the demo outbox; the response carries the challenge id and its
+   * lifetime, never the code. The answer is the same for an unknown username,
+   * so this cannot be used to ask whether a name is a console account.
+   */
+  requestOfficerPasswordReset(
+    username: string,
+  ): Promise<{ challengeId: string; expiresIn: number }> {
+    return this.call(
+      'POST', '/v1/auth/officer/password/forgot', { username }, { anonymous: true },
+    )
+  }
+
+  /** Exchange a reset code for a new password. Single-use: the code dies here. */
+  resetOfficerPassword(
+    challengeId: string,
+    code: string,
+    newPassword: string,
+  ): Promise<{ changed: boolean }> {
+    return this.call(
+      'POST', '/v1/auth/officer/password/reset',
+      { challengeId, code, newPassword }, { anonymous: true },
+    )
+  }
+
+  /** The signed-in officer's own password. The current one must be given. */
+  changeOfficerPassword(
+    currentPassword: string,
+    newPassword: string,
+  ): Promise<{ changed: boolean }> {
+    return this.call(
+      'POST', '/v1/auth/officer/password/change', { currentPassword, newPassword },
+    )
+  }
+
+  /**
+   * Reset another officer's password. The server admits only the scheme
+   * administrator (Ibrahim); anyone else is refused there, not just here.
+   */
+  adminResetOfficerPassword(
+    userId: string,
+    newPassword: string,
+  ): Promise<{ changed: boolean }> {
+    return this.call(
+      'POST', '/v1/auth/officer/password/admin-reset', { userId, newPassword },
+    )
+  }
+
   /**
    * For the console, whose tokens are minted by the authorization server rather than by us.
    *
@@ -439,6 +494,19 @@ export class CspApi {
     return this.call('GET', '/v1/products/schedule', undefined, { anonymous: true })
   }
 
+  /**
+   * What each benefit pays at each tier, as the scheme sets it today.
+   *
+   * A price list like `schedule()`: the figures live on the server because an
+   * admin can change them and the app must quote the new ones without a
+   * rebuild. Nothing in the client holds a benefit amount of its own, and
+   * nothing falls back to a figure written here — when this read fails the
+   * screens say so and show no amount at all.
+   */
+  benefitAmounts(): Promise<BenefitAmounts> {
+    return this.call('GET', '/v1/benefit-amounts')
+  }
+
   /** Who is on the member's record, including anyone taken off. */
   dependants(): Promise<{ dependants: Dependant[] }> {
     return this.call('GET', '/v1/members/me/dependants')
@@ -470,6 +538,8 @@ export class CspApi {
   }
 
   openBenefitCase(body: {
+    /** Which cover type — "death" when the caller does not say. */
+    kind?: BenefitKind
     reporterRelation: string
     beneficiaryId?: string
     answers?: Record<string, unknown>
@@ -478,7 +548,20 @@ export class CspApi {
   }
 
   /**
-   * Attach one document to a benefit case: ask, send, confirm.
+   * Change the benefit amounts, in the same shape as they are served, plus
+   * an optional `note` saying why. Scheme admin only — the server refuses
+   * anyone else. Returns the amounts as they now stand.
+   */
+  updateBenefitAmounts(body: Partial<BenefitAmounts> & { note?: string }): Promise<BenefitAmounts> {
+    return this.call('PUT', '/v1/benefit-amounts', body)
+  }
+
+  /** The change history for the benefit amounts, newest first. Scheme admin only. */
+  benefitAmountsHistory(): Promise<{ entries: BenefitAmountHistoryEntry[] }> {
+    return this.call('GET', '/v1/benefit-amounts/history')
+  }
+
+  /** Attach one document to a benefit case: ask, send, confirm.
    *
    * <p>Three steps rather than a multipart POST, because the middle one does not
    * come here — the file goes straight to object storage on the URL the server

@@ -34,8 +34,9 @@ export function DemoOutboxPage() {
 
 type Filter = 'all' | 'email' | 'sms'
 
-const TEMPLATE_KEYS: Record<string, keyof Pick<Strings, 'con_out_tpl_otp' | 'con_out_tpl_return' | 'con_out_tpl_exc' | 'con_out_tpl_auth' | 'con_out_tpl_left'>> = {
+const TEMPLATE_KEYS: Record<string, keyof Pick<Strings, 'con_out_tpl_otp' | 'con_out_tpl_return' | 'con_out_tpl_exc' | 'con_out_tpl_auth' | 'con_out_tpl_left' | 'con_out_tpl_pwdreset'>> = {
   otp: 'con_out_tpl_otp',
+  password_reset: 'con_out_tpl_pwdreset',
   return_arrived: 'con_out_tpl_return',
   exceptions_waiting: 'con_out_tpl_exc',
   batch_authorised: 'con_out_tpl_auth',

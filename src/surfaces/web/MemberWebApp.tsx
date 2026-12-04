@@ -71,7 +71,7 @@ export function MemberWebApp({
   }
 
   /*
-   * A relative reached this app to report a death, and that is all it offers
+   * A relative reached this app to request a benefit, and that is all it offers
    * them.
    *
    * Asking for the dashboard with a kin session would render a screen whose

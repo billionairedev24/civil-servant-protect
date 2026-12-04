@@ -7,8 +7,12 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * The six notification templates for the demo outbox (proposal §4.6).
+ * The eight notification templates for the demo outbox (proposal §4.6).
  *
+ * <p>The six designed templates, plus the officer password-reset code and the
+ * benefit-case update: the reset code is a rendered message in the OTP's shape,
+ * sent to an officer's email rather than a member's phone, and the benefit-case
+ * update names the kind of benefit on decide and pay.
  * <p>Pure rendering, no I/O: given the values, each template returns the subject line and the
  * body in plain words — greeting, what happened, what happens next, footer — exactly as the
  * member or officer would have received it. Nothing here sends anything: the mock gateway
@@ -67,7 +71,7 @@ public final class NotificationTemplates {
   }
 
   /** "₦147,000" for an amount in kobo; "₦1,500.50" when there are kobo left over. */
-  static String nairaOf(long minor) {
+  public static String nairaOf(long minor) {
     var whole = minor / 100;
     var remainder = Math.abs(minor % 100);
     var grouped = String.format(Locale.ENGLISH, "%,d", whole);
@@ -100,6 +104,32 @@ public final class NotificationTemplates {
 
         If you did not ask to sign in, ignore this message. Nobody from Civil Servant Protect will ever ask you for your code."""
             .formatted(code)
+            + FOOTER);
+  }
+
+  /**
+   * The password-reset code (officer).
+   *
+   * <p>The OTP template's twin, for the console rather than the member app: same D14 rule —
+   * the code is the first and only 6-digit number in the body, so the outbox screen's
+   * extractor keeps working unchanged — and the same five-minute life the reset store
+   * enforces, stated here as five minutes. The greeting carries the officer's first name:
+   * unlike the sign-in code, this one is sent to a named account the sender knows.
+   */
+  public static Rendered passwordReset(String code, String recipientName) {
+    return new Rendered(
+        "Your Civil Servant Protect password reset code",
+        """
+        %s
+
+        Your Civil Servant Protect password reset code is %s.
+
+        Enter it on the sign-in page, with your new password, to set a new password. The code expires in 5 minutes — if it expires, ask for a new one.
+
+        What happens next: once your password is set, sign in with it as usual.
+
+        If you did not ask to reset your password, ignore this message. Nobody from Civil Servant Protect will ever ask you for your code."""
+            .formatted(greeting(recipientName), code)
             + FOOTER);
   }
 
@@ -291,6 +321,54 @@ public final class NotificationTemplates {
 
         What happens next: deductions stop from your next payslip. Contributions already made are not refunded and not lost — the membership was in force for those months. If you join another MDA that runs the scheme, speak to your new HR officer."""
             .formatted(greeting(name), graceUntil, cspId)
+            + FOOTER);
+  }
+
+  // ── 7. Benefit case update (member / family) ─────────────────────────────
+
+  /**
+   * What happened to a benefit case.
+   *
+   * <p>Rendered from the values the benefit-case flow passes ({@code name},
+   * {@code cspId}, {@code kind}, {@code ref}, {@code outcome}, and
+   * {@code amount} when money moved). The template id stays
+   * {@code "benefit_case_update"}.
+   *
+   * <p>The kind is the point: a family waiting on an accident benefit must
+   * not be told about a death benefit, and a family waiting on a funeral
+   * advance must not be told about a sickness benefit. The wording names
+   * the benefit that was actually requested.
+   */
+  public static Rendered benefitCaseUpdate(Map<String, String> values) {
+    var name = values.getOrDefault("name", "");
+    var kind = values.getOrDefault("kind", "benefit");
+    var ref = values.getOrDefault("ref", "");
+    var outcome = values.getOrDefault("outcome", "");
+    var amount = values.get("amount");
+    var next =
+        switch (outcome) {
+          case "approved" ->
+              "What happens next: the money will be sent to the nominated beneficiary's verified bank account.";
+          case "paid" ->
+              "What happens next: nothing more is needed from you. If the money has not arrived, speak to your HR officer with this reference.";
+          case "declined" ->
+              "What happens next: if you think this is wrong, speak to your HR officer. They can ask the Benefit Fund to look at the case again.";
+          default ->
+              "What happens next: the Benefit Fund needs more information before it can decide. They will be in touch about what is still needed.";
+        };
+    var amountLine =
+        amount == null || amount.isBlank()
+            ? ""
+            : "\n\nThe amount is %s.".formatted(amount);
+    return new Rendered(
+        "Your %s case — %s".formatted(kind, outcome),
+        """
+        %s
+
+        Your %s case %s has been %s.%s
+
+        %s"""
+            .formatted(greeting(name), kind, ref, outcome, amountLine, next)
             + FOOTER);
   }
 }

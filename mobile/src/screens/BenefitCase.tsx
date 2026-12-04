@@ -1,34 +1,77 @@
 import { useState } from 'react'
 import { Alert, StyleSheet, Text, View } from 'react-native'
-import { useBenefitCaseWizard } from '../../../src/api/benefit-case'
+import {
+  amountForKind,
+  BENEFIT_KINDS,
+  isSelfKind,
+  REPORTER_RELATIONS,
+  useBenefitCaseWizard,
+} from '../../../src/api/benefit-case'
+import type { BenefitKind } from '../../../src/api/types'
+import { useBenefitAmounts, useSummary } from '../../../src/api/queries'
+import { useLive } from '../../../src/api/live'
+import { naira } from '../../../src/api/format'
 import { docName } from '../../../src/components/docs'
 import { C } from '../../../src/theme/tokens'
-import { fill, useT } from '../../../src/i18n'
+import { benefitKindName, fill, useT } from '../../../src/i18n'
 import { Button, Card, Kicker, Pick, Screen, Sub, Title } from '../ui'
 import { pickDocument } from '../documents'
 
 /**
- * Reporting a death, from a phone.
+ * Asking for a benefit, from a phone.
  *
- * The same four steps and the same `useBenefitCaseWizard` as the web — who has
- * died, who for, the papers, done. Only the document step is really different:
- * the web takes a dragged-in scan and this takes a photograph, which is what a
- * family actually has at the point they need to do this.
+ * The same four steps and the same `useBenefitCaseWizard` as the web — what
+ * happened, who for, the papers, done. Only the document step is really
+ * different: the web takes a dragged-in scan and this takes a photograph,
+ * which is what a family actually has at the point they need to do this.
+ *
+ * Step 1 is a choice of the five cover types, not a single "Someone has died":
+ * death, accident, sickness, disability, funeral advance. The "who for" step
+ * follows the kind — an accident, an illness or a disability is the member's
+ * own, so only "Myself" is offered there; a death or a funeral is reported by
+ * a beneficiary or HR. The papers step lists whatever the server asks for
+ * this kind, and the amount shown for the kind comes from
+ * GET /v1/benefit-amounts for the member's tier — never a figure written here.
  */
 export function BenefitCaseScreen({ onDone }: { onDone: () => void }) {
   const t = useT()
   const benefitCase = useBenefitCaseWizard()
   const [step, setStep] = useState(0)
+  const [kindIdx, setKindIdx] = useState(0)
   const [relation, setRelation] = useState(0)
+
+  const kind: BenefitKind = BENEFIT_KINDS[kindIdx] ?? 'death'
+  const selfKind = isSelfKind(kind)
+  // A self-kind allows only "Myself", so a relation picked for a death or a
+  // funeral does not survive switching kinds.
+  const whoOptions = selfKind ? [t.cl_o[1][0] ?? ''] : t.cl_o[1]
+  const relationIdx = Math.min(relation, whoOptions.length - 1)
+
+  const { data: summary } = useLive(useSummary())
+  const { data: amounts, failed: amountsFailed } = useLive(useBenefitAmounts())
+  const amount = amountForKind(amounts, kind, summary?.benefit.contributionMinor)
+  // No amount is shown when it cannot be known: the endpoint failed, or the
+  // member's tier is not one it quotes. A guessed figure on this screen is
+  // worse than none.
+  const amountsError = amountsFailed || (amounts != null && summary != null && amount == null)
+
+  const titles = [t.cl_q[0], t.cl_q[1], t.cl_q[2], t.cl_q[4]]
+  const subtitles = [
+    t.cl_h[0],
+    selfKind ? t.ph_ben2_who_self_h : t.cl_h[1],
+    t.cl_h[2],
+    null,
+  ]
+  const ctas = [t.cl_cta[0], t.cl_cta[1], t.cl_cta[2], t.cl_cta[4]]
 
   const docs = benefitCase.ref ? benefitCase.requiredDocs : []
   const sending = Object.values(benefitCase.docState).includes('sending')
 
   const next = async () => {
     // The case comes into existence here: the server decides which papers it
-    // wants, and cannot decide before it knows who is asking.
+    // wants, and cannot decide before it knows who is asking and what for.
     if (step === 1) {
-      const opened = await benefitCase.open(relation)
+      const opened = await benefitCase.open(REPORTER_RELATIONS[relationIdx] ?? 'next_of_kin', kind)
       if (!opened && benefitCase.error) return
     }
     if (step < 3) return setStep(step + 1)
@@ -46,28 +89,52 @@ export function BenefitCaseScreen({ onDone }: { onDone: () => void }) {
   return (
     <Screen>
       <Text style={s.step}>{fill(t.ph_case_step, { step: String(step + 1), total: '4' })}</Text>
-      <Title>{t.cl_q[step]}</Title>
+      <Title>{titles[step]}</Title>
       {/* Not on the last step: `cl_h[4]` carries the mockup's case reference
           in all five languages, which would print above the member's real one.
           The web screen has the same guard and the same note. */}
-      {step < 3 && <Sub>{t.cl_h[step]}</Sub>}
+      {step < 3 && subtitles[step] != null && <Sub>{subtitles[step]}</Sub>}
 
       {step === 0 && (
         <View style={{ marginTop: 8 }}>
-          {t.cl_o[0].map((label, i) => (
-            <Pick key={label} head={label} onPress={() => setRelation(i)} tone="green" />
+          {BENEFIT_KINDS.map((k, i) => (
+            <Pick
+              key={k}
+              head={benefitKindName(t, k)}
+              onPress={() => {
+                setKindIdx(i)
+                setRelation(0)
+              }}
+              tone={kindIdx === i ? 'green' : 'plain'}
+            />
           ))}
+
+          {amountsError ? (
+            <Card tone="ochre" style={{ marginTop: 14 }}>
+              <Text style={{ color: C.ochreInk, fontSize: 13.5, lineHeight: 20 }}>
+                {t.ph_ben2_amounts_error}
+              </Text>
+            </Card>
+          ) : amount != null ? (
+            <Card tone="green" style={{ marginTop: 14 }}>
+              <Kicker>{t.ph_ben2_amount_label}</Kicker>
+              <Text style={s.amount}>{naira(amount)}</Text>
+              {kind === 'funeral_advance' && (
+                <Text style={s.amountNote}>{t.ph_ben2_funeral_note}</Text>
+              )}
+            </Card>
+          ) : null}
         </View>
       )}
 
       {step === 1 && (
         <View style={{ marginTop: 8 }}>
-          {t.cl_o[1].map((label, i) => (
+          {whoOptions.map((label, i) => (
             <Pick
               key={label}
               head={label}
               onPress={() => setRelation(i)}
-              tone={relation === i ? 'green' : 'plain'}
+              tone={relationIdx === i ? 'green' : 'plain'}
             />
           ))}
         </View>
@@ -145,7 +212,7 @@ export function BenefitCaseScreen({ onDone }: { onDone: () => void }) {
       <View style={{ flex: 1 }} />
 
       <Button
-        label={benefitCase.opening ? t.benefit_case_opening : t.cl_cta[step]}
+        label={benefitCase.opening ? t.benefit_case_opening : ctas[step]}
         onPress={() => {
           if (step === 2 && docs.length > 0 && benefitCase.outstanding > 0) {
             // A case finished with papers outstanding sits at
@@ -172,4 +239,6 @@ const s = StyleSheet.create({
   docState: { fontSize: 13, color: C.mut, marginTop: 2 },
   outstanding: { fontSize: 14, fontWeight: '600', marginTop: 12 },
   ref: { fontSize: 22, fontWeight: '700', color: C.gd, marginTop: 6, letterSpacing: 0.5 },
+  amount: { fontSize: 28, fontWeight: '700', color: C.gd, marginTop: 6, letterSpacing: -0.5 },
+  amountNote: { fontSize: 13, lineHeight: 19, color: C.gInk, marginTop: 6 },
 })
