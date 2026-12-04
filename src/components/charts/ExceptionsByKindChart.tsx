@@ -6,25 +6,12 @@ import { HBars } from './svg'
 
 /**
  * Exceptions on the latest cycle, by kind.
- *
- * The bars count every exception raised in the cycle, resolved or not; the
- * caption says how many are still open. The kinds are the server's own
- * (`unmatched`, `no_deduction`, `wrong_amount`, `left_service`), labelled in
- * plain words — an unknown kind falls back to its wire name rather than
- * being dropped. Roles: Amina, Musa, Ngozi, Ibrahim (their own sponsor) and
- * Ops (a sponsor the wiring passes in). The assessor holds no
- * `SPONSOR_READ`, so this renders nothing for them and fires no query.
- *
- * Wiring: Dashboard (`src/surfaces/console/screens/Dashboard.tsx`,
- * `ConsoleDashboard`) beside the deduction-cycle panel, and/or Recon
- * (`src/surfaces/console/screens/Recon.tsx`, `ConsoleRecon`) above the
- * exceptions queue — `sponsorId` is the dashboard's `dash.sponsor.id`.
  */
-const KIND_LABELS: Record<string, string> = {
-  unmatched: 'No matching member',
-  no_deduction: 'No deduction taken',
-  wrong_amount: 'Wrong amount',
-  left_service: 'Left service',
+const KIND_META: Record<string, { label: string; color: string }> = {
+  unmatched: { label: 'No matching member', color: C.clay },
+  no_deduction: { label: 'No deduction taken', color: C.ochre },
+  wrong_amount: { label: 'Wrong amount', color: C.ochreInk },
+  left_service: { label: 'Left service', color: C.mut },
 }
 
 export function ExceptionsByKindChart({ sponsorId }: { sponsorId: string }) {
@@ -48,11 +35,14 @@ export function ExceptionsByKindChart({ sponsorId }: { sponsorId: string }) {
     )
   }
 
-  const rows = data.byKind.map((k) => ({
-    label: KIND_LABELS[k.kind] ?? titleCase(k.kind),
-    value: k.count,
-    color: C.ochre,
-  }))
+  const rows = data.byKind.map((k) => {
+    const meta = KIND_META[k.kind]
+    return {
+      label: meta?.label ?? titleCase(k.kind),
+      value: k.count,
+      color: meta?.color ?? C.ochre,
+    }
+  })
   const summary = `Exceptions in the ${monthName(data.cyclePeriod)} cycle, by kind: ${rows
     .map((r) => `${r.value} ${r.label.toLowerCase()}`)
     .join(', ')}. ${data.open} of ${data.total} still open.`
@@ -61,6 +51,11 @@ export function ExceptionsByKindChart({ sponsorId }: { sponsorId: string }) {
     <ChartCard
       title="EXCEPTIONS BY KIND"
       sub={`${data.open} still open of ${data.total} raised · ${monthName(data.cyclePeriod)} cycle`}
+      kpi={{
+        value: String(data.open),
+        label: 'still open',
+        tone: data.open > 0 ? 'clay' : 'green',
+      }}
       state="ready"
     >
       <HBars rows={rows} summary={summary} />

@@ -7,16 +7,11 @@ import { GroupedBars, SwatchLegend } from './svg'
 /**
  * Contributions received by month, against what was scheduled.
  *
- * Two bars per month: scheduled (pale) and received (green). "Received" is
- * what the ledger credited to members, not what a bank statement quoted —
- * see the remittances endpoint. Roles: Amina, Musa, Ngozi, Ibrahim (their
- * own sponsor) and Ops (a sponsor the wiring passes in). The assessor holds
- * no `SPONSOR_READ`, so this renders nothing for them and fires no query.
- *
- * Wiring: Dashboard (`src/surfaces/console/screens/Dashboard.tsx`,
- * `ConsoleDashboard`) under the stat cards, and/or Reports
- * (`src/surfaces/console/screens/Admin.tsx`, `ConsoleReports`) above the
- * CSV downloads — `sponsorId` is the dashboard's `dash.sponsor.id`.
+ * Two bars per month: scheduled and received. "Received" is what the ledger
+ * credited to members, not what a bank statement quoted — see the remittances
+ * endpoint. Roles: Amina, Musa, Ngozi, Ibrahim (their own sponsor) and Ops (a
+ * sponsor the wiring passes in). The assessor holds no `SPONSOR_READ`, so this
+ * renders nothing for them and fires no query.
  */
 export function MonthlyContributionsChart({ sponsorId }: { sponsorId: string }) {
   const { allowed, loading, failed, data } = useMonthlyContributions(sponsorId)
@@ -40,6 +35,8 @@ export function MonthlyContributionsChart({ sponsorId }: { sponsorId: string }) 
 
   const receivedTotal = data.reduce((sum, m) => sum + m.receivedMinor, 0)
   const scheduledTotal = data.reduce((sum, m) => sum + m.scheduledMinor, 0)
+  const rate =
+    scheduledTotal > 0 ? Math.round((receivedTotal / scheduledTotal) * 1000) / 10 : null
   const first = data[0]
   const last = data[data.length - 1]
   const range = `${monthName(first.period)} ${new Date(first.period).getUTCFullYear()} – ${monthName(last.period)} ${new Date(last.period).getUTCFullYear()}`
@@ -48,13 +45,17 @@ export function MonthlyContributionsChart({ sponsorId }: { sponsorId: string }) 
     <ChartCard
       title="CONTRIBUTIONS BY MONTH"
       sub={`${naira(receivedTotal)} received of ${naira(scheduledTotal)} scheduled · ${range}`}
+      kpi={
+        rate !== null
+          ? { value: `${rate}%`, label: 'collected', tone: rate >= 95 ? 'green' : 'ochre' }
+          : undefined
+      }
       state="ready"
     >
       <GroupedBars
         groups={data.map((m) => ({
-          // Three letters fit twelve months on one axis; the range above
-          // names the years.
           label: monthName(m.period).slice(0, 3).toUpperCase(),
+          detailLabel: `${monthName(m.period)} ${new Date(m.period).getUTCFullYear()}`,
           a: m.scheduledMinor,
           b: m.receivedMinor,
           aTitle: naira(m.scheduledMinor),
@@ -68,8 +69,8 @@ export function MonthlyContributionsChart({ sponsorId }: { sponsorId: string }) 
       />
       <SwatchLegend
         items={[
-          { label: 'Scheduled', color: C.gSoft },
-          { label: 'Received', color: C.g },
+          { label: 'Scheduled', color: C.gSoft, hint: 'on file' },
+          { label: 'Received', color: C.g, hint: 'credited to members' },
         ]}
       />
     </ChartCard>

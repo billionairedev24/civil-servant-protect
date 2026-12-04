@@ -1,7 +1,12 @@
 import { friendly } from '../../../api/problems'
 import { useState } from 'react'
 import { Icon } from '../../../components/Icon'
-import { BenefitCasesByStatusChart } from '../../../components/charts'
+import {
+  BatchStatusChart,
+  BenefitCasesByStatusChart,
+  ExceptionsByKindChart,
+  MonthlyContributionsChart,
+} from '../../../components/charts'
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
 import { C } from '../../../theme/tokens'
@@ -263,12 +268,13 @@ export function ConsoleReports() {
     )
   }
 
+  const sponsorId = dash?.sponsor.id ?? ''
+
   return (
     <>
       <PageTitle>Reports</PageTitle>
       <PageSub style={{ lineHeight: 1.55, maxWidth: 660 }}>
-        Everything a finance officer gets asked for at year end, and the one report nobody asks for until it is too
-        late.
+        Collections, payroll batches, cycle exceptions, and year-end audit exports for your sponsor.
       </PageSub>
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 20, alignItems: 'center' }}>
@@ -308,15 +314,36 @@ export function ConsoleReports() {
         </div>
       )}
 
-      {/* Benefit cases by status, this sponsor's — the chart owns its role
-          gate, so a role without SPONSOR_READ sees nothing here and no query
-          fires. An empty sponsor id (dashboard still loading) disables the
-          read, so the chart renders nothing until the sponsor is known. */}
-      <div style={{ marginTop: 14 }}>
-        <BenefitCasesByStatusChart scope="sponsor" sponsorId={dash?.sponsor.id ?? ''} />
+      {/* Analytics bento: each chart owns its SPONSOR_READ gate and waits for a
+          valid sponsor UUID, so unauthorized roles see nothing and no 403 fires. */}
+      <Kicker size={9.5} style={{ marginTop: 24 }}>ANALYTICS OVERVIEW</Kicker>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 9 }}>
+        <MonthlyContributionsChart sponsorId={sponsorId} />
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
+            gap: 12,
+            alignItems: 'stretch',
+          }}
+        >
+          <BatchStatusChart sponsorId={sponsorId} />
+          <ExceptionsByKindChart sponsorId={sponsorId} />
+          <BenefitCasesByStatusChart scope="sponsor" sponsorId={sponsorId} />
+        </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(268px,1fr))', gap: 10, marginTop: 14 }}>
+      <Kicker size={9.5} style={{ marginTop: 26 }}>
+        AUDIT EXPORTS · {chosen.label.toUpperCase()}
+      </Kicker>
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 268px), 1fr))',
+          gap: 10,
+          marginTop: 9,
+        }}
+      >
         {REPORTS.map((rp) => {
           const skin = tone(rp.tone)
           return (
@@ -337,11 +364,13 @@ export function ConsoleReports() {
                 <button
                   type="button"
                   className="btn btn-secondary"
-                  style={{ flex: 1, minWidth: 78, height: 40, padding: '0 13px', fontSize: 13 }}
+                  aria-label={`Download CSV for ${rp.title}`}
+                  style={{ flex: 1, minWidth: 96, height: 40, padding: '0 13px', fontSize: 13, gap: 6 }}
                   disabled={taking !== null}
                   onClick={() => take(rp.kind)}
                 >
-                  {taking === rp.kind ? 'Taking…' : 'CSV'}
+                  <Icon name="ph ph-download-simple" size={15} color={C.ink} />
+                  {taking === rp.kind ? 'Taking…' : 'Download CSV'}
                 </button>
               </div>
             </div>

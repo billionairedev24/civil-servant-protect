@@ -5,24 +5,10 @@ import { ChartCard } from './ChartCard'
 import { Donut } from './svg'
 
 /**
- * Payroll batches by lifecycle status.
- *
- * A donut over the batch history the schedule screen already lists:
- * draft → authorised → submitted → remitted → reconciled. The colour
- * deepens as a batch moves through the lifecycle; a draft is grey because
- * nothing has been asked of payroll yet. Reversal batches are counted with
- * the rest — they carry a status like any other batch. Roles: Amina, Musa,
- * Ngozi, Ibrahim (their own sponsor) and Ops (a sponsor the wiring passes
- * in). The assessor holds no `SPONSOR_READ`, so this renders nothing for
- * them and fires no query.
- *
- * Wiring: Schedule (`src/surfaces/console/screens/Schedule.tsx`,
- * `ConsoleSchedule`) above the batch history, and/or Reports
- * (`src/surfaces/console/screens/Admin.tsx`, `ConsoleReports`) —
- * `sponsorId` is the dashboard's `dash.sponsor.id`.
+ * Payroll batches by lifecycle status: draft → authorised → submitted → remitted → reconciled.
  */
 const BATCH_COLORS: Record<string, string> = {
-  draft: C.ghost2,
+  draft: C.line9,
   authorised: C.ochre,
   submitted: C.gSoft,
   remitted: C.gBright2,
@@ -54,6 +40,7 @@ export function BatchStatusChart({ sponsorId }: { sponsorId: string }) {
     value: data.counts.find((c) => c.status === status)?.count ?? 0,
     color: BATCH_COLORS[status] ?? C.mut,
   }))
+  const reconciled = data.counts.find((c) => c.status === 'reconciled')?.count ?? 0
   const summary = `Payroll batches by status: ${segments
     .map((s) => `${s.value} ${s.label.toLowerCase()}`)
     .join(', ')}. ${data.total} batches in total.`
@@ -61,7 +48,12 @@ export function BatchStatusChart({ sponsorId }: { sponsorId: string }) {
   return (
     <ChartCard
       title="BATCHES BY STATUS"
-      sub={`${data.total} batches in the history, from draft to reconciled`}
+      sub={`${data.total} batches from draft to reconciled`}
+      kpi={{
+        value: `${reconciled}/${data.total}`,
+        label: 'reconciled',
+        tone: reconciled === data.total ? 'green' : 'neutral',
+      }}
       state="ready"
     >
       <Donut segments={segments} total={data.total} centreLabel="batches" summary={summary} />

@@ -1,21 +1,17 @@
-import { C } from '../../theme/tokens'
+import { useState } from 'react'
+import { C, MONO } from '../../theme/tokens'
 import { shortNaira } from '../../api/live'
 
 /**
- * Dependency-free SVG charts.
- *
- * No chart library is in package.json and none is added: four small charts do
- * not justify a dependency, and SVG keeps every value as text in the DOM —
- * readable, selectable, and honest about where it came from. Every chart
- * carries an accessible summary (`role="img"` + `aria-label`) so the figure
- * is not colour alone, and every bar carries a `<title>` with its full
- * figures for hover.
+ * Dependency-free charts built from crisp HTML/CSS typography and compact SVG
+ * geometry so text never distorts across 390px phones and 2000px monitors.
  */
 
 // ── Grouped vertical bars ────────────────────────────────────────────────────
 
 export interface GroupedBar {
   label: string
+  detailLabel?: string
   a: number
   b: number
   aTitle: string
@@ -23,9 +19,8 @@ export interface GroupedBar {
 }
 
 /**
- * Two series side by side per group — scheduled vs received, in this
- * console's case. The y axis is labelled in short naira; the axis maximum is
- * rounded up to a round figure so the gridlines land on readable values.
+ * Paired column chart (scheduled vs. received) with real-pixel axis ticks,
+ * dashed gridlines, and an interactive inspection strip.
  */
 export function GroupedBars({
   groups,
@@ -42,69 +37,210 @@ export function GroupedBars({
   bColor: string
   summary: string
 }) {
-  const W = 560
-  const H = 250
-  const LEFT = 52
-  const RIGHT = 8
-  const TOP = 12
-  const BOTTOM = 26
-  const plotW = W - LEFT - RIGHT
-  const plotH = H - TOP - BOTTOM
+  const [hovered, setHovered] = useState<number | null>(null)
   const max = Math.max(0, ...groups.flatMap((g) => [g.a, g.b]))
   const niceMax = niceCeiling(max)
-  const y = (v: number) => TOP + plotH - (v / niceMax) * plotH
-  const slot = plotW / Math.max(groups.length, 1)
-  const groupW = Math.min(48, slot * 0.72)
-  const barW = Math.max(4, (groupW - 4) / 2)
-  const ticks = [0, 1, 2, 3].map((i) => (niceMax * i) / 3)
+  const ticks = [1, 0.5, 0].map((ratio) => niceMax * ratio)
+
+  const activeIndex = hovered !== null && groups[hovered] ? hovered : groups.length - 1
+  const active = groups[activeIndex]
+  const rate = active && active.a > 0 ? Math.round((active.b / active.a) * 1000) / 10 : null
+  const rateGood = rate === null || rate >= 95
 
   return (
-    <svg
-      role="img"
-      aria-label={summary}
-      viewBox={`0 0 ${W} ${H}`}
-      style={{ display: 'block', width: '100%', height: 'auto' }}
-    >
-      <title>{summary}</title>
-      {ticks.map((t) => (
-        <g key={t}>
-          <line x1={LEFT} x2={W - RIGHT} y1={y(t)} y2={y(t)} stroke={C.line} strokeWidth={1} />
-          <text x={LEFT - 8} y={y(t) + 4} textAnchor="end" fontSize={11} fill={C.faint}>
-            {shortNaira(t)}
-          </text>
-        </g>
-      ))}
-      {groups.map((g, i) => {
-        const cx = LEFT + slot * i + slot / 2
-        return (
-          <g key={g.label}>
-            <rect
-              x={cx - groupW / 2}
-              y={y(g.a)}
-              width={barW}
-              height={Math.max(0, TOP + plotH - y(g.a))}
-              fill={aColor}
-              rx={2}
+    <div role="region" aria-label={summary} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {active && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            flexWrap: 'wrap',
+            padding: '10px 12px',
+            borderRadius: 10,
+            background: C.surface,
+            border: `1px solid ${C.line}`,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 12.5, fontWeight: 700, color: C.ink }}>
+              {active.detailLabel ?? active.label}
+            </span>
+            <span style={{ fontSize: 12, color: C.mut }}>
+              {bLabel}{' '}
+              <strong style={{ fontFamily: MONO, color: C.ink }}>{active.bTitle}</strong>
+              {' · '}
+              {aLabel}{' '}
+              <span style={{ fontFamily: MONO, color: C.mut }}>{active.aTitle}</span>
+            </span>
+          </div>
+          {rate !== null && (
+            <span
+              style={{
+                fontFamily: MONO,
+                fontSize: 11.5,
+                fontWeight: 600,
+                padding: '3px 8px',
+                borderRadius: 999,
+                background: rateGood ? C.gTint : C.ochreBg,
+                color: rateGood ? C.gd : C.ochreInk,
+                border: `1px solid ${rateGood ? C.gBorder : C.ochreBorder}`,
+              }}
             >
-              <title>{`${g.label} — ${aLabel}: ${g.aTitle}`}</title>
-            </rect>
-            <rect
-              x={cx - groupW / 2 + barW + 4}
-              y={y(g.b)}
-              width={barW}
-              height={Math.max(0, TOP + plotH - y(g.b))}
-              fill={bColor}
-              rx={2}
-            >
-              <title>{`${g.label} — ${bLabel}: ${g.bTitle}`}</title>
-            </rect>
-            <text x={cx} y={H - 8} textAnchor="middle" fontSize={11} fill={C.faint}>
-              {g.label}
-            </text>
-          </g>
-        )
-      })}
-    </svg>
+              {rate}% collected
+            </span>
+          )}
+        </div>
+      )}
+
+      <div style={{ display: 'flex', alignItems: 'stretch', gap: 10 }}>
+        {/* Y-axis ticks */}
+        <div
+          aria-hidden="true"
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            height: 170,
+            paddingBottom: 22,
+            boxSizing: 'border-box',
+            flex: 'none',
+            textAlign: 'right',
+            fontFamily: MONO,
+            fontSize: 10.5,
+            color: C.faint,
+          }}
+        >
+          {ticks.map((t) => (
+            <span key={t} style={{ lineHeight: 1 }}>
+              {shortNaira(t)}
+            </span>
+          ))}
+        </div>
+
+        {/* Plot area */}
+        <div style={{ position: 'relative', flex: 1, minWidth: 0, height: 170, display: 'flex', flexDirection: 'column' }}>
+          {/* Horizontal guide lines */}
+          <div
+            aria-hidden="true"
+            style={{
+              position: 'absolute',
+              inset: '0 0 22px 0',
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+              pointerEvents: 'none',
+            }}
+          >
+            {ticks.map((t, idx) => (
+              <div
+                key={t}
+                style={{
+                  borderTop: idx === ticks.length - 1 ? `1px solid ${C.line2}` : `1px dashed ${C.line}`,
+                  width: '100%',
+                }}
+              />
+            ))}
+          </div>
+
+          {/* Bars row */}
+          <div
+            style={{
+              position: 'relative',
+              zIndex: 1,
+              flex: 1,
+              display: 'flex',
+              alignItems: 'flex-end',
+              gap: 3,
+              paddingBottom: 22,
+            }}
+          >
+            {groups.map((g, i) => {
+              const isActive = i === activeIndex
+              const pctA = niceMax > 0 ? Math.max(g.a > 0 ? 4 : 0, (g.a / niceMax) * 100) : 0
+              const pctB = niceMax > 0 ? Math.max(g.b > 0 ? 4 : 0, (g.b / niceMax) * 100) : 0
+              return (
+                <div
+                  key={`${g.label}-${i}`}
+                  onMouseEnter={() => setHovered(i)}
+                  onMouseLeave={() => setHovered(null)}
+                  onClick={() => setHovered(i)}
+                  title={`${g.detailLabel ?? g.label} — ${aLabel}: ${g.aTitle} · ${bLabel}: ${g.bTitle}`}
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    height: '100%',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'flex-end',
+                    alignItems: 'center',
+                    borderRadius: 8,
+                    background: isActive ? 'rgba(4, 106, 56, 0.05)' : 'transparent',
+                    transition: 'background-color 140ms ease',
+                    position: 'relative',
+                    cursor: 'default',
+                  }}
+                >
+                  <div
+                    style={{
+                      width: '100%',
+                      maxWidth: 32,
+                      height: '100%',
+                      display: 'flex',
+                      alignItems: 'flex-end',
+                      justifyContent: 'center',
+                      gap: 2,
+                      padding: '0 2px',
+                      boxSizing: 'border-box',
+                    }}
+                  >
+                    <div
+                      style={{
+                        flex: 1,
+                        maxWidth: 13,
+                        height: `${pctA}%`,
+                        background: C.gTint3,
+                        border: `1px solid ${aColor}`,
+                        borderBottom: 0,
+                        borderRadius: '4px 4px 1px 1px',
+                        transition: 'height 240ms ease',
+                      }}
+                    />
+                    <div
+                      style={{
+                        flex: 1,
+                        maxWidth: 13,
+                        height: `${pctB}%`,
+                        background: `linear-gradient(180deg, ${bColor} 0%, ${C.gd} 100%)`,
+                        borderRadius: '4px 4px 1px 1px',
+                        boxShadow: isActive ? '0 2px 6px rgba(4, 106, 56, 0.22)' : undefined,
+                        transition: 'height 240ms ease, box-shadow 140ms ease',
+                      }}
+                    />
+                  </div>
+
+                  <span
+                    style={{
+                      position: 'absolute',
+                      bottom: -20,
+                      fontFamily: MONO,
+                      fontSize: 10.5,
+                      fontWeight: isActive ? 700 : 400,
+                      color: isActive ? C.ink : C.faint,
+                      letterSpacing: '.02em',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {g.label}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -127,9 +263,8 @@ export interface DonutSegment {
 }
 
 /**
- * A donut of counts, with the total in the middle and a legend underneath.
- * Segments with a zero count are omitted from the ring but stay in the
- * legend, so a stage with nothing in it reads as "none yet", not as absent.
+ * Compact crisp SVG ring (fixed 152×152px) paired with interactive progress
+ * legend rows showing exact counts and percentage shares.
  */
 export function Donut({
   segments,
@@ -142,71 +277,172 @@ export function Donut({
   centreLabel: string
   summary: string
 }) {
-  const R = 72
-  const CX = 100
-  const CY = 100
+  const [hovered, setHovered] = useState<string | null>(null)
+  const R = 58
+  const CX = 76
+  const CY = 76
   const CIRC = 2 * Math.PI * R
+  const nonZero = segments.filter((s) => s.value > 0)
+  const gap = nonZero.length > 1 ? 3 : 0
+
   let offset = 0
-  const arcs = segments
-    .filter((s) => s.value > 0)
-    .map((s) => {
-      const len = total > 0 ? (s.value / total) * CIRC : 0
-      const arc = { ...s, len, offset }
-      offset += len
-      return arc
-    })
+  const arcs = nonZero.map((s) => {
+    const len = total > 0 ? (s.value / total) * CIRC : 0
+    const arc = { ...s, len, offset }
+    offset += len
+    return arc
+  })
+
+  const focused = hovered ? segments.find((s) => s.label === hovered) ?? null : null
+  const centerValue = focused ? focused.value : total
+  const centerCaption = focused
+    ? `${focused.label.toLowerCase()} · ${total > 0 ? Math.round((focused.value / total) * 100) : 0}%`
+    : centreLabel
 
   return (
     <div style={{ display: 'flex', gap: 18, alignItems: 'center', flexWrap: 'wrap' }}>
-      <svg
-        role="img"
-        aria-label={summary}
-        viewBox="0 0 200 200"
-        style={{ display: 'block', width: 168, height: 168, flex: 'none' }}
-      >
-        <title>{summary}</title>
-        <circle cx={CX} cy={CY} r={R} fill="none" stroke={C.line7} strokeWidth={26} />
-        <g transform={`rotate(-90 ${CX} ${CY})`}>
-          {arcs.map((a) => (
-            <circle
-              key={a.label}
-              cx={CX}
-              cy={CY}
-              r={R}
-              fill="none"
-              stroke={a.color}
-              strokeWidth={26}
-              strokeDasharray={`${Math.max(a.len - 1.5, 0)} ${CIRC - Math.max(a.len - 1.5, 0)}`}
-              strokeDashoffset={-a.offset}
+      <div style={{ position: 'relative', width: 152, height: 152, flex: 'none' }}>
+        <svg
+          role="img"
+          aria-label={summary}
+          viewBox="0 0 152 152"
+          style={{ display: 'block', width: 152, height: 152 }}
+        >
+          <title>{summary}</title>
+          <circle cx={CX} cy={CY} r={R} fill="none" stroke={C.line7} strokeWidth={18} />
+          <g transform={`rotate(-90 ${CX} ${CY})`}>
+            {arcs.map((a) => {
+              const isFocus = hovered === a.label
+              const dim = hovered !== null && !isFocus
+              const dash = Math.max(a.len - gap, 0)
+              return (
+                <circle
+                  key={a.label}
+                  cx={CX}
+                  cy={CY}
+                  r={R}
+                  fill="none"
+                  stroke={a.color}
+                  strokeWidth={isFocus ? 21 : 18}
+                  strokeDasharray={`${dash} ${CIRC - dash}`}
+                  strokeDashoffset={-a.offset}
+                  opacity={dim ? 0.38 : 1}
+                  style={{ transition: 'stroke-width 150ms ease, opacity 150ms ease', cursor: 'default' }}
+                  onMouseEnter={() => setHovered(a.label)}
+                  onMouseLeave={() => setHovered(null)}
+                >
+                  <title>{`${a.label}: ${a.value}`}</title>
+                </circle>
+              )
+            })}
+          </g>
+        </svg>
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: 22,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            textAlign: 'center',
+            pointerEvents: 'none',
+          }}
+        >
+          <span
+            style={{
+              fontSize: 25,
+              fontWeight: 700,
+              letterSpacing: '-.03em',
+              color: C.ink,
+              lineHeight: 1.05,
+            }}
+          >
+            {centerValue.toLocaleString('en-NG')}
+          </span>
+          <span
+            style={{
+              fontFamily: MONO,
+              fontSize: 10.5,
+              color: C.faint,
+              marginTop: 4,
+              maxWidth: 96,
+              lineHeight: 1.25,
+            }}
+          >
+            {centerCaption}
+          </span>
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 168, flex: 1 }}>
+        {segments.map((s) => {
+          const pct = total > 0 ? Math.round((s.value / total) * 100) : 0
+          const isFocus = hovered === s.label
+          const zero = s.value === 0
+          return (
+            <div
+              key={s.label}
+              onMouseEnter={() => setHovered(s.label)}
+              onMouseLeave={() => setHovered(null)}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 4,
+                padding: '4px 8px',
+                margin: '0 -8px',
+                borderRadius: 8,
+                background: isFocus ? C.surface : 'transparent',
+                transition: 'background-color 140ms ease',
+              }}
             >
-              <title>{`${a.label}: ${a.value}`}</title>
-            </circle>
-          ))}
-        </g>
-        <text x={CX} y={CY - 2} textAnchor="middle" fontSize={26} fontWeight={700} fill={C.ink}>
-          {total.toLocaleString('en-NG')}
-        </text>
-        <text x={CX} y={CY + 18} textAnchor="middle" fontSize={11} fill={C.faint}>
-          {centreLabel}
-        </text>
-      </svg>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 7, minWidth: 150, flex: 1 }}>
-        {segments.map((s) => (
-          <div key={s.label} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-            <span
-              aria-hidden="true"
-              style={{ flex: 'none', width: 10, height: 10, borderRadius: 3, background: s.color }}
-            />
-            <span style={{ flex: 1 }}>{s.label}</span>
-            <span style={{ fontWeight: 700 }}>{s.value.toLocaleString('en-NG')}</span>
-          </div>
-        ))}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+                <span
+                  aria-hidden="true"
+                  style={{ flex: 'none', width: 9, height: 9, borderRadius: '50%', background: s.color }}
+                />
+                <span style={{ flex: 1, fontWeight: isFocus ? 600 : 500, color: zero ? C.mut : C.ink }}>
+                  {s.label}
+                </span>
+                <span style={{ fontFamily: MONO, fontSize: 11.5, color: C.faint }}>{pct}%</span>
+                <span
+                  style={{
+                    fontFamily: MONO,
+                    fontSize: 12.5,
+                    fontWeight: 700,
+                    color: zero ? C.faint : C.ink,
+                    minWidth: 22,
+                    textAlign: 'right',
+                  }}
+                >
+                  {s.value.toLocaleString('en-NG')}
+                </span>
+              </div>
+              <div
+                aria-hidden="true"
+                style={{ height: 4, borderRadius: 999, background: C.line7, overflow: 'hidden' }}
+              >
+                <div
+                  style={{
+                    width: `${pct}%`,
+                    minWidth: s.value > 0 ? 4 : 0,
+                    height: '100%',
+                    borderRadius: 999,
+                    background: s.color,
+                    transition: 'width 240ms ease',
+                  }}
+                />
+              </div>
+            </div>
+          )
+        })}
       </div>
     </div>
   )
 }
 
-// ── Horizontal bars ──────────────────────────────────────────────────────────
+// ── Horizontal proportional bars ─────────────────────────────────────────────
 
 export interface HBarRow {
   label: string
@@ -215,59 +451,159 @@ export interface HBarRow {
 }
 
 /**
- * One bar per row, labelled on the left and counted on the right. The bar
- * length is relative to the largest row — a count, not a share, so the scale
- * is the biggest kind on screen.
+ * Segmented macro composition bar paired with clean proportional horizontal
+ * meters—real HTML typography so text never scales or clips.
  */
 export function HBars({ rows, summary }: { rows: HBarRow[]; summary: string }) {
-  const W = 560
-  const LABEL_W = 168
-  const COUNT_W = 44
-  const ROW_H = 30
-  const H = rows.length * ROW_H + 8
+  const [hovered, setHovered] = useState<string | null>(null)
+  const total = rows.reduce((sum, r) => sum + r.value, 0)
   const max = Math.max(1, ...rows.map((r) => r.value))
-  const barMaxW = W - LABEL_W - COUNT_W - 12
+  const nonZero = rows.filter((r) => r.value > 0)
 
   return (
-    <svg
-      role="img"
-      aria-label={summary}
-      viewBox={`0 0 ${W} ${H}`}
-      style={{ display: 'block', width: '100%', height: 'auto' }}
-    >
-      <title>{summary}</title>
-      {rows.map((r, i) => {
-        const y = 8 + i * ROW_H
-        const w = Math.max(r.value > 0 ? 3 : 0, (r.value / max) * barMaxW)
-        return (
-          <g key={r.label}>
-            <text x={LABEL_W - 10} y={y + 15} textAnchor="end" fontSize={12.5} fill={C.ink}>
-              {r.label}
-            </text>
-            <rect x={LABEL_W} y={y + 4} width={w} height={16} fill={r.color} rx={3}>
-              <title>{`${r.label}: ${r.value}`}</title>
-            </rect>
-            <text x={LABEL_W + w + 8} y={y + 17} fontSize={12.5} fontWeight={700} fill={C.ink}>
-              {r.value.toLocaleString('en-NG')}
-            </text>
-          </g>
-        )
-      })}
-    </svg>
+    <div role="region" aria-label={summary} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {/* Macro composition strip */}
+      {total > 0 && (
+        <div
+          aria-hidden="true"
+          style={{
+            display: 'flex',
+            gap: 2,
+            height: 9,
+            borderRadius: 999,
+            overflow: 'hidden',
+            background: C.line7,
+            padding: 1,
+          }}
+        >
+          {nonZero.map((r) => {
+            const share = (r.value / total) * 100
+            const dim = hovered !== null && hovered !== r.label
+            return (
+              <div
+                key={r.label}
+                title={`${r.label}: ${r.value}`}
+                onMouseEnter={() => setHovered(r.label)}
+                onMouseLeave={() => setHovered(null)}
+                style={{
+                  width: `${share}%`,
+                  minWidth: 6,
+                  height: '100%',
+                  borderRadius: 999,
+                  background: r.color,
+                  opacity: dim ? 0.35 : 1,
+                  transition: 'opacity 140ms ease, width 240ms ease',
+                }}
+              />
+            )
+          })}
+        </div>
+      )}
+
+      {/* Individual proportional meters */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+        {rows.map((r) => {
+          const share = total > 0 ? Math.round((r.value / total) * 100) : 0
+          const rel = (r.value / max) * 100
+          const isFocus = hovered === r.label
+          const zero = r.value === 0
+          return (
+            <div
+              key={r.label}
+              onMouseEnter={() => setHovered(r.label)}
+              onMouseLeave={() => setHovered(null)}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 5,
+                padding: '5px 8px',
+                margin: '0 -8px',
+                borderRadius: 8,
+                background: isFocus ? C.surface : 'transparent',
+                transition: 'background-color 140ms ease',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      flex: 'none',
+                      width: 9,
+                      height: 9,
+                      borderRadius: '50%',
+                      background: zero ? C.line9 : r.color,
+                    }}
+                  />
+                  <span
+                    style={{
+                      fontSize: 13,
+                      fontWeight: isFocus ? 600 : 500,
+                      color: zero ? C.mut : C.ink,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {r.label}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flex: 'none' }}>
+                  <span style={{ fontFamily: MONO, fontSize: 11.5, color: C.faint }}>{share}%</span>
+                  <span
+                    style={{
+                      fontFamily: MONO,
+                      fontSize: 13,
+                      fontWeight: 700,
+                      color: zero ? C.faint : C.ink,
+                      minWidth: 26,
+                      textAlign: 'right',
+                    }}
+                  >
+                    {r.value.toLocaleString('en-NG')}
+                  </span>
+                </div>
+              </div>
+              <div
+                aria-hidden="true"
+                style={{
+                  height: 7,
+                  borderRadius: 999,
+                  background: C.line7,
+                  overflow: 'hidden',
+                }}
+              >
+                <div
+                  style={{
+                    width: `${rel}%`,
+                    minWidth: r.value > 0 ? 6 : 0,
+                    height: '100%',
+                    borderRadius: 999,
+                    background: r.color,
+                    transition: 'width 260ms ease',
+                  }}
+                />
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </div>
   )
 }
 
-/** A two-swatch legend for a grouped bar chart, in the console's small type. */
-export function SwatchLegend({ items }: { items: { label: string; color: string }[] }) {
+/** A two-swatch legend for a grouped bar chart, in crisp mono/body type. */
+export function SwatchLegend({ items }: { items: { label: string; color: string; hint?: string }[] }) {
   return (
-    <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginTop: 10 }}>
+    <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
       {items.map((it) => (
-        <span key={it.label} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: C.mut }}>
+        <span key={it.label} style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12, color: C.mut }}>
           <span
             aria-hidden="true"
             style={{ width: 10, height: 10, borderRadius: 3, background: it.color }}
           />
-          {it.label}
+          <span style={{ fontWeight: 500, color: C.ink }}>{it.label}</span>
+          {it.hint && <span style={{ color: C.faint }}>({it.hint})</span>}
         </span>
       ))}
     </div>
