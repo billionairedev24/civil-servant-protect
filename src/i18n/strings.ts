@@ -105,6 +105,29 @@ export interface Strings {
   shares_title: string
   confirm_correct: string
   ask_again: string
+  /** Web beneficiary editor: total line, stated rather than silently corrected. */
+  benes_total_ok: string
+  benes_total_off: string
+  /** A named person holding no share — a hard block on save, in words. */
+  benes_unshared_one: string
+  benes_unshared_many: string
+  /** Per-row flag on a 0% person. */
+  benes_zero_flag: string
+  benes_save: string
+  benes_saving: string
+  benes_undo: string
+  benes_saved: string
+  benes_refused: string
+  benes_remove: string
+  benes_add_now: string
+  /** Screen-reader label for one person's share input. */
+  benes_share_of: string
+  benes_name_label: string
+  benes_relation_label: string
+  benes_share_label: string
+  benes_add_hint: string
+  /** Save refuses a set with a person missing a name or a relation. */
+  benes_missing_name: string
   acc_title: string
   saved_note: string
   call_us: string
@@ -273,6 +296,24 @@ export const STRINGS: Record<Lang, Strings> = {
     shares_title: "Shares must add up to 100%",
     confirm_correct: "Confirm these are correct",
     ask_again: "We will ask again in 12 months.",
+    benes_total_ok: "Shares add to 100%.",
+    benes_total_off: "Shares add to {total}% — they must add to 100%.",
+    benes_unshared_one: "{name} is named but holds no share — give them a share above 0% or remove them before you save.",
+    benes_unshared_many: "{names} are named but hold no share — give each a share above 0% or remove them before you save.",
+    benes_zero_flag: "No share yet",
+    benes_save: "Save this split",
+    benes_saving: "Saving…",
+    benes_undo: "Undo my changes",
+    benes_saved: "Saved. This is the split we now hold.",
+    benes_refused: "That was refused.",
+    benes_remove: "Remove",
+    benes_add_now: "Add to my beneficiaries",
+    benes_share_of: "{name}'s share, in per cent",
+    benes_name_label: "FULL NAME",
+    benes_relation_label: "RELATION",
+    benes_share_label: "SHARE (%)",
+    benes_add_hint: "Their share comes out of the 100% — lower someone else's share to make room.",
+    benes_missing_name: "Every person needs a name and a relation before you save.",
     acc_title: "Report an accident",
     saved_note: "Saved on this phone. It sends itself when you get network.",
     call_us: "Too hard? Call 0700 277 7836 and we will fill it in",
@@ -434,6 +475,24 @@ export const STRINGS: Record<Lang, Strings> = {
     shares_title: "Rabon dole ya kai 100%",
     confirm_correct: "Tabbatar da waɗannan daidai ne",
     ask_again: "Za mu sake tambaya cikin watanni 12.",
+    benes_total_ok: "Rabon ya kai 100%.",
+    benes_total_off: "Rabon ya kai {total}% — dole ya kai 100%.",
+    benes_unshared_one: "{name} yana cikin jerin amma ba shi da rabo — ba shi rabo sama da 0% ko cire shi kafin ka ajiye.",
+    benes_unshared_many: "{names} suna cikin jerin amma ba su da rabo — ba kowannensu rabo sama da 0% ko cire su kafin ka ajiye.",
+    benes_zero_flag: "Babu rabo tukuna",
+    benes_save: "Ajiye wannan rabon",
+    benes_saving: "Ana ajiyewa…",
+    benes_undo: "Soke canje-canjen da na yi",
+    benes_saved: "An ajiye. Wannan shi ne rabon da muke riƙe da shi yanzu.",
+    benes_refused: "An ƙi wannan.",
+    benes_remove: "Cire",
+    benes_add_now: "Ƙara zuwa ga waɗanda za a biya",
+    benes_share_of: "Rabon {name}, cikin kashi ɗari",
+    benes_name_label: "CIKAKKEN SUNA",
+    benes_relation_label: "DANGANTKA",
+    benes_share_label: "RABO (%)",
+    benes_add_hint: "Rabonsu yana fitowa daga 100% — rage rabon wani don samun wuri.",
+    benes_missing_name: "Kowane mutum yana buƙatar suna da dangantaka kafin ka ajiye.",
     acc_title: "Bayar da rahoton haɗari",
     saved_note: "An ajiye a wannan wayar. Zai aika kansa idan ka sami sadarwa.",
     call_us: "Ya yi wuya? Kira 0700 277 7836 mu cika muku",
@@ -595,6 +654,24 @@ export const STRINGS: Record<Lang, Strings> = {
     shares_title: "Ìpín gbọ́dọ̀ jẹ́ 100%",
     confirm_correct: "Jẹ́rìí pé àwọn wọ̀nyí tọ̀nà",
     ask_again: "A ó bèèrè lẹ́ẹ̀kan sí i ní oṣù 12.",
+    benes_total_ok: "Ìpín náà jẹ́ 100%.",
+    benes_total_off: "Ìpín náà jẹ́ {total}% — ó gbọ́dọ̀ jẹ́ 100%.",
+    benes_unshared_one: "{name} wà lórúkọ ṣùgbọ́n kò ní ìpín — fún un ní ìpín tó ju 0% lọ tàbí yọ ọ́ kúrò kí o tó fi pamọ́.",
+    benes_unshared_many: "{names} wà lórúkọ ṣùgbọ́n wọn kò ní ìpín — fún ẹnikọ̀ọ̀kan ní ìpín tó ju 0% lọ tàbí yọ wọn kúrò kí o tó fi pamọ́.",
+    benes_zero_flag: "Kò ní ìpín síbẹ̀",
+    benes_save: "Fi ìpín yìí pamọ́",
+    benes_saving: "N fi pamọ́…",
+    benes_undo: "Padà àwọn àyípadà mi",
+    benes_saved: "A ti fi pamọ́. Èyí ni ìpín tí a ní báyìí.",
+    benes_refused: "Wọn kọ̀ ọ́.",
+    benes_remove: "Yọ kúrò",
+    benes_add_now: "Fi kún àwọn tí a ó san fún",
+    benes_share_of: "Ìpín {name}, ní ọgọ́rùn-ún",
+    benes_name_label: "ORÚKỌ KÍKÚN",
+    benes_relation_label: "ÌBÁTAN",
+    benes_share_label: "ÌPÍN (%)",
+    benes_add_hint: "Ìpín wọn ń jáde láti inú 100% — dín ìpín ẹlòmíràn kù láti ṣe ààyè.",
+    benes_missing_name: "Ẹnikọ̀ọ̀kan nílò orúkọ àti ìbátan kí o tó fi pamọ́.",
     acc_title: "Ròyìn jàǹbá",
     saved_note: "A fi pamọ́ sí fóònù yìí. Yóò fi ránṣẹ́ fúnra rẹ̀ nígbà tí nẹ́tíwọ̀kì dé.",
     call_us: "Ó ṣòro? Pe 0700 277 7836, a ó kún un fún ọ",
@@ -756,6 +833,24 @@ export const STRINGS: Record<Lang, Strings> = {
     shares_title: "Òkè ga-aghọta 100%",
     confirm_correct: "Kwenye na ndị a ziri ezi",
     ask_again: "Anyị ga-ajụ ọzọ n'ime ọnwa 12.",
+    benes_total_ok: "Òkè ruru 100%.",
+    benes_total_off: "Òkè ruru {total}% — ọ ghaghị ịbụ 100%.",
+    benes_unshared_one: "A kpọrọ {name} aha mana o nweghị òkè — nye ya òkè karịrị 0% ma ọ bụ wepụ ya tupu ị chekwaa.",
+    benes_unshared_many: "A kpọrọ {names} aha mana ha enweghị òkè — nye onye ọ bụla òkè karịrị 0% ma ọ bụ wepụ ha tupu ị chekwaa.",
+    benes_zero_flag: "Enweghị òkè ọzọ",
+    benes_save: "Chekwaa òkè a",
+    benes_saving: "A na-echekwa…",
+    benes_undo: "Weghachite mgbanwe m",
+    benes_saved: "Echekwalaala. Nke a bụ òkè anyị na-ejide ugbu a.",
+    benes_refused: "A jụrụ nke ahụ.",
+    benes_remove: "Wepụ",
+    benes_add_now: "Tinye na ndị a ga-akwụ",
+    benes_share_of: "Òkè {name}, na pasent",
+    benes_name_label: "AHA ZURU EZU",
+    benes_relation_label: "MMEKỌRỊTA",
+    benes_share_label: "ÒKÈ (%)",
+    benes_add_hint: "Òkè ha na-esi na 100% pụta — belata òkè onye ọzọ iji nweta ohere.",
+    benes_missing_name: "Onye ọ bụla chọrọ aha na mmekọrịta tupu ị chekwaa.",
     acc_title: "Kọọ ihe mberede",
     saved_note: "Echekwara na ekwentị a. Ọ ga-eziga onwe ya mgbe netwọk bịara.",
     call_us: "Ọ siri ike? Kpọọ 0700 277 7836, anyị ga-edejupụta ya",
@@ -917,6 +1012,24 @@ export const STRINGS: Record<Lang, Strings> = {
     shares_title: "Di share must reach 100%",
     confirm_correct: "Confirm say dis one correct",
     ask_again: "We go ask again in 12 months.",
+    benes_total_ok: "Di share don reach 100%.",
+    benes_total_off: "Di share don reach {total}% — e must reach 100%.",
+    benes_unshared_one: "{name} dey for list but e no get share — give am share pass 0% or remove am before you save.",
+    benes_unshared_many: "{names} dey for list but dem no get share — give each of dem share pass 0% or remove dem before you save.",
+    benes_zero_flag: "No share yet",
+    benes_save: "Save dis split",
+    benes_saving: "E dey save…",
+    benes_undo: "Cancel di changes wey I make",
+    benes_saved: "E don save. Na dis split we dey hold now.",
+    benes_refused: "Dem refuse am.",
+    benes_remove: "Remove",
+    benes_add_now: "Add to my beneficiaries",
+    benes_share_of: "{name} share, for percent",
+    benes_name_label: "FULL NAME",
+    benes_relation_label: "RELATION",
+    benes_share_label: "SHARE (%)",
+    benes_add_hint: "Dia share dey come out from di 100% — reduce anoda pesin own to make space.",
+    benes_missing_name: "Evri pesin need name and relation before you save.",
     acc_title: "Report accident",
     saved_note: "E dey save for dis phone. E go send by itself when network come.",
     call_us: "E hard? Call 0700 277 7836, we go fill am for you",

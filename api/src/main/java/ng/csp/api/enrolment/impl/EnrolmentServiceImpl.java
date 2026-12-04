@@ -340,8 +340,19 @@ public class EnrolmentServiceImpl implements EnrolmentService {
    * <p>Shares must total 100 or nothing — the same rule as every later edit, enforced by a deferred
    * constraint trigger. Enforcing it here as well means the member is told while the form is in
    * front of them rather than by a 500 afterwards.
+   *
+   * <p>And nobody on the list may hold nothing: a person with a 0% share is not a beneficiary.
+   * The total alone would not catch that — 60 + 40 + 0 is 100 and leaves the third person with
+   * nothing — so each share is checked on its own as well.
    */
   private void saveBeneficiaries(UUID memberId, List<NewBeneficiary> people) {
+    for (var person : people) {
+      if (person.sharePct() < 1) {
+        throw ApiException.badRequest(
+            "%s has a %d%% share — a beneficiary must receive at least 1%%."
+                .formatted(person.name(), person.sharePct()));
+      }
+    }
     var total = people.stream().mapToInt(NewBeneficiary::sharePct).sum();
     if (total != 100) {
       throw ApiException.badRequest(

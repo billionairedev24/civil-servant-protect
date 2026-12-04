@@ -75,7 +75,7 @@ public class EnrolmentController {
       @NotBlank String name,
       @NotBlank String relation,
       String msisdn,
-      @Min(0) @Max(100) int sharePct) {}
+      @Min(1) @Max(100) int sharePct) {}
 
   public record AssistedJoining(
       String nin,

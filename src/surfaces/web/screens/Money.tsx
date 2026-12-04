@@ -1,10 +1,13 @@
+import { useRef, useState } from 'react'
 import { Icon } from '../../../components/Icon'
 import { Kicker, Mono } from '../../../components/primitives'
 import { C, MONO } from '../../../theme/tokens'
 import { BENE_RULES } from '../data'
 import {
-  useBeneficiaries, useContributions, useMyMandate, useSummary,
+  useBeneficiaries, useConfirmBeneficiaries, useContributions, useMyMandate,
+  useReplaceBeneficiaries, useSummary,
 } from '../../../api/queries'
+import { fill } from '../../../i18n'
 import { NotLive, dayFirst, naira, periodLabel, titleCase, useLive } from '../../../api/live'
 import { ApiError } from '../../../api/client'
 import { downloadCsv } from '../../../api/csv'
@@ -215,13 +218,73 @@ export function WebContributions() {
   )
 }
 
+/** The one input style this screen uses, so the table's fields cannot drift apart. */
+const FIELD: React.CSSProperties = {
+  width: '100%', boxSizing: 'border-box', padding: '9px 10px',
+  border: `1px solid ${C.line3}`, borderRadius: 8, background: '#FDFDFB',
+  fontSize: 13.5, color: C.ink, outline: 'none', fontFamily: 'inherit',
+}
+
+/** One row of the beneficiary draft. `ninOnFile` is carried, never edited or sent. */
+type BeneDraft = {
+  id: string
+  name: string
+  relation: string
+  msisdn: string | null
+  ninOnFile: boolean
+  sharePct: number
+}
+
+const toDraft = (b: BeneDraft): BeneDraft => ({
+  id: b.id, name: b.name, relation: b.relation, msisdn: b.msisdn, ninOnFile: b.ninOnFile, sharePct: b.sharePct,
+})
+
 /**
  * Beneficiaries manager, with the 100% validator made explicit. Stale or
  * unbalanced nominations are what turn a 20-day benefit case into a 12-month dispute.
+ *
+ * Editing mirrors the phone's Beneficiaries screen: edits are held locally as
+ * a draft until saved, and the whole set is replaced in one PUT — a half-saved
+ * split is the one state this record must never be in. The web screen goes
+ * further than the phone: names, relations and numbers are editable here, and
+ * people can be added and removed. Retyping a name on a small screen is how a
+ * beneficiary ends up recorded as "Emek", so add and remove live here.
+ *
+ * Sam's rule, from blocker 6: the confirm button appears only once the member
+ * has added or changed something, and never over an untouched list (or an
+ * empty one). It appears once a change has been saved in this session — the
+ * set is no longer the untouched pre-loaded list — and only while the saved
+ * set totals 100% with nobody at 0%. While unsaved edits exist it stays
+ * hidden: confirming then would confirm the split on the server, not the one
+ * on the screen. Confirming an untouched list is the annual check, on the
+ * phone's BeneConfirm screen.
+ *
+ * A 0% share is not a beneficiary. The server refuses it, and this screen
+ * will not let the member even try: save stays disabled while anyone holds
+ * 0%, with the reason in words, and a 0% row is flagged until the member
+ * raises it above 0% or removes the person. Nobody's nomination is silently
+ * deleted: a 0% row saved before this fix stays on the list, flagged, until
+ * the member deals with it.
  */
 export function WebBeneficiaries() {
-  const { t } = useWeb()
+  const { t, go } = useWeb()
   const { data: nominated, failed } = useLive(useBeneficiaries())
+  /*
+   * Every hook above the early return — the same trap as WebFamily: hooks
+   * below the return throw "rendered more hooks than during the previous
+   * render" the moment the data arrives. The mutations fire only on click
+   * and the draft starts empty, so calling them before the data loads
+   * changes nothing but the hook order.
+   */
+  const replace = useReplaceBeneficiaries()
+  const confirm = useConfirmBeneficiaries()
+  const [draft, setDraft] = useState<BeneDraft[] | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [person, setPerson] = useState({ name: '', relation: '', msisdn: '', sharePct: '' })
+  /** A change has been saved in this session — the set is no longer untouched. */
+  const [changed, setChanged] = useState(false)
+  const [justSaved, setJustSaved] = useState(false)
+  const idRef = useRef(0)
   if (!nominated) {
     return (
       <div className="rise page">
@@ -230,9 +293,86 @@ export function WebBeneficiaries() {
       </div>
     )
   }
-  const total = nominated.people.reduce((sum, b) => sum + b.sharePct, 0)
+  const people = draft ?? nominated.people
+  const total = people.reduce((sum, b) => sum + b.sharePct, 0)
   const balanced = total === 100
-  const template = '1.4fr .9fr 1.1fr 1fr'
+  const unshared = people.filter((b) => b.sharePct === 0)
+  const unnamed = people.filter((b) => !b.name.trim() || !b.relation.trim())
+  const template = '1.3fr .8fr .9fr 104px 76px'
+
+  /* Names joined the way the dashboard joins payee names. */
+  const joinNames = (names: string[]) => names.join(', ').replace(/, ([^,]*)$/, ` ${t.and} $1`)
+
+  /** Every edit funnels through here, so a keystroke starts the draft. */
+  const editDraft = (fn: (rows: BeneDraft[]) => BeneDraft[]) => {
+    setDraft(fn(draft ?? nominated.people.map(toDraft)))
+    setJustSaved(false)
+  }
+  const setField = (id: string, patch: Partial<BeneDraft>) =>
+    editDraft((rows) => rows.map((p) => (p.id === id ? { ...p, ...patch } : p)))
+  const setShare = (id: string, value: string) =>
+    setField(id, { sharePct: Math.max(0, Math.min(100, Number(value.replace(/\D/g, '')) || 0)) })
+  const removePerson = (id: string) => editDraft((rows) => rows.filter((p) => p.id !== id))
+
+  /* Save refuses, in words, a set that does not total 100, a set with anyone
+     at 0%, and a set with a person missing a name or a relation. */
+  const blockers: string[] = []
+  if (unnamed.length > 0) blockers.push(t.benes_missing_name)
+  if (!balanced) blockers.push(fill(t.benes_total_off, { total: String(total) }))
+  if (unshared.length === 1) blockers.push(fill(t.benes_unshared_one, { name: unshared[0].name }))
+  else if (unshared.length > 1) {
+    blockers.push(fill(t.benes_unshared_many, { names: joinNames(unshared.map((p) => p.name)) }))
+  }
+  const canSave = draft !== null && blockers.length === 0 && !replace.isPending
+
+  const save = () => {
+    if (!draft || !canSave) return
+    replace.mutate(
+      draft.map((p) => ({
+        name: p.name.trim(),
+        relation: p.relation.trim(),
+        msisdn: p.msisdn?.trim() || undefined,
+        sharePct: p.sharePct,
+      })),
+      {
+        onSuccess: () => {
+          setDraft(null)
+          setChanged(true)
+          setJustSaved(true)
+        },
+      },
+    )
+  }
+
+  const newShare = Math.max(0, Math.min(100, Number(person.sharePct.replace(/\D/g, '')) || 0))
+  const canAdd = person.name.trim() !== '' && person.relation.trim() !== '' && newShare >= 1
+  const addPerson = () => {
+    if (!canAdd) return
+    const id = `new-${idRef.current + 1}`
+    idRef.current += 1
+    editDraft((rows) => [
+      ...rows,
+      {
+        id,
+        name: person.name.trim(),
+        relation: person.relation.trim(),
+        msisdn: person.msisdn.trim() || null,
+        ninOnFile: false,
+        sharePct: newShare,
+      },
+    ])
+    setPerson({ name: '', relation: '', msisdn: '', sharePct: '' })
+    setAdding(false)
+  }
+
+  /* Sam's rule: only once a change has been saved in this session, and only
+     while the saved set totals 100% with nobody at 0%. Never over unsaved
+     edits, and never over the untouched pre-loaded list. */
+  const showConfirm = changed && draft === null && balanced && unshared.length === 0
+
+  /* The accessible name for a row's field: the person's name, then the column. */
+  const fieldLabel = (b: { name: string }, column: string) =>
+    `${b.name.trim() ? `${b.name.trim()} — ` : ''}${column}`
 
   return (
     <div className="rise page">
@@ -250,28 +390,80 @@ export function WebBeneficiaries() {
               { label: 'RELATION' },
               { label: 'PHONE' },
               { label: 'SHARE', align: 'right' },
+              { label: '', align: 'right' },
             ]}
           />
-          {nominated.people.map((b) => (
+          {people.map((b) => (
             <div
               key={b.id}
-              style={{ display: 'grid', gridTemplateColumns: template, borderTop: '1px solid #EFEEE8', alignItems: 'center' }}
+              style={{
+                display: 'grid', gridTemplateColumns: template, borderTop: '1px solid #EFEEE8',
+                alignItems: 'center', background: b.sharePct === 0 ? '#FDF8EC' : undefined,
+              }}
             >
-              <div style={{ padding: '13px 16px' }}>
-                <span style={{ display: 'block', fontSize: 14.5, fontWeight: 600 }}>{b.name}</span>
+              <div style={{ padding: '10px 12px' }}>
+                <input
+                  type="text"
+                  value={b.name}
+                  aria-label={fieldLabel(b, t.benes_name_label)}
+                  onChange={(e) => setField(b.id, { name: e.target.value })}
+                  style={FIELD}
+                />
                 {/* Whether we hold an identity document, never the number. The
                     NIN is L3 and does not leave the server — see Nin.java. A
                     minor is on file with a birth certificate instead. */}
-                <Mono size={11} color={C.faint} style={{ display: 'block', marginTop: 1 }}>
+                <Mono size={11} color={C.faint} style={{ display: 'block', marginTop: 4 }}>
                   {b.ninOnFile ? 'NIN on file' : 'Birth cert. on file'}
                 </Mono>
+                {b.sharePct === 0 && (
+                  <span
+                    style={{
+                      display: 'inline-block', marginTop: 5, padding: '2px 8px', borderRadius: 20,
+                      background: C.ochreBg, border: `1px solid ${C.ochreBorder}`,
+                      fontSize: 11, fontWeight: 600, color: C.ochreInk,
+                    }}
+                  >
+                    {t.benes_zero_flag}
+                  </span>
+                )}
               </div>
-              <div style={{ padding: '13px 16px', fontSize: 13.5, color: C.mut }}>{b.relation}</div>
-              <div style={{ padding: '13px 16px', fontFamily: MONO, fontSize: 13, color: C.mut }}>
-                {b.msisdn ?? '—'}
+              <div style={{ padding: '10px 12px' }}>
+                <input
+                  type="text"
+                  value={b.relation}
+                  aria-label={fieldLabel(b, t.benes_relation_label)}
+                  onChange={(e) => setField(b.id, { relation: e.target.value })}
+                  style={FIELD}
+                />
               </div>
-              <div style={{ padding: '13px 16px', textAlign: 'right' }}>
-                <Mono size={15} weight={500}>{b.sharePct}%</Mono>
+              <div style={{ padding: '10px 12px' }}>
+                <input
+                  type="tel"
+                  value={b.msisdn ?? ''}
+                  aria-label={fieldLabel(b, t.phone_label)}
+                  onChange={(e) => setField(b.id, { msisdn: e.target.value || null })}
+                  style={FIELD}
+                />
+              </div>
+              <div style={{ padding: '10px 12px', textAlign: 'right' }}>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={String(b.sharePct)}
+                  aria-label={b.name.trim() ? fill(t.benes_share_of, { name: b.name.trim() }) : t.benes_share_label}
+                  onChange={(e) => setShare(b.id, e.target.value)}
+                  style={{ ...FIELD, width: 64, textAlign: 'center', fontWeight: 600, fontSize: 15 }}
+                />
+              </div>
+              <div style={{ padding: '10px 12px', textAlign: 'right' }}>
+                <button
+                  type="button"
+                  className="btn-inline"
+                  style={{ fontSize: 13 }}
+                  onClick={() => removePerson(b.id)}
+                >
+                  {t.benes_remove}
+                </button>
               </div>
             </div>
           ))}
@@ -287,10 +479,10 @@ export function WebBeneficiaries() {
             <div
               style={{
                 padding: '12px 16px', fontSize: 13.5, fontWeight: 600,
-                color: balanced ? C.gd : C.ochreInk, gridColumn: 'span 2',
+                color: balanced ? C.gd : C.ochreInk, gridColumn: 'span 3',
               }}
             >
-              {t.shares_title}
+              {balanced ? t.benes_total_ok : fill(t.benes_total_off, { total: String(total) })}
             </div>
             <div style={{ padding: '12px 16px', textAlign: 'right' }}>
               <Mono size={15} weight={600} color={balanced ? C.gd : C.ochreInk}>{total}%</Mono>
@@ -307,16 +499,189 @@ export function WebBeneficiaries() {
       </div>
 
       {/*
-        No confirm button here. These names are pre-loaded from the source
-        roster — the member added nothing — and there is no add, remove or
-        edit on this screen, so the set can never be dirty in this session.
-        Sam's rule: the confirm button appears only once the member has
-        added or changed something, and never over an untouched list (or an
-        empty one). It returns with the edit flow that can mark the set
-        dirty, still disabled until the shares total 100% — the server
-        refuses any other total. Confirming an untouched list is the annual
-        check, on the phone's BeneConfirm screen.
+        A 0% row on the loaded set, before any edit: flagged as needing
+        attention, not silently dropped. Once the member starts editing, the
+        same sentence moves into the save blockers below, so it is said once.
       */}
+      {!draft && unshared.length > 0 && (
+        <div
+          role="status"
+          style={{
+            marginTop: 12, padding: '13px 15px', borderRadius: 11,
+            border: `1px solid ${C.ochreBorder}`, background: C.ochreBg,
+            fontSize: 13.5, lineHeight: 1.55, color: C.ochreInk,
+          }}
+        >
+          {unshared.length === 1
+            ? fill(t.benes_unshared_one, { name: unshared[0].name })
+            : fill(t.benes_unshared_many, { names: joinNames(unshared.map((p) => p.name)) })}
+        </div>
+      )}
+
+      {draft && (
+        <div style={{ marginTop: 14 }}>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              disabled={!canSave}
+              onClick={save}
+            >
+              {replace.isPending ? t.benes_saving : t.benes_save}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-secondary"
+              onClick={() => { setDraft(null); setJustSaved(false) }}
+            >
+              {t.benes_undo}
+            </button>
+          </div>
+
+          {!canSave && blockers.length > 0 && (
+            <div
+              role="status"
+              style={{
+                marginTop: 10, padding: '12px 14px', borderRadius: 10,
+                border: `1px solid ${C.ochreBorder}`, background: C.ochreBg,
+                fontSize: 13, lineHeight: 1.6, color: C.ochreInk,
+              }}
+            >
+              {blockers.map((reason) => (
+                <div key={reason}>{reason}</div>
+              ))}
+            </div>
+          )}
+
+          {replace.isError && (
+            <div
+              role="alert"
+              style={{
+                marginTop: 10, padding: '12px 14px', borderRadius: 10,
+                border: `1px solid ${C.clay}`, background: '#FDF3F0',
+                fontSize: 13, lineHeight: 1.5, color: C.clayInk,
+              }}
+            >
+              {replace.error instanceof Error ? replace.error.message : t.benes_refused}
+            </div>
+          )}
+        </div>
+      )}
+
+      {justSaved && !draft && (
+        <div
+          role="status"
+          style={{
+            marginTop: 12, padding: '12px 14px', borderRadius: 10,
+            border: `1px solid ${C.gBorder}`, background: C.gTint,
+            fontSize: 13, lineHeight: 1.5, color: C.mut,
+          }}
+        >
+          {t.benes_saved}
+        </div>
+      )}
+
+      <div style={{ display: 'flex', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
+        <button
+          type="button"
+          className="btn btn-sm btn-secondary"
+          style={{ gap: 8 }}
+          onClick={() => setAdding((open) => !open)}
+        >
+          <Icon name="ph ph-user-plus" size={17} />
+          {t.add_person}
+        </button>
+        {showConfirm && (
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            disabled={confirm.isPending}
+            onClick={() => confirm.mutate(undefined, { onSuccess: () => go('home') })}
+          >
+            {confirm.isPending ? '…' : t.confirm_correct}
+          </button>
+        )}
+      </div>
+
+      {confirm.isError && (
+        <div
+          role="alert"
+          style={{
+            marginTop: 10, padding: '12px 14px', borderRadius: 10,
+            border: `1px solid ${C.clay}`, background: '#FDF3F0',
+            fontSize: 13, lineHeight: 1.5, color: C.clayInk,
+          }}
+        >
+          {confirm.error instanceof Error ? confirm.error.message : t.benes_refused}
+        </div>
+      )}
+
+      {adding && (
+        <div
+          style={{
+            marginTop: 12, padding: 17, borderRadius: 12, background: C.white,
+            border: `1px solid ${C.line}`,
+          }}
+        >
+          <div className="cards" style={{ gap: 11 }}>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              <Kicker size={9.5}>{t.benes_name_label}</Kicker>
+              <input
+                type="text"
+                value={person.name}
+                onChange={(e) => setPerson({ ...person, name: e.target.value })}
+                placeholder="Chinedu Okafor"
+                style={FIELD}
+              />
+            </label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              <Kicker size={9.5}>{t.benes_relation_label}</Kicker>
+              <input
+                type="text"
+                value={person.relation}
+                onChange={(e) => setPerson({ ...person, relation: e.target.value })}
+                placeholder="Spouse"
+                style={FIELD}
+              />
+            </label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              <Kicker size={9.5}>{t.phone_label}</Kicker>
+              <input
+                type="tel"
+                value={person.msisdn}
+                onChange={(e) => setPerson({ ...person, msisdn: e.target.value })}
+                placeholder="0803 000 0000"
+                style={FIELD}
+              />
+            </label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              <Kicker size={9.5}>{t.benes_share_label}</Kicker>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={person.sharePct}
+                onChange={(e) => setPerson({ ...person, sharePct: e.target.value.replace(/\D/g, '').slice(0, 3) })}
+                placeholder="25"
+                style={FIELD}
+              />
+            </label>
+          </div>
+
+          <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint, marginTop: 10 }}>
+            {t.benes_add_hint}
+          </div>
+
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            style={{ marginTop: 12 }}
+            disabled={!canAdd}
+            onClick={addPerson}
+          >
+            {t.benes_add_now}
+          </button>
+        </div>
+      )}
 
       <div className="cards" style={{ marginTop: 16 }}>
         <Panel pad={16} style={{ borderRadius: 11 }}>

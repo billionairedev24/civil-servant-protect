@@ -44,6 +44,11 @@ export function BeneficiariesScreen() {
    * the seeded member has a son at 0%, which balances perfectly and leaves him
    * with nothing. A member who put him on the list meant something by it, and
    * the arithmetic check alone would have let them confirm it and never know.
+   *
+   * So this is a hard block now, not a warning: a person with a 0% share is
+   * not a beneficiary, and the save stays disabled until every named person
+   * holds at least 1%. The ochre card below says so in words; the server
+   * refuses it too.
    */
   const unshared = people.filter((person) => person.sharePct === 0)
 
@@ -53,7 +58,7 @@ export function BeneficiariesScreen() {
   }
 
   const save = () => {
-    if (!draft || !balanced || replace.isPending) return
+    if (!draft || !balanced || unshared.length > 0 || replace.isPending) return
     replace.mutate(
       draft.map((p) => ({
         name: p.name,
@@ -127,7 +132,7 @@ export function BeneficiariesScreen() {
           <Button
             label={replace.isPending ? 'Saving…' : 'Save this split'}
             onPress={save}
-            disabled={!balanced}
+            disabled={!balanced || unshared.length > 0}
             busy={replace.isPending}
             style={{ marginTop: 14 }}
           />
@@ -166,10 +171,11 @@ export function BeneficiariesScreen() {
         </>
       )}
 
-      {/* Adding and removing people is not here yet — see the README. Changing a
-          share is safe on a small screen; retyping a name and a relation on one
-          is how a beneficiary ends up recorded as "Emek". */}
-      <Sub>Adding or removing someone is on the web app for now — see the README.</Sub>
+      {/* Adding and removing people lives on the web app, where there is room
+          to show the record — it is built there now, not "for now". Changing
+          a share is safe on a small screen; retyping a name and a relation on
+          one is how a beneficiary ends up recorded as "Emek". */}
+      <Sub>Adding or removing someone is on the web app. Shares can be changed here.</Sub>
     </Screen>
   )
 }

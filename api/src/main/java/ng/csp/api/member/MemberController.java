@@ -83,7 +83,7 @@ public class MemberController {
       @NotBlank @Size(min = 2) String relation,
       String msisdn,
       String nin,
-      @Min(0) @Max(100) int sharePct) {}
+      @Min(1) @Max(100) int sharePct) {}
 
   public record ReplaceBeneficiaries(
       @NotNull

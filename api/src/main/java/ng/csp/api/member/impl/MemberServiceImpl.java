@@ -280,6 +280,18 @@ public class MemberServiceImpl implements MemberService {
   @Transactional
   @Override
   public void replaceBeneficiaries(SessionUser session, List<PersonInput> people) {
+    // Nobody on the list may hold nothing: a person with a 0% share is not a
+    // beneficiary. The total alone would not catch that — 60 + 40 + 0 is 100
+    // and leaves the third person with nothing — so each share is checked on
+    // its own as well, before the total.
+    for (var p : people) {
+      if (p.sharePct() < 1) {
+        throw ApiException.conflict(
+            "share_below_minimum",
+            "%s has a %d%% share — a beneficiary must receive at least 1%%."
+                .formatted(p.name(), p.sharePct()));
+      }
+    }
     var total = people.stream().mapToInt(PersonInput::sharePct).sum();
     if (total != 100) {
       throw ApiException.conflict("shares_not_100", "Shares total %d%%, not 100%%.".formatted(total));
