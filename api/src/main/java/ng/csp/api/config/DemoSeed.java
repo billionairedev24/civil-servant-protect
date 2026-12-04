@@ -105,7 +105,8 @@ public class DemoSeed implements CommandLineRunner {
       long premiumMinor,
       LocalDate memberSince,
       boolean enrolled,
-      String displayName) {}
+      String displayName,
+      String fullName) {}
   private final JdbcClient db;
   private final Nin nin;
   private final CspProperties props;
@@ -293,7 +294,7 @@ public class DemoSeed implements CommandLineRunner {
       var seeded =
           new SeededMember(
               memberId, sponsorId, row.mda(), sponsorSeed.code(), row.serviceNo(),
-              cspId, row.grade(), tier, premiumMinor, memberSince, enrolled, display);
+              cspId, row.grade(), tier, premiumMinor, memberSince, enrolled, display, row.fullName());
       seededByMda.computeIfAbsent(row.mda(), k -> new ArrayList<>()).add(seeded);
       byServiceNo.put(row.serviceNo(), seeded);
       idx++;
@@ -730,7 +731,7 @@ public class DemoSeed implements CommandLineRunner {
               ? "Death certificate (demo copy)"
               : "Claimant identity (demo copy)";
           var storageKey = "benefit-cases/%s/%s/%s.pdf".formatted(caseId, key, UUID.randomUUID());
-          var pdf = demoPdf(title, mem.displayName(), mem.cspId(), "A demo copy for the console, not a real document.");
+          var pdf = demoPdf(title, mem.fullName(), mem.cspId(), "A demo copy for the console, not a real document.");
           storeDemoEvidence(storageKey, pdf);
           db.sql(
                   """
@@ -938,7 +939,7 @@ public class DemoSeed implements CommandLineRunner {
     db.sql(
             """
             INSERT INTO beneficiaries (member_id, full_name, relation, share_pct, position)
-            SELECT m.id, 'Next of kin for ' || m.display_name, 'Spouse', 100, 1
+            SELECT m.id, 'Next of kin for ' || m.full_name, 'Spouse', 100, 1
               FROM members m
              WHERE m.sponsor_id = :s
                AND m.status = 'enrolled'

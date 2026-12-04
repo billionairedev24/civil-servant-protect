@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Icon } from '../../../components/Icon'
 import { Pagination } from '../../../components/Pagination'
 import { Kicker, Mono } from '../../../components/primitives'
@@ -6,8 +6,15 @@ import { PageSub, PageTitle, Panel } from '../../../components/surface'
 import { C } from '../../../theme/tokens'
 import { tone } from '../data'
 import { useConsole } from '../state'
-import { useRemittances, useSponsorDashboard } from '../../../api/queries'
+import { useAuth } from '../../../api/auth'
+import { useApi } from '../../../api/provider'
+import { friendly } from '../../../api/problems'
+import {
+  useIngestRemittance, usePayrollBatches, useReceiveExchangeReturn,
+  useRemittances, useSponsorDashboard,
+} from '../../../api/queries'
 import { NotLive, dayFirst, naira, periodLabel, useLive } from '../../../api/live'
+import type { IngestResult } from '../../../api/types'
 
 /**
  * Remittances. One transfer covers thousands of members, so the credit alone
@@ -19,6 +26,28 @@ export function ConsoleRemit() {
   const pageSize = 8
   const { data: dash } = useLive(useSponsorDashboard(activeSponsorId || undefined))
   const { data: paid, failed } = useLive(useRemittances(dash?.sponsor.id ?? '', { limit: 24 }))
+  const { can } = useAuth()
+  const { api } = useApi()
+  /*
+   * The return file's upload lives here too, not only on the Schedule
+   * page's Step 5: the batch waiting for a return is the latest submitted
+   * deduction batch for this sponsor (a reversal batch takes no remittance,
+   * hence the type filter). The list read is gated on the upload
+   * permission, so a role that cannot upload never fires it — the same
+   * pattern as the dashboard's drafts read. The ingest itself reuses the
+   * Schedule Step 5 hooks and endpoints; nothing about the ingest is
+   * re-implemented here.
+   */
+  const mayUpload = can('BATCH_BUILD')
+  const sponsorId = dash?.sponsor.id ?? ''
+  const { data: submitted } = useLive(usePayrollBatches(sponsorId, { status: 'submitted', type: 'deduction' }, mayUpload))
+  const ingest = useIngestRemittance(sponsorId)
+  const exchangeReturn = useReceiveExchangeReturn(sponsorId)
+  const returnFile = useRef<HTMLInputElement>(null)
+  const [returnFileName, setReturnFileName] = useState('')
+  const [ingestResult, setIngestResult] = useState<IngestResult | null>(null)
+  const [uploadProblem, setUploadProblem] = useState<string | null>(null)
+  const awaitingBatch = submitted?.batches[0] ?? null
   if (!paid) {
     return (
       <>
@@ -59,6 +88,55 @@ export function ConsoleRemit() {
         { k: 'Members credited', v: latest.creditedCount.toLocaleString('en-NG') },
       ]
     : []
+
+  /* The inbound half of Step 5, repeated here so the return file can be
+     received where the money is read: same hooks, same endpoint, same
+     gating — the upload is shown only to a role that may ingest, and the
+     buttons are disabled with the reason when no batch is waiting. */
+  const receiveFromExchange = () => {
+    if (!awaitingBatch || exchangeReturn.isPending) return
+    setUploadProblem(null)
+    setIngestResult(null)
+    exchangeReturn.mutate(awaitingBatch.batchId, {
+      onSuccess: (res) => setIngestResult(res),
+      onError: (e) => setUploadProblem(friendly(e, 'Could not pull the IPPIS return extract.')),
+    })
+  }
+
+  const chooseReturnFile = async (chosen: File) => {
+    if (!awaitingBatch) return
+    setUploadProblem(null)
+    setIngestResult(null)
+    setReturnFileName(chosen.name)
+    try {
+      const csv = await chosen.text()
+      ingest.mutate(
+        { batchId: awaitingBatch.batchId, csv },
+        {
+          onSuccess: (result) => setIngestResult(result),
+          onError: (e) => setUploadProblem(friendly(e, 'That remittance was refused.')),
+        },
+      )
+    } catch (e) {
+      setUploadProblem(friendly(e, 'That file could not be read.'))
+    }
+  }
+
+  const downloadSampleReturn = async () => {
+    if (!awaitingBatch || !api) return
+    setUploadProblem(null)
+    try {
+      const csv = await api.sampleRemittanceCsv(sponsorId, awaitingBatch.batchId)
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `ippis-return-${awaitingBatch.payrollMonth.slice(0, 7)}.csv`
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 0)
+    } catch (e) {
+      setUploadProblem(friendly(e, 'That return template could not be downloaded.'))
+    }
+  }
 
   return (
     <>
@@ -139,6 +217,102 @@ export function ConsoleRemit() {
             : 'Every row on this file has been accounted for.'}
         </div>
       </div>
+      )}
+
+      {mayUpload && submitted !== undefined && (
+      <Panel pad={18} style={{ marginTop: 14 }}>
+        <Kicker size={9.5}>RETURN FILE · UPLOAD</Kicker>
+        <div style={{ fontSize: 16, fontWeight: 700, marginTop: 8 }}>Upload the return file</div>
+        <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 6, maxWidth: 640 }}>
+          {awaitingBatch
+            ? `The return file for ${periodLabel(awaitingBatch.payrollMonth)} · ${awaitingBatch.mda} — submitted, waiting for what IPPIS actually deducted. Upload the return CSV stamped with this batch's UUID, or pull it from the IPPIS exchange feed.`
+            : 'No batch is waiting for a return file — one appears here once a batch is submitted.'}
+        </div>
+        {awaitingBatch && (
+          <Mono size={11.5} color={C.mut} style={{ display: 'block', marginTop: 6, wordBreak: 'break-all' }}>
+            batch UUID: {awaitingBatch.batchId}
+          </Mono>
+        )}
+        <input
+          ref={returnFile}
+          type="file"
+          accept=".csv,text/csv"
+          aria-label="Choose a remittance file"
+          onChange={(e) => {
+            const chosen = e.target.files?.[0]
+            if (chosen) void chooseReturnFile(chosen)
+          }}
+          style={{ display: 'none' }}
+        />
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            style={{ height: 44, fontSize: 13.5, gap: 8 }}
+            disabled={!awaitingBatch || exchangeReturn.isPending}
+            title={
+              !awaitingBatch
+                ? 'Available once a batch is submitted outbound — none is waiting for a return file.'
+                : undefined
+            }
+            onClick={receiveFromExchange}
+          >
+            <Icon name="ph ph-arrows-left-right" size={16} />
+            {exchangeReturn.isPending ? 'Receiving…' : 'Receive from IPPIS exchange'}
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            style={{ height: 44, fontSize: 13.5, gap: 8 }}
+            disabled={!awaitingBatch || ingest.isPending}
+            title={
+              !awaitingBatch
+                ? 'A remittance is ingested once a batch is submitted — none is waiting for a return file.'
+                : undefined
+            }
+            onClick={() => returnFile.current?.click()}
+          >
+            <Icon name="ph ph-upload-simple" size={16} />
+            {ingest.isPending ? 'Ingesting…' : returnFileName || 'Upload return CSV'}
+          </button>
+          {awaitingBatch && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ height: 44, fontSize: 13.5, gap: 8 }}
+              onClick={() => void downloadSampleReturn()}
+            >
+              <Icon name="ph ph-download-simple" size={16} />
+              Sample return CSV
+            </button>
+          )}
+        </div>
+        {ingestResult !== null && (
+          <div
+            role="status"
+            style={{ marginTop: 12, padding: '12px 13px', borderRadius: 10, border: `1px solid ${C.gBorder}`, background: C.gTint }}
+          >
+            <div style={{ fontSize: 13.5, fontWeight: 600, color: C.gd }}>
+              Remittance posted — {ingestResult.posted} matched · {ingestResult.partial} partial · {ingestResult.rejected} rejected · {ingestResult.exceptions} exception(s)
+            </div>
+            <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.mut, marginTop: 4 }}>
+              Posted from the remittance, never from the instruction. A partial line posted what arrived; a rejected line posted nothing. Re-uploading the same file changes nothing.
+            </div>
+          </div>
+        )}
+        {uploadProblem && (
+          <div
+            role="alert"
+            style={{
+              display: 'flex', alignItems: 'flex-start', gap: 9, marginTop: 12, padding: '11px 12px',
+              border: `1px solid ${C.clayBorder2}`, borderRadius: 10, background: C.clayBg,
+            }}
+          >
+            <Icon name="ph-fill ph-warning-circle" size={16} color={C.clay} />
+            <span style={{ fontSize: 12.5, lineHeight: 1.45, color: C.clayInk }}>{uploadProblem}</span>
+          </div>
+        )}
+      </Panel>
       )}
 
       <Kicker size={9.5} style={{ marginTop: 24 }}>EARLIER PAYMENTS</Kicker>

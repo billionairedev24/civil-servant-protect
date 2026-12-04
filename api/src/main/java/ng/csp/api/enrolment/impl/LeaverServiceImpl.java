@@ -63,7 +63,7 @@ public class LeaverServiceImpl implements LeaverService {
     var member =
         db.sql(
                 """
-                SELECT csp_id, display_name, service_no, msisdn, left_payroll_on
+                SELECT csp_id, display_name, full_name, service_no, msisdn, left_payroll_on
                   FROM members WHERE id = :id AND sponsor_id = :s
                 """)
             .param("id", memberId)
@@ -75,7 +75,8 @@ public class LeaverServiceImpl implements LeaverService {
                       rs.getString("display_name"),
                       rs.getString("service_no"),
                       rs.getString("msisdn"),
-                      String.valueOf(rs.getObject("left_payroll_on", LocalDate.class))
+                      String.valueOf(rs.getObject("left_payroll_on", LocalDate.class)),
+                      rs.getString("full_name")
                     })
             .optional()
             .orElseThrow(() -> ApiException.notFound("No such member in this MDA."));
@@ -107,14 +108,14 @@ public class LeaverServiceImpl implements LeaverService {
     tell(member[3], member[0], member[1], graceUntil, outcome);
 
     return new Leaver(
-        memberId, member[0], member[1], member[2], reason, lastDay, graceUntil, outcome);
+        memberId, member[0], member[5], member[2], reason, lastDay, graceUntil, outcome);
   }
 
   @Override
   public List<Leaver> leavers(UUID sponsorId, int limit) {
     return db.sql(
             """
-            SELECT id, csp_id, display_name, service_no, leave_reason::text AS reason,
+            SELECT id, csp_id, full_name, service_no, leave_reason::text AS reason,
                    left_payroll_on, grace_until
               FROM members
              WHERE sponsor_id = :s AND left_payroll_on IS NOT NULL
@@ -130,7 +131,7 @@ public class LeaverServiceImpl implements LeaverService {
               return new Leaver(
                   rs.getObject("id", UUID.class),
                   rs.getString("csp_id"),
-                  rs.getString("display_name"),
+                  rs.getString("full_name"),
                   rs.getString("service_no"),
                   reason,
                   rs.getObject("left_payroll_on", LocalDate.class),

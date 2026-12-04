@@ -352,9 +352,9 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
     if (memberId == null) {
       throw ApiException.forbidden("A benefit case is opened against a member record.");
     }
-    return db.sql("SELECT display_name, csp_id FROM members WHERE id = :id")
+    return db.sql("SELECT full_name, csp_id FROM members WHERE id = :id")
         .param("id", memberId)
-        .query((rs, n) -> new Subject(rs.getString("display_name"), rs.getString("csp_id")))
+        .query((rs, n) -> new Subject(rs.getString("full_name"), rs.getString("csp_id")))
         .optional()
         .orElseThrow(() -> ApiException.notFound("No member record."));
   }
@@ -400,7 +400,7 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
                  * by accident. See V9/V21.
                  */
                 SELECT v.case_ref, v.state, v.created_at, v.awaiting_sponsor,
-                       m.display_name, m.csp_id
+                       m.full_name, m.csp_id
                   FROM sponsor_benefit_case_view v JOIN members m ON m.id = v.member_id
                  -- Open means undecided: paid cases leave on paid_at, and a declined
                  -- case is decided too, so it leaves on state. Listing it under
@@ -417,7 +417,7 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
                         rs.getString("case_ref"),
                         rs.getString("state"),
                         Rows.instant(rs, "created_at"),
-                        rs.getString("display_name"),
+                        rs.getString("full_name"),
                         rs.getString("csp_id"),
                         rs.getBoolean("awaiting_sponsor")))
             .list();
@@ -444,7 +444,7 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
     return db.sql(
             """
             SELECT b.case_ref, b.status::text AS status, b.created_at,
-                   m.display_name, m.csp_id, m.mda,
+                   m.full_name, m.csp_id, m.mda,
                    (SELECT count(*) FILTER (WHERE d.state = 'required')
                       FROM benefit_case_documents d WHERE d.benefit_case_id = b.id)::int AS outstanding
               FROM benefit_cases b JOIN members m ON m.id = b.member_id
@@ -461,7 +461,7 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
                     rs.getString("case_ref"),
                     rs.getString("status"),
                     Rows.instant(rs, "created_at"),
-                    rs.getString("display_name"),
+                    rs.getString("full_name"),
                     rs.getString("csp_id"),
                     rs.getInt("outstanding"),
                     rs.getString("mda")))

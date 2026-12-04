@@ -518,7 +518,7 @@ public class SponsorServiceImpl implements SponsorService {
                        e.service_no_as_written, e.rail_response, e.expected_minor, e.received_minor,
                        e.proposed_action::text AS proposed_action, e.proposed_note, e.proposed_at, e.proposed_by,
                        e.resolved_action::text AS resolved_action, e.resolved_note, e.resolved_at,
-                       m.display_name, m.csp_id, m.service_no
+                       m.full_name, m.csp_id, m.service_no
                   FROM reconciliation_exceptions e
                   LEFT JOIN members m ON m.id = e.member_id
                  WHERE e.cycle_id = :c
@@ -544,7 +544,7 @@ public class SponsorServiceImpl implements SponsorService {
     return new ExceptionRow(
         rs.getObject("id", UUID.class),
         rs.getObject("member_id", UUID.class),
-        rs.getString("display_name"),
+        rs.getString("full_name"),
         rs.getString("csp_id"),
         rs.getString("service_no"),
         rs.getString("kind"),
@@ -626,7 +626,7 @@ public class SponsorServiceImpl implements SponsorService {
               return new ExceptionRow(
                   row.id(),
                   match.id(),
-                  match.displayName(),
+                  match.fullName(),
                   match.cspId(),
                   match.serviceNo(),
                   row.kind(),
@@ -703,7 +703,7 @@ public class SponsorServiceImpl implements SponsorService {
                        e.service_no_as_written, e.rail_response, e.expected_minor, e.received_minor,
                        e.proposed_action::text AS proposed_action, e.proposed_note, e.proposed_at, e.proposed_by,
                        e.resolved_action::text AS resolved_action, e.resolved_note, e.resolved_at,
-                       m.display_name, m.csp_id, m.service_no,
+                       m.full_name, m.csp_id, m.service_no,
                        e.cycle_id, c.period
                   FROM reconciliation_exceptions e
                   LEFT JOIN members m ON m.id = e.member_id
@@ -919,7 +919,7 @@ public class SponsorServiceImpl implements SponsorService {
     var members =
         db.sql(
                 """
-                SELECT m.id, m.csp_id, m.service_no, m.display_name, m.grade, m.tier,
+                SELECT m.id, m.csp_id, m.service_no, m.full_name, m.grade, m.tier,
                        m.status::text AS status,
                        m.member_since,
                        c.status::text AS collection_state,
@@ -935,6 +935,7 @@ public class SponsorServiceImpl implements SponsorService {
                   ) c ON true
                  WHERE m.sponsor_id = :s
                    AND (CAST(:q AS text) IS NULL
+                        OR m.full_name     ILIKE '%' || CAST(:q AS text) || '%'
                         OR m.display_name ILIKE '%' || CAST(:q AS text) || '%'
                         OR m.csp_id       ILIKE '%' || CAST(:q AS text) || '%'
                         OR m.service_no   ILIKE '%' || CAST(:q AS text) || '%')
@@ -944,7 +945,7 @@ public class SponsorServiceImpl implements SponsorService {
                      OR (:f = 'not_deducted' AND c.status IS DISTINCT FROM 'confirmed' AND m.left_payroll_on IS NULL)
                      OR (:f = 'no_beneficiary' AND NOT m.has_payee_beneficiary)
                    )
-                 ORDER BY m.display_name, m.id
+                 ORDER BY m.full_name, m.id
                  LIMIT :limit OFFSET :offset
                 """)
             .param("s", sponsorId)
@@ -958,7 +959,7 @@ public class SponsorServiceImpl implements SponsorService {
                         rs.getObject("id", UUID.class),
                         rs.getString("csp_id"),
                         rs.getString("service_no"),
-                        rs.getString("display_name"),
+                        rs.getString("full_name"),
                         rs.getString("grade"),
                         rs.getString("tier"),
                         rs.getString("status"),
@@ -981,6 +982,7 @@ public class SponsorServiceImpl implements SponsorService {
                   ) c ON true
                  WHERE m.sponsor_id = :s
                    AND (CAST(:q AS text) IS NULL
+                        OR m.full_name     ILIKE '%' || CAST(:q AS text) || '%'
                         OR m.display_name ILIKE '%' || CAST(:q AS text) || '%'
                         OR m.csp_id       ILIKE '%' || CAST(:q AS text) || '%'
                         OR m.service_no   ILIKE '%' || CAST(:q AS text) || '%')
@@ -1034,7 +1036,7 @@ public class SponsorServiceImpl implements SponsorService {
         db.sql(
                 """
                 SELECT m.mandate_id, m.member_id, mem.service_no, mem.csp_id,
-                       mem.display_name, m.tier_id, m.monthly_contribution_minor,
+                       mem.full_name, m.tier_id, m.monthly_contribution_minor,
                        m.effective_from, m.mda
                   FROM mandates m JOIN members mem ON mem.id = m.member_id
                  WHERE mem.sponsor_id = :s AND m.status = 'active' AND mem.status = 'enrolled'
@@ -1050,7 +1052,7 @@ public class SponsorServiceImpl implements SponsorService {
                         rs.getObject("member_id", UUID.class),
                         rs.getString("service_no"),
                         rs.getString("csp_id"),
-                        rs.getString("display_name"),
+                        rs.getString("full_name"),
                         rs.getString("tier_id"),
                         rs.getLong("monthly_contribution_minor"),
                         rs.getObject("effective_from", LocalDate.class),
@@ -1115,7 +1117,7 @@ public class SponsorServiceImpl implements SponsorService {
     var member =
         db.sql(
                 """
-                SELECT id, csp_id, service_no, display_name, grade, mda,
+                SELECT id, csp_id, service_no, full_name, grade, mda,
                        status::text AS status, tier, member_since
                   FROM members
                  WHERE id = :m AND sponsor_id = :s
@@ -1128,7 +1130,7 @@ public class SponsorServiceImpl implements SponsorService {
                         rs.getObject("id", UUID.class),
                         rs.getString("csp_id"),
                         rs.getString("service_no"),
-                        rs.getString("display_name"),
+                        rs.getString("full_name"),
                         rs.getString("grade"),
                         rs.getString("mda"),
                         rs.getString("status"),

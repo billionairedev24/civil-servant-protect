@@ -38,6 +38,7 @@ import org.springframework.security.oauth2.server.authorization.settings.ClientS
 import org.springframework.security.oauth2.server.authorization.settings.TokenSettings;
 import org.springframework.security.oauth2.server.authorization.token.JwtEncodingContext;
 import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenCustomizer;
+import org.springframework.security.oauth2.server.authorization.web.OAuth2AuthorizationEndpointFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
@@ -80,6 +81,13 @@ public class AuthServerConfig {
                 exceptions.defaultAuthenticationEntryPointFor(
                     new LoginUrlAuthenticationEntryPoint("/login"),
                     new MediaTypeRequestMatcher(MediaType.TEXT_HTML)))
+        // `prompt=login` is honoured by PromptLoginReauthenticationFilter, not by Spring
+        // Authorization Server itself: without it, a `prompt=login` authorize request against
+        // a still-alive server session mints a code with no password, so the console sign-in
+        // after a refresh sailed straight back in. The filter runs before the authorization
+        // endpoint, so the endpoint only ever sees a principal that has just logged in.
+        .addFilterBefore(
+            new PromptLoginReauthenticationFilter(), OAuth2AuthorizationEndpointFilter.class)
         .build();
   }
 

@@ -870,11 +870,20 @@ function PayrollBatchPanel(props: {
   const remittanceFile = useRef<HTMLInputElement>(null)
   const [remittanceName, setRemittanceName] = useState('')
   const [ingestResult, setIngestResult] = useState<IngestResult | null>(null)
+  // The batch this panel just reconciled, by id. The reconcile call answers
+  // with the batch's new status, and the header badge shows that answer at
+  // once instead of waiting on the detail refetch behind it: a refetch that
+  // lags or fails leaves the badge saying "remitted" while the history, the
+  // stepper and the exchange trail already say "reconciled". Display only —
+  // the batch's status itself still comes from the server, and the id scopes
+  // the override to the batch that was actually reconciled.
+  const [reconciledBatchId, setReconciledBatchId] = useState<string | null>(null)
 
   const mayBuild = can('BATCH_BUILD')
   const mayAuthorise = can('BATCH_AUTHORISE')
   const batch = detail?.batch ?? null
   const status = batch?.status ?? null
+  const badgeStatus = batch === null ? null : reconciledBatchId === batch.batchId ? 'reconciled' : batch.status
   const builtByMe = batch !== null && session?.userId != null && batch.createdBy === session.userId
 
   const buildBatch = () => {
@@ -920,6 +929,9 @@ function PayrollBatchPanel(props: {
     if (!batch || !mayBuild || reconcile.isPending) return
     setBatchProblem(null)
     reconcile.mutate(batch.batchId, {
+      onSuccess: (res) => {
+        if (res.status === 'reconciled') setReconciledBatchId(batch.batchId)
+      },
       onError: (e) => setBatchProblem(friendly(e, 'That batch could not be reconciled.')),
     })
   }
@@ -1127,7 +1139,7 @@ function PayrollBatchPanel(props: {
                 border: `1px solid ${C.gBorder}`, borderRadius: 99, padding: '3px 10px',
               }}
             >
-              {batch.status}
+              {badgeStatus}
             </span>
           </div>
           <div style={{ display: 'flex', gap: 6, marginTop: 12, flexWrap: 'wrap' }}>
@@ -1274,7 +1286,7 @@ function PayrollBatchPanel(props: {
             <>
           <Kicker size={9.5} style={{ marginTop: 18 }}>STEP 5 · INBOUND REMITTANCE RETURN (MDA / IPPIS → CSP)</Kicker>
           <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.mut, marginTop: 6 }}>
-            Once the batch is submitted outbound to IPPIS, receive the return remittance either directly through the IPPIS exchange feed or by uploading the return CSV stamped with this batch's UUID.
+            Once the batch is submitted outbound to IPPIS, receive the return remittance either directly through the IPPIS exchange feed or by uploading the return CSV stamped with this batch's UUID. The same upload is on the Remittances page, for the latest submitted batch.
           </div>
           <Mono size={11.5} color={C.mut} style={{ display: 'block', marginTop: 6, wordBreak: 'break-all' }}>
             batch UUID: {batch.batchId}

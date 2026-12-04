@@ -118,6 +118,14 @@ export async function beginSignIn(config: OidcConfig): Promise<void> {
     // clicked "Continue to sign in" and sailed straight back in without a
     // password, and the same happened after the 20-minute idle expiry. The
     // session loss on refresh was real; the re-authentication was not.
+    //
+    // The parameter alone does not do it: Spring Authorization Server does not
+    // interpret `prompt`, so the server enforces it in
+    // PromptLoginReauthenticationFilter, which drops the server-side
+    // authentication on a fresh `prompt=login` authorize request and only
+    // issues a code once the password login for that attempt has happened.
+    // Keep sending it — it is the OIDC-standard signal, and a detached
+    // provider later may honour it directly.
     prompt: 'login',
   })
 
