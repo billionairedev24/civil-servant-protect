@@ -10,7 +10,7 @@ import ng.csp.api.identity.Role;
 import ng.csp.api.identity.SessionUser;
 import ng.csp.api.config.RlsScope;
 import ng.csp.api.integration.IppisDeduction;
-import ng.csp.api.payroll.PayrollBatchService;
+import ng.csp.api.payroll.api.PayrollBatchService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;

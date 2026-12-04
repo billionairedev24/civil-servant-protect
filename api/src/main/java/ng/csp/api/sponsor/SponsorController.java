@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.UUID;
 import ng.csp.api.identity.Role;
 import ng.csp.api.identity.SessionUser;
-import ng.csp.api.benefit.BenefitCaseService;
+import ng.csp.api.benefit.api.BenefitCaseService;
 import ng.csp.api.member.api.MemberService;
 import ng.csp.api.sponsor.api.ReportService;
 import ng.csp.api.sponsor.api.SponsorService;
@@ -118,7 +118,7 @@ public class SponsorController {
   /** Progress, for the console to poll while a load runs. */
   @GetMapping("/sponsors/{sponsorId}/schedules/{batchId}")
   @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")
-  public ng.csp.api.schedule.ScheduleLoader.Batch scheduleStatus(
+  public ng.csp.api.schedule.api.ScheduleLoader.Batch scheduleStatus(
       SessionUser session, @PathVariable UUID sponsorId, @PathVariable UUID batchId) {
     session.assertSponsorScope(sponsorId);
     return sponsors.batchStatus(batchId);

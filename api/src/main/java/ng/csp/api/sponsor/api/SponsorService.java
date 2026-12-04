@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.UUID;
 import ng.csp.api.identity.SessionUser;
 import ng.csp.api.member.api.MemberService;
-import ng.csp.api.schedule.ScheduleLoader;
+import ng.csp.api.schedule.api.ScheduleLoader;
 
 /**
  * What a sponsor — and scheme operations — can ask about one MDA's money, roster and exceptions.

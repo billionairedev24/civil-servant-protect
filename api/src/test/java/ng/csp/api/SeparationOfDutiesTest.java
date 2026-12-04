@@ -11,7 +11,7 @@ import ng.csp.api.identity.Permission;
 import ng.csp.api.identity.Role;
 import ng.csp.api.identity.SessionUser;
 import ng.csp.api.config.RlsScope;
-import ng.csp.api.benefit.BenefitCaseService;
+import ng.csp.api.benefit.api.BenefitCaseService;
 import ng.csp.api.sponsor.api.SponsorService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;

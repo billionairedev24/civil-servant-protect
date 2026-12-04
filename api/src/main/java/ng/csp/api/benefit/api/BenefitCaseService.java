@@ -1,0 +1,183 @@
+package ng.csp.api.benefit.api;
+
+import java.io.InputStream;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import ng.csp.api.identity.SessionUser;
+import ng.csp.api.evidence.Evidence;
+
+/**
+ * Benefit cases (§7, §8.9): one death benefit per member, from notification to payment.
+ *
+ * <p>The flow is notification → verification → decision → payment → record. There is a single
+ * benefit: the family benefit for a member who has died, paid to the nominated beneficiary's
+ * verified account. No accident, disability, or funeral-advance cases exist in this design, and
+ * no second case is opened beside a death case.
+ *
+ * <p>Implemented by {@code BenefitCaseServiceImpl}; callers inject this interface. The nested records
+ * are the shapes callers read, so they live here, on the contract, rather than on the
+ * implementation.
+ */
+public interface BenefitCaseService {
+
+  public record Opened(String caseRef, List<String> requiredDocs) {}
+
+  /**
+   * Report a death — the notification step (§7 step 1).
+   *
+   * <p>A next of kin can do this, which is the point: the person the benefit is about may have
+   * died. What they cannot do is change who gets paid, and that separation lives in the role
+   * rather than in this method. A member may also report it; a living member reporting their own
+   * death is not a case this design has, so the only reporters are the member's session and the
+   * next of kin bound to that member.
+   */
+  public Opened open(SessionUser session, String reporterRelation, UUID beneficiaryId, Object answers);
+
+  public record Stage(String key, String state, Instant at, String actor, String note) {}
+
+  public record Document(String key, String state, String filename, Instant uploadedAt) {}
+
+  public record BenefitOfficer(String name, String office) {}
+
+  public record CaseDetail(
+      String ref, String status, Long amountMinor,
+      BenefitOfficer benefitOfficer, List<Stage> stages, List<Document> documents) {}
+
+  /**
+   * Read a benefit case by its reference.
+   *
+   * <p>{@code stages} is the audit log itself rather than a summary of it — the same rows, in the
+   * same order, that the beneficiary is read back.
+   */
+  public CaseDetail byRef(SessionUser session, String ref);
+
+  public record DocumentResult(String docKey, int outstanding) {}
+
+  /**
+   * Somewhere to put one document, and permission to put it there.
+   *
+   * <p>Two calls rather than one, because the bytes do not come through this service: the client
+   * asks where to send the file, sends it to object storage itself, and then confirms. Ten
+   * megabytes of scanned certificate through a request thread is a thread spent copying, and on a
+   * benefit surge those threads are wanted for cases.
+   *
+   * <p>The storage key is chosen here and never accepted from the caller. A key a caller picks is a
+   * path a caller can traverse, and until this existed the API wrote down whatever string it was
+   * handed.
+   */
+  public Evidence.Upload beginUpload(
+      SessionUser session, String ref, String docKey, String filename,
+      String contentType, int byteSize);
+
+  /**
+   * Confirm the bytes arrived.
+   *
+   * <p>Checked against the store rather than believed. A client that says it uploaded and did not
+   * — a dropped connection, a cancelled request, a presigned URL that expired mid-transfer — would
+   * otherwise move the case to verification with nothing behind the row, and the first person to
+   * find out would be the benefit officer with an empty document to read.
+   */
+  public DocumentResult attachDocument(SessionUser session, String ref, String docKey);
+
+  /** A stored document, ready to stream. */
+  public record StoredDocument(String filename, String contentType, InputStream body) {}
+
+  /**
+   * Read a document back.
+   *
+   * <p>A benefit officer may read anybody's, because deciding a case means looking at the
+   * certificate; everybody else may read only their own, checked against the case's member rather
+   * than against the reference, which is guessable enough to matter.
+   */
+  public StoredDocument document(SessionUser session, String ref, String docKey);
+
+  /** Enough to be sure of the person, and no more. */
+  public record Subject(String name, String cspId) {}
+
+  public Subject subject(SessionUser session);
+
+  public record MyCase(String ref, String status, Long amountMinor, Instant reportedAt) {}
+
+  /**
+   * A member's own benefit cases, newest first.
+   *
+   * Without this the app cannot show a beneficiary the case they reported: it knows the reference
+   * only for as long as the screen that created it is on screen, and after that there is nothing
+   * to look up. The benefit officer's queue is not a substitute — it is a different role reading
+   * every member's cases, and RLS refuses it here for exactly that reason.
+   *
+   * Scoped by the session's member id rather than by a parameter, so there is no request shape in
+   * which one member asks for another's.
+   */
+  public List<MyCase> mine(SessionUser session);
+
+  /**
+   * A benefit case on a sponsor's member, as the sponsor may see it.
+   *
+   * <p>Deliberately thin, and the thinness is the product. A sponsor is the employer: they need to
+   * know a case exists so they can answer the one question the scheme asks them — was this person
+   * in service on that date — and so an HR officer can be kind to a family walking into their
+   * office. They do not need the cause of death, the medical documents, or the beneficiary's bank
+   * details, and this record cannot carry them.
+   *
+   * <p>The amount is not here either. What a family is paid is between them and the Benefit Fund;
+   * an employer knowing their late colleague's household received ₦5,000,000 is a disclosure
+   * nobody consented to. Aggregate figures are fine and are what the screen shows.
+   */
+  public record SponsorCase(
+      String ref, String status, Instant reportedAt, String memberName, String cspId,
+      /** Whether the scheme is waiting on the employer for something. */
+      boolean awaitingSponsor) {}
+
+  public record SponsorCases(List<SponsorCase> cases, int open, int paidThisYear, long paidThisYearMinor) {}
+
+  /**
+   * Benefit cases on this sponsor's members.
+   *
+   * <p>Scoped by row-level security rather than by this query: the caller's scope is their own
+   * sponsor, so a sponsor id in the request that is not theirs returns nothing rather than someone
+   * else's members — see RlsScope and the members_by_rail policy.
+   */
+  public SponsorCases forSponsor(UUID sponsorId);
+
+  public record QueueItem(
+      String ref, String status, Instant reportedAt,
+      String memberName, String cspId, int outstandingDocs) {}
+
+  /** The benefit officer's queue. A different role, and a different organisation. */
+  public List<QueueItem> queue();
+
+  /**
+   * Decide a benefit case (§7 step 3).
+   *
+   * <p>The benefit amount comes from the scheme rules, not from the officer's judgement: an
+   * approval sets the amount for the member's tier, and a caller-supplied amount that disagrees
+   * with the tier is refused rather than recorded. A decline needs no amount.
+   */
+  public String decide(SessionUser session, String ref, String decision, String note, Long amountMinor);
+
+  public record Paid(String ref, String status, String sessionId, long amountMinor, String accountName) {}
+
+  /**
+   * Send an approved benefit case's money (§7 step 4).
+   *
+   * <p>The last step of the product, and the one place in this system where a mistake cannot be
+   * corrected by editing a row. Four things stand between an instruction and a wrong payment, and
+   * none of them is a comment:
+   *
+   * <ol>
+   *   <li>The case must already be approved. Paying an undecided case is not a shortcut, it is
+   *       the control removed.
+   *   <li>The payer is not the benefit officer — {@code PERM_BENEFIT_CASE_PAY} belongs to
+   *       operations and {@code PERM_BENEFIT_CASE_DECIDE} to the benefit officer, and the
+   *       {@code payer_is_not_decider} constraint says so again in the database, where it cannot
+   *       be argued with.
+   *   <li>The account is verified before anything is sent to it. The name the bank returns is what
+   *       gets stored, because the point is to catch the digit that was typed wrong.
+   *   <li>The case reference is the idempotency key. A second instruction for the same case is
+   *       refused by a unique index in the replay log rather than by anyone remembering.
+   * </ol>
+   */
+  public Paid pay(SessionUser session, String ref, String bankCode, String accountNumber);
+}

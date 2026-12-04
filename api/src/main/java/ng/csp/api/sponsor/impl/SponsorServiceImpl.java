@@ -1,0 +1,897 @@
+package ng.csp.api.sponsor.impl;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import ng.csp.api.identity.MakerChecker;
+import ng.csp.api.identity.Permission;
+import ng.csp.api.identity.SessionUser;
+import ng.csp.api.member.api.MemberService;
+import ng.csp.api.schedule.api.ScheduleLoader;
+import ng.csp.api.sponsor.api.SponsorService;
+import ng.csp.api.web.ApiException;
+import ng.csp.api.util.Rows;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
+
+/** The {@link SponsorService} implementation: one MDA's money, roster and exceptions, from the ledger. */
+@Service
+public class SponsorServiceImpl implements SponsorService {
+
+  private final JdbcClient db;
+  private final ScheduleLoader loader;
+  private final ObjectMapper json;
+
+  public SponsorServiceImpl(JdbcClient db, ObjectMapper json, ScheduleLoader loader) {
+    this.db = db;
+    this.json = json;
+    this.loader = loader;
+  }
+
+  private SponsorInfo sponsorOr404(UUID sponsorId) {
+    return db.sql(
+            """
+            SELECT id, name, short_name, tag, type::text AS type,
+                   method::text AS method, rail_code
+              FROM sponsors WHERE id = :id
+            """)
+        .param("id", sponsorId)
+        .query(
+            (rs, n) ->
+                new SponsorInfo(
+                    rs.getObject("id", UUID.class),
+                    rs.getString("name"),
+                    rs.getString("short_name"),
+                    rs.getString("tag"),
+                    rs.getString("type"),
+                    rs.getString("method"),
+                    rs.getString("rail_code")))
+        .optional()
+        .orElseThrow(() -> ApiException.notFound("No such sponsor."));
+  }
+
+  @Override
+  public Dashboard dashboard(UUID sponsorId) {
+    var sponsor = sponsorOr404(sponsorId);
+
+    var cycle =
+        db.sql(
+                """
+                SELECT id, period, state::text AS state, rail_ref, scheduled_count,
+                       scheduled_minor, sent_at, returned_at
+                  FROM collection_cycles WHERE sponsor_id = :id
+                 ORDER BY period DESC LIMIT 1
+                """)
+            .param("id", sponsorId)
+            .query(
+                (rs, n) ->
+                    new CycleInfo(
+                        rs.getObject("id", UUID.class),
+                        rs.getObject("period", LocalDate.class),
+                        rs.getString("state"),
+                        rs.getString("rail_ref"),
+                        rs.getInt("scheduled_count"),
+                        rs.getLong("scheduled_minor"),
+                        Rows.instant(rs, "sent_at"),
+                        Rows.instant(rs, "returned_at")))
+            .optional()
+            .orElse(null);
+
+    var members =
+        db.sql("SELECT count(*)::int FROM members WHERE sponsor_id = :id")
+            .param("id", sponsorId)
+            .query(Integer.class)
+            .single();
+
+    var noBeneficiary =
+        db.sql(
+                """
+                SELECT count(*)::int FROM members m
+                 WHERE m.sponsor_id = :id AND NOT m.has_payee_beneficiary
+                """)
+            .param("id", sponsorId)
+            .query(Integer.class)
+            .single();
+
+    var summary = cycle == null ? emptySummary() : summaryFor(cycle.id());
+
+    return new Dashboard(sponsor, cycle, new RosterInfo(members, noBeneficiary), summary);
+  }
+
+  private ExceptionSummary summaryFor(UUID cycleId) {
+    return db.sql("SELECT total, open, by_kind FROM cycle_exception_summary WHERE cycle_id = :id")
+        .param("id", cycleId)
+        .query(
+            (rs, n) -> {
+              var raw = rs.getString("by_kind");
+              Map<String, Object> byKind =
+                  raw == null ? Map.of() : json.readValue(raw, Map.class);
+              return new ExceptionSummary(rs.getLong("total"), rs.getLong("open"), byKind);
+            })
+        .optional()
+        .orElseGet(SponsorServiceImpl::emptySummary);
+  }
+
+  private static ExceptionSummary emptySummary() {
+    return new ExceptionSummary(0, 0, Map.of());
+  }
+
+  @Override
+  public SchemeDashboard schemeDashboard() {
+    var dashboards =
+        db.sql("SELECT id FROM sponsors ORDER BY name")
+            .query(UUID.class)
+            .list()
+            .stream()
+            .map(this::dashboard)
+            .toList();
+
+    var totals =
+        new SchemeTotals(
+            dashboards.size(),
+            dashboards.stream().mapToInt(d -> d.roster().members()).sum(),
+            dashboards.stream().mapToLong(d -> d.exceptions().open()).sum(),
+            dashboards.stream()
+                .mapToLong(d -> d.cycle() == null ? 0 : d.cycle().scheduledMinor())
+                .sum());
+
+    var cases =
+        db.sql(
+                """
+                SELECT count(*) FILTER (WHERE status = 'verifying')::int AS to_decide,
+                       count(*) FILTER (WHERE status = 'approved')::int AS to_pay,
+                       count(*) FILTER (WHERE status = 'reported')::int AS waiting,
+                       count(*) FILTER (WHERE status = 'paid'
+                                          AND paid_at >= date_trunc('year', now()))::int AS paid_year
+                  FROM benefit_cases
+                """)
+            .query(
+                (rs, n) ->
+                    new SchemeCaseCounts(
+                        rs.getInt("to_decide"),
+                        rs.getInt("to_pay"),
+                        rs.getInt("waiting"),
+                        rs.getInt("paid_year")))
+            .single();
+
+    return new SchemeDashboard(dashboards, totals, cases);
+  }
+
+  // ── Schedule upload ────────────────────────────────────────────────────────
+
+  @Override
+  @Transactional
+  public UploadResult uploadSchedule(
+      SessionUser session, UUID sponsorId, LocalDate period, String filename, List<ScheduleRow> rows) {
+
+    var sponsor = sponsorOr404(sponsorId);
+    if (!"payroll".equals(sponsor.method())) {
+      throw ApiException.conflict(
+          "no_schedule_on_this_rail",
+          "Self-paying sponsors have no schedule to send — collection is by direct debit.");
+    }
+
+    db.sql("SELECT csp.ensure_contribution_partition(:p)").param("p", period).query(String.class).single();
+
+    /*
+     * The cycle is created with zero totals and filled in by the job's last
+     * step, from what was actually loaded. A file claiming a million rows and a
+     * load that produced 900,000 contributions disagree, and the number worth
+     * having is the one backed by rows.
+     */
+    var railRef = "%s/%02d".formatted(sponsor.railCode(), period.getMonthValue());
+    var cycleId =
+        db.sql(
+                """
+                INSERT INTO collection_cycles
+                  (sponsor_id, period, state, rail_ref, scheduled_count, scheduled_minor, sent_at)
+                VALUES (:s, :p, 'sent', :ref, 0, 0, now())
+                ON CONFLICT (sponsor_id, period) DO UPDATE
+                  SET state = 'sent', sent_at = now()
+                RETURNING id
+                """)
+            .param("s", sponsorId)
+            .param("p", period)
+            .param("ref", railRef)
+            .query(UUID.class)
+            .single();
+
+    var batchId =
+        loader.stage(
+            cycleId,
+            filename,
+            session.userId(),
+            rows.stream()
+                .map(r -> new ScheduleLoader.Row(r.serviceNo(), r.name(), r.amountMinor()))
+                .toList());
+
+    audit(session, sponsorId, "schedule.uploaded", "cycle", cycleId.toString(),
+        Map.of("period", period.toString(), "rows", rows.size(), "batch", batchId.toString()));
+
+    loader.launch(batchId, sponsorId, cycleId, period, sponsor.railCode());
+
+    // Nothing is rejected yet — rejection is decided by the match step, and the
+    // list is on the batch once it finishes. Reporting an empty list here would
+    // be claiming every row was fine before anything had looked.
+    return new UploadResult(cycleId, batchId, rows.size());
+  }
+
+  @Override
+  public ScheduleLoader.Batch batchStatus(UUID batchId) {
+    return loader.status(batchId);
+  }
+
+  // ── Reconciliation ─────────────────────────────────────────────────────────
+
+  @Override
+  public List<Remittance> remittances(UUID sponsorId, int limit) {
+    return db.sql(
+            """
+            SELECT c.id, c.period, c.state::text AS state, c.rail_ref, c.returned_at,
+                   c.scheduled_count, c.scheduled_minor,
+                   COALESCE((SELECT SUM(k.amount_minor) FROM contributions k
+                              WHERE k.cycle_id = c.id AND k.status = 'confirmed'), 0) AS received,
+                   COALESCE((SELECT count(*) FROM contributions k
+                              WHERE k.cycle_id = c.id AND k.status = 'confirmed'), 0) AS credited,
+                   COALESCE((SELECT count(*) FROM reconciliation_exceptions e
+                              WHERE e.cycle_id = c.id AND e.resolved_at IS NULL), 0) AS open_exceptions
+              FROM collection_cycles c
+             WHERE c.sponsor_id = :s
+             ORDER BY c.period DESC
+             LIMIT :limit
+            """)
+        .param("s", sponsorId)
+        .param("limit", limit)
+        .query(
+            (rs, n) -> {
+              var scheduled = rs.getLong("scheduled_minor");
+              var received = rs.getLong("received");
+              return new Remittance(
+                  rs.getObject("id", UUID.class),
+                  rs.getObject("period", LocalDate.class),
+                  rs.getString("state"),
+                  rs.getString("rail_ref"),
+                  Rows.instant(rs, "returned_at"),
+                  scheduled,
+                  received,
+                  rs.getInt("scheduled_count"),
+                  rs.getInt("credited"),
+                  // Negative when less arrived than was asked for, which is the
+                  // direction that costs somebody their cover.
+                  received - scheduled,
+                  rs.getInt("open_exceptions"));
+            })
+        .list();
+  }
+
+  @Override
+  public Reconciliation reconciliation(UUID sponsorId, UUID cycleId) {
+    var sponsor = sponsorOr404(sponsorId);
+    /*
+     * How many rows on the schedule came back without a question against them.
+     *
+     * Deliberately not "how many contributions are confirmed". Nothing is
+     * credited until the cycle is closed, so that count is zero for every cycle
+     * that is still being reconciled — which is every cycle this screen is ever
+     * looked at. It made the match bar read "0 of 8,412 reconciled" on a file
+     * where all but three rows were fine.
+     *
+     * What an officer is asking here is about the *file*: of everything we sent,
+     * how much came back needing a decision. That is the schedule less the
+     * exceptions raised against it.
+     */
+    var matched =
+        db.sql(
+                """
+                SELECT GREATEST(
+                         c.scheduled_count
+                           - (SELECT count(*)::int FROM reconciliation_exceptions e
+                               WHERE e.cycle_id = c.id),
+                         0)::int
+                  FROM collection_cycles c
+                 WHERE c.id = :c
+                """)
+            .param("c", cycleId)
+            .query(Integer.class)
+            .single();
+
+    var exceptions =
+        db.sql(
+                """
+                SELECT e.id, e.member_id, e.kind::text AS kind, e.name_as_written,
+                       e.service_no_as_written, e.rail_response, e.expected_minor, e.received_minor,
+                       e.proposed_action::text AS proposed_action, e.proposed_note, e.proposed_at,
+                       e.resolved_action::text AS resolved_action, e.resolved_note, e.resolved_at,
+                       m.display_name, m.csp_id, m.service_no
+                  FROM reconciliation_exceptions e
+                  LEFT JOIN members m ON m.id = e.member_id
+                 WHERE e.cycle_id = :c
+                 ORDER BY e.resolved_at NULLS FIRST, e.created_at
+                """)
+            .param("c", cycleId)
+            .query(
+                (rs, n) ->
+                    new ExceptionRow(
+                        rs.getObject("id", UUID.class),
+                        rs.getObject("member_id", UUID.class),
+                        rs.getString("display_name"),
+                        rs.getString("csp_id"),
+                        rs.getString("service_no"),
+                        rs.getString("kind"),
+                        rs.getString("name_as_written"),
+                        rs.getString("service_no_as_written"),
+                        rs.getString("rail_response"),
+                        rs.getLong("expected_minor"),
+                        rs.getLong("received_minor"),
+                        rs.getString("proposed_action"),
+                        rs.getString("proposed_note"),
+                        Rows.instant(rs, "proposed_at"),
+                        rs.getString("resolved_action"),
+                        rs.getString("resolved_note"),
+                        Rows.instant(rs, "resolved_at")))
+            .list();
+
+    // The client branches on this, never on the sponsor's name.
+    return new Reconciliation(sponsor.method(), matched, exceptions, summaryFor(cycleId));
+  }
+
+  @Override
+  @Transactional
+  public void propose(SessionUser session, UUID exceptionId, String action, String note) {
+    var sponsorId = sponsorOfException(exceptionId);
+    session.assertSponsorScope(sponsorId);
+
+    var updated =
+        db.sql(
+                """
+                UPDATE reconciliation_exceptions
+                   SET proposed_action = CAST(:a AS exception_action),
+                       proposed_note = :note, proposed_by = :u, proposed_at = now()
+                 WHERE id = :id AND resolved_action IS NULL
+                """)
+            .param("a", action)
+            .param("note", note)
+            .param("u", session.userId())
+            .param("id", exceptionId)
+            .update();
+    if (updated == 0) {
+      throw ApiException.conflict("already_resolved", "That exception is already resolved.");
+    }
+    audit(session, sponsorId, "exception.proposed", "exception", exceptionId.toString(),
+        Map.of("action", action, "note", note));
+  }
+
+  @Override
+  @Transactional
+  @MakerChecker(commits = Permission.EXCEPTION_RESOLVE, subject = "exception")
+  public Resolution resolve(SessionUser session, UUID exceptionId, String note, UUID matchTo) {
+    var sponsorId = sponsorOfException(exceptionId);
+    session.assertSponsorScope(sponsorId);
+
+    var row =
+        db.sql(
+                """
+                SELECT e.cycle_id, e.member_id, e.kind::text AS kind, e.received_minor,
+                       e.proposed_action::text AS proposed_action, e.resolved_action,
+                       c.period, s.rail_code
+                  FROM reconciliation_exceptions e
+                  JOIN collection_cycles c ON c.id = e.cycle_id
+                  JOIN sponsors s ON s.id = c.sponsor_id
+                 WHERE e.id = :id
+                   FOR UPDATE OF e
+                """)
+            .param("id", exceptionId)
+            .query(
+                (rs, n) ->
+                    Map.of(
+                        "cycleId", rs.getObject("cycle_id", UUID.class),
+                        "memberId", String.valueOf(rs.getObject("member_id", UUID.class)),
+                        "received", rs.getLong("received_minor"),
+                        "action", String.valueOf(rs.getString("proposed_action")),
+                        "resolved", String.valueOf(rs.getString("resolved_action")),
+                        "period", rs.getObject("period", LocalDate.class),
+                        "railCode", rs.getString("rail_code")))
+            .optional()
+            .orElseThrow(() -> ApiException.notFound("No such exception."));
+
+    if (!"null".equals(row.get("resolved"))) {
+      throw ApiException.conflict("already_resolved", "That exception is already resolved.");
+    }
+
+    var action = (String) row.get("action");
+    var memberId =
+        matchTo != null
+            ? matchTo
+            : "null".equals(row.get("memberId")) ? null : UUID.fromString((String) row.get("memberId"));
+
+    if ("match".equals(action) && memberId == null) {
+      throw ApiException.badRequest("Matching needs the member to match to.");
+    }
+
+    db.sql(
+            """
+            UPDATE reconciliation_exceptions
+               SET resolved_action = proposed_action, resolved_note = :note,
+                   resolved_by = :u, resolved_at = now(),
+                   member_id = COALESCE(:m, member_id)
+             WHERE id = :id
+            """)
+        .param("note", note)
+        .param("u", session.userId())
+        .param("m", memberId)
+        .param("id", exceptionId)
+        .update();
+
+    // Matching credits the member with a new row, never an edit — which is why a
+    // mistake here is recoverable and visible rather than quiet. The credit is
+    // always a payroll contribution: there is no other collection.
+    if ("match".equals(action) && memberId != null) {
+      db.sql(
+              """
+              INSERT INTO contributions
+                (member_id, cycle_id, period, amount_minor, source, status, rail_ref, received_at)
+              VALUES (:m, :c, :p, :amt, 'payroll', 'confirmed', :ref, now())
+              """)
+          .param("m", memberId)
+          .param("c", row.get("cycleId"))
+          .param("p", row.get("period"))
+          .param("amt", row.get("received"))
+          .param("ref", row.get("railCode"))
+          .update();
+    }
+
+    audit(session, sponsorId, "exception." + action, "exception", exceptionId.toString(),
+        Map.of("note", note, "memberId", String.valueOf(memberId)));
+
+    return new Resolution("in_force");
+  }
+
+  @Override
+  @Transactional
+  @MakerChecker(commits = Permission.CYCLE_CLOSE, subject = "cycle", requiresProposal = false)
+  public CloseResult closeCycle(SessionUser session, UUID cycleId, UUID sponsorId) {
+    session.assertSponsorScope(sponsorId);
+
+    var open =
+        db.sql(
+                """
+                SELECT count(*)::int FROM reconciliation_exceptions
+                 WHERE cycle_id = :c AND resolved_action IS NULL
+                """)
+            .param("c", cycleId)
+            .query(Integer.class)
+            .single();
+    if (open > 0) {
+      throw ApiException.conflict(
+          "exceptions_open",
+          "%d exception(s) still need a decision before this cycle can close.".formatted(open));
+    }
+
+    var closed =
+        db.sql(
+                """
+                UPDATE collection_cycles
+                   SET state = 'closed', closed_at = now(), closed_by = :u
+                 WHERE id = :c AND sponsor_id = :s AND state <> 'closed'
+                """)
+            .param("u", session.userId())
+            .param("c", cycleId)
+            .param("s", sponsorId)
+            .update();
+    if (closed == 0) {
+      throw ApiException.conflict("already_closed", "That cycle is already closed.");
+    }
+
+    // Everything still merely expected on a closed cycle is now confirmed.
+    var credited =
+        db.sql(
+                """
+                INSERT INTO contributions
+                  (member_id, cycle_id, period, amount_minor, source, status, rail_ref, received_at)
+                SELECT member_id, cycle_id, period, amount_minor, source, 'confirmed', rail_ref, now()
+                  FROM contributions
+                 WHERE cycle_id = :c AND status = 'expected'
+                """)
+            .param("c", cycleId)
+            .update();
+
+    audit(session, sponsorId, "cycle.closed", "cycle", cycleId.toString(), Map.of("credited", credited));
+    return new CloseResult(true, credited);
+  }
+
+  // ── Roster, roles, audit ───────────────────────────────────────────────────
+
+  @Override
+  public Roster roster(UUID sponsorId, String search, int limit) {
+    var members =
+        db.sql(
+                """
+                SELECT m.id, m.csp_id, m.service_no, m.display_name, m.grade, m.tier,
+                       m.status::text AS status,
+                       m.member_since,
+                       c.status::text AS collection_state,
+                       c.period       AS last_period,
+                       /*
+                        * A column, not a subquery. A sponsor may not read
+                        * beneficiaries, and a subquery under that policy does
+                        * not fail — it returns nothing, so every member read as
+                        * unnominated. The flag is maintained by trigger on a row
+                        * the sponsor can see. See V10.
+                        */
+                       m.has_payee_beneficiary AS has_beneficiary,
+                       m.left_payroll_on, m.grace_until
+                  FROM members m
+                  /*
+                   * The most recent contribution, whatever its state. LATERAL
+                   * rather than a join on a grouped subquery: this runs once per
+                   * row of the page being shown, which at fifty rows is fifty
+                   * index lookups, where the grouped version scans every
+                   * contribution the sponsor has ever had.
+                   */
+                  LEFT JOIN LATERAL (
+                    SELECT status, period FROM contributions
+                     WHERE member_id = m.id
+                     ORDER BY period DESC
+                     LIMIT 1
+                  ) c ON true
+                 WHERE m.sponsor_id = :s
+                   AND (CAST(:q AS text) IS NULL
+                        OR m.display_name ILIKE '%' || CAST(:q AS text) || '%'
+                        OR m.csp_id       ILIKE '%' || CAST(:q AS text) || '%'
+                        OR m.service_no   ILIKE '%' || CAST(:q AS text) || '%')
+                 ORDER BY m.display_name
+                 LIMIT :limit
+                """)
+            .param("s", sponsorId)
+            .param("q", search)
+            .param("limit", limit)
+            .query(
+                (rs, n) ->
+                    new RosterMember(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("csp_id"),
+                        rs.getString("service_no"),
+                        rs.getString("display_name"),
+                        rs.getString("grade"),
+                        rs.getString("tier"),
+                        rs.getString("status"),
+                        rs.getObject("member_since", LocalDate.class),
+                        rs.getString("collection_state"),
+                        String.valueOf(rs.getObject("last_period", LocalDate.class)),
+                        rs.getBoolean("has_beneficiary"),
+                        rs.getObject("left_payroll_on", LocalDate.class),
+                        rs.getObject("grace_until", LocalDate.class)))
+            .list();
+
+    /*
+     * Counts over the whole roster, not over the page.
+     *
+     * A chip saying "12 not deducted" when the list is showing fifty of 8,440
+     * has to mean twelve on the sponsor, or it is telling an officer their
+     * problem is smaller than it is.
+     */
+    var counts =
+        db.sql(
+                """
+                SELECT count(*)::int AS all_members,
+                       count(*) FILTER (WHERE c.status = 'confirmed')::int AS paid,
+                       /*
+                        * Leavers excluded. Somebody who came off the payroll in
+                        * August is not a collection that failed — they have
+                        * left the payroll, which is a different screen and a
+                        * different piece of work. Counting them here puts a
+                        * number in front of an officer that they cannot act on
+                        * and cannot make go down.
+                        */
+                       count(*) FILTER (WHERE c.status IS DISTINCT FROM 'confirmed'
+                                          AND m.left_payroll_on IS NULL)::int
+                         AS not_deducted,
+                       count(*) FILTER (WHERE NOT m.has_payee_beneficiary)::int
+                         AS no_beneficiary
+                  FROM members m
+                  LEFT JOIN LATERAL (
+                    SELECT status FROM contributions
+                     WHERE member_id = m.id ORDER BY period DESC LIMIT 1
+                  ) c ON true
+                 WHERE m.sponsor_id = :s
+                """)
+            .param("s", sponsorId)
+            .query(
+                (rs, n) ->
+                    new RosterCounts(
+                        rs.getInt("all_members"),
+                        rs.getInt("paid"),
+                        rs.getInt("not_deducted"),
+                        rs.getInt("no_beneficiary")))
+            .single();
+
+    return new Roster(members, counts);
+  }
+
+  @Override
+  public MandateRegister mandateRegister(UUID sponsorId, String mda) {
+    sponsorOr404(sponsorId);
+    var lines =
+        db.sql(
+                """
+                SELECT m.mandate_id, m.member_id, mem.service_no, mem.csp_id,
+                       mem.display_name, m.tier_id, m.monthly_contribution_minor,
+                       m.effective_from, m.mda
+                  FROM mandates m JOIN members mem ON mem.id = m.member_id
+                 WHERE mem.sponsor_id = :s AND m.status = 'active' AND mem.status = 'enrolled'
+                   AND (CAST(:mda AS text) IS NULL OR m.mda = CAST(:mda AS text))
+                 ORDER BY mem.service_no
+                """)
+            .param("s", sponsorId)
+            .param("mda", mda == null || mda.isBlank() ? null : mda)
+            .query(
+                (rs, n) ->
+                    new MandateRegisterLine(
+                        rs.getObject("mandate_id", UUID.class),
+                        rs.getObject("member_id", UUID.class),
+                        rs.getString("service_no"),
+                        rs.getString("csp_id"),
+                        rs.getString("display_name"),
+                        rs.getString("tier_id"),
+                        rs.getLong("monthly_contribution_minor"),
+                        rs.getObject("effective_from", LocalDate.class),
+                        rs.getString("mda")))
+            .list();
+    return new MandateRegister(lines);
+  }
+
+  @Override
+  public MemberService.MandateView memberMandate(UUID sponsorId, UUID memberId) {
+    sponsorOr404(sponsorId);
+    var belongs =
+        db.sql("SELECT count(*)::int FROM members WHERE id = :m AND sponsor_id = :s")
+            .param("m", memberId)
+            .param("s", sponsorId)
+            .query(Integer.class)
+            .single();
+    if (belongs == 0) {
+      throw ApiException.notFound("No such member at this sponsor.");
+    }
+    return db.sql(
+                """
+                SELECT mandate_id, status::text AS status, tier_id,
+                       monthly_contribution_minor, effective_from, mda
+                  FROM mandates
+                 WHERE member_id = :m
+                 ORDER BY effective_from DESC
+                 LIMIT 1
+                """)
+            .param("m", memberId)
+            .query(
+                (rs, n) ->
+                    new MemberService.MandateView(
+                        rs.getObject("mandate_id", UUID.class),
+                        rs.getString("status"),
+                        rs.getString("tier_id"),
+                        rs.getLong("monthly_contribution_minor"),
+                        rs.getObject("effective_from", LocalDate.class),
+                        rs.getString("mda")))
+            .optional()
+            .orElseThrow(
+                () ->
+                    ApiException.notFound(
+                        "No deduction mandate on this membership yet. "
+                            + "A mandate is created at enrolment."));
+  }
+
+  private record DetailRow(
+      UUID id,
+      String cspId,
+      String serviceNo,
+      String name,
+      String grade,
+      String mda,
+      String status,
+      String tier,
+      LocalDate memberSince) {}
+
+  @Override
+  public MemberDetail memberDetail(UUID sponsorId, UUID memberId) {
+    sponsorOr404(sponsorId);
+    var member =
+        db.sql(
+                """
+                SELECT id, csp_id, service_no, display_name, grade, mda,
+                       status::text AS status, tier, member_since
+                  FROM members
+                 WHERE id = :m AND sponsor_id = :s
+                """)
+            .param("m", memberId)
+            .param("s", sponsorId)
+            .query(
+                (rs, n) ->
+                    new DetailRow(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("csp_id"),
+                        rs.getString("service_no"),
+                        rs.getString("display_name"),
+                        rs.getString("grade"),
+                        rs.getString("mda"),
+                        rs.getString("status"),
+                        rs.getString("tier"),
+                        rs.getObject("member_since", LocalDate.class)))
+            .optional()
+            .orElseThrow(() -> ApiException.notFound("No such member at this sponsor."));
+    var consent =
+        db.sql(
+                """
+                SELECT c.id, c.given_at, c.method::text AS method, md.tier_id
+                  FROM consent_records c
+                  LEFT JOIN mandates md ON md.authorisation_ref = c.id
+                 WHERE c.member_id = :m
+                 ORDER BY c.given_at DESC
+                 LIMIT 1
+                """)
+            .param("m", memberId)
+            .query(
+                (rs, n) ->
+                    new MemberConsent(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("tier_id"),
+                        rs.getObject("given_at", Instant.class),
+                        rs.getString("method")))
+            .optional()
+            .orElse(null);
+    var mandate =
+        db.sql(
+                """
+                SELECT mandate_id, status::text AS status, monthly_contribution_minor,
+                       effective_from
+                  FROM mandates
+                 WHERE member_id = :m
+                 ORDER BY effective_from DESC
+                 LIMIT 1
+                """)
+            .param("m", memberId)
+            .query(
+                (rs, n) ->
+                    new MemberMandate(
+                        rs.getObject("mandate_id", UUID.class),
+                        rs.getString("status"),
+                        rs.getLong("monthly_contribution_minor"),
+                        rs.getObject("effective_from", LocalDate.class)))
+            .optional()
+            .orElse(null);
+    var contributions =
+        db.sql(
+                """
+                SELECT period, amount_minor, source::text AS source, status::text AS status,
+                       rail_ref, received_at, reverses_id
+                  FROM contributions
+                 WHERE member_id = :m
+                 ORDER BY period DESC, created_at DESC
+                 LIMIT 6
+                """)
+            .param("m", memberId)
+            .query(
+                (rs, n) ->
+                    new MemberService.LedgerRow(
+                        rs.getObject("period", LocalDate.class),
+                        rs.getLong("amount_minor"),
+                        rs.getString("source"),
+                        rs.getString("status"),
+                        rs.getString("rail_ref"),
+                        Rows.instant(rs, "received_at"),
+                        rs.getObject("reverses_id", UUID.class)))
+            .list();
+    return new MemberDetail(
+        member.id(),
+        member.cspId(),
+        member.serviceNo(),
+        member.name(),
+        member.grade(),
+        member.mda(),
+        member.status(),
+        member.tier(),
+        member.memberSince(),
+        consent,
+        mandate,
+        contributions);
+  }
+
+  @Override
+  public List<CycleRow> cycles(UUID sponsorId) {
+    sponsorOr404(sponsorId);
+    return db.sql(
+                """
+                SELECT id, period, state::text AS state
+                  FROM collection_cycles
+                 WHERE sponsor_id = :s
+                 ORDER BY period DESC
+                """)
+            .param("s", sponsorId)
+            .query(
+                (rs, n) ->
+                    new CycleRow(
+                        rs.getObject("id", UUID.class),
+                        rs.getObject("period", LocalDate.class),
+                        rs.getString("state")))
+            .list();
+  }
+
+  @Override
+  public List<ConsoleUser> consoleUsers(UUID sponsorId) {
+    return db.sql(
+            """
+            SELECT id, full_name, email, role::text AS role, last_seen_at, disabled_at
+              FROM users WHERE sponsor_id = :s ORDER BY full_name
+            """)
+        .param("s", sponsorId)
+        .query(
+            (rs, n) -> {
+              var role = ng.csp.api.identity.Role.fromWire(rs.getString("role"));
+              return new ConsoleUser(
+                  rs.getObject("id", UUID.class),
+                  rs.getString("full_name"),
+                  rs.getString("email"),
+                  role.wire(),
+                  role.label(),
+                  role.permissions().stream().map(Enum::name).sorted().toList(),
+                  Rows.instant(rs, "last_seen_at"),
+                  rs.getObject("disabled_at") != null);
+            })
+        .list();
+  }
+
+  @Override
+  public List<AuditEntry> auditTrail(UUID sponsorId) {
+    return db.sql(
+            """
+            SELECT a.created_at, a.action, a.subject_type, a.subject_id,
+                   a.actor_role::text AS actor_role, u.full_name AS actor_name
+              FROM audit_log a LEFT JOIN users u ON u.id = a.actor_user_id
+             WHERE a.sponsor_id = :s ORDER BY a.created_at DESC LIMIT 100
+            """)
+        .param("s", sponsorId)
+        .query(
+            (rs, n) ->
+                new AuditEntry(
+                    Rows.instant(rs, "created_at"),
+                    rs.getString("action"),
+                    rs.getString("subject_type"),
+                    rs.getString("subject_id"),
+                    rs.getString("actor_name"),
+                    rs.getString("actor_role")))
+        .list();
+  }
+
+  private UUID sponsorOfException(UUID exceptionId) {
+    return db.sql(
+            """
+            SELECT c.sponsor_id FROM reconciliation_exceptions e
+              JOIN collection_cycles c ON c.id = e.cycle_id
+             WHERE e.id = :id
+            """)
+        .param("id", exceptionId)
+        .query(UUID.class)
+        .optional()
+        .orElseThrow(() -> ApiException.notFound("No such exception."));
+  }
+
+  private void audit(
+      SessionUser session, UUID sponsorId, String action, String subjectType, String subjectId, Object detail) {
+    db.sql(
+            """
+            INSERT INTO audit_log
+              (actor_user_id, actor_role, sponsor_id, action, subject_type, subject_id, detail)
+            VALUES (:u, CAST(:r AS user_role), :s, :a, :st, :si, CAST(:d AS jsonb))
+            """)
+        .param("u", session.userId())
+        .param("r", session.role().wire())
+        .param("s", sponsorId)
+        .param("a", action)
+        .param("st", subjectType)
+        .param("si", subjectId)
+        .param("d", json.writeValueAsString(detail))
+        .update();
+  }
+}

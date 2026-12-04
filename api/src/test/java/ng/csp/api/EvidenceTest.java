@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.UUID;
 import ng.csp.api.identity.Role;
 import ng.csp.api.identity.SessionUser;
-import ng.csp.api.benefit.BenefitCaseService;
+import ng.csp.api.benefit.api.BenefitCaseService;
 import ng.csp.api.config.RlsScope;
 import ng.csp.api.domain.Nin;
 import ng.csp.api.enrolment.api.EnrolmentService;

@@ -15,7 +15,7 @@ import ng.csp.api.identity.Role;
 import ng.csp.api.identity.SessionUser;
 import ng.csp.api.config.RlsScope;
 import ng.csp.api.evidence.Evidence;
-import ng.csp.api.rollfile.RollFileService;
+import ng.csp.api.rollfile.api.RollFileService;
 import ng.csp.api.sponsor.api.SponsorService;
 import org.awaitility.Awaitility;
 import org.bouncycastle.openpgp.PGPPublicKeyRing;

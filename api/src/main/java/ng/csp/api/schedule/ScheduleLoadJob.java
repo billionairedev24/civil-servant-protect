@@ -2,6 +2,7 @@ package ng.csp.api.schedule;
 
 import java.time.LocalDate;
 import java.util.UUID;
+import ng.csp.api.rollfile.api.RollFileService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.batch.core.job.Job;
@@ -65,11 +66,11 @@ public class ScheduleLoadJob {
   private final int chunk;
 
   private final JdbcClient db;
-  private final ng.csp.api.rollfile.RollFileService rollFiles;
+  private final RollFileService rollFiles;
 
   public ScheduleLoadJob(
       JdbcClient db,
-      ng.csp.api.rollfile.RollFileService rollFiles,
+      RollFileService rollFiles,
       @Value("${csp.schedule.chunk-size:10000}") int chunk) {
     this.db = db;
     this.rollFiles = rollFiles;
