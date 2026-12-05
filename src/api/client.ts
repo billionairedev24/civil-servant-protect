@@ -900,6 +900,40 @@ export class CspApi {
     return this.call('POST', `/v1/sponsors/${sponsorId}/payroll-batches/${batchId}/reconcile`, {})
   }
 
+  /**
+   * Build a reversal batch against a reconciled deduction batch. The maker's half.
+   *
+   * Each line names the member, the amount in kobo, and why — the server refuses
+   * a line for a member with no posted contribution in the original batch, an
+   * amount above what was posted, a repeated member, or a blank reason, and
+   * refuses the batch outright unless the original is reconciled (409
+   * `batch_not_reconciled`). The reversal is born a draft: a different checker
+   * authorises it, then it is posted to the ledger with {@link postReversal}.
+   * There is no idempotency key on this call — a retry after a dropped
+   * connection can build a second draft — so the screen disables the button
+   * while the build is in flight.
+   */
+  createReversalBatch(
+    sponsorId: string,
+    batchId: string,
+    lines: { memberId: string; amountMinor: number; reason: string }[],
+  ): Promise<BatchView> {
+    return this.call('POST', `/v1/sponsors/${sponsorId}/payroll-batches/${batchId}/reversals`, { lines })
+  }
+
+  /**
+   * Post an authorised reversal batch to the ledger. The maker's half, after the
+   * checker's authorisation.
+   *
+   * The server refuses anything but an authorised reversal batch (409
+   * `batch_not_authorised`), and posting is idempotent at the ledger: a retry
+   * re-inserts nothing, because the reversal contribution conflicts on
+   * (batch, member, period) and is skipped. The batch ends reconciled.
+   */
+  postReversal(sponsorId: string, reversalBatchId: string): Promise<BatchView> {
+    return this.call('POST', `/v1/sponsors/${sponsorId}/payroll-batches/${reversalBatchId}/post-reversal`, {})
+  }
+
   /** The deduction instruction file (§12.3), as text — what was sent to IPPIS. */
   async instructionCsv(sponsorId: string, batchId: string): Promise<string> {
     const { text } = await this.call<{ text: string; headers: Headers }>(

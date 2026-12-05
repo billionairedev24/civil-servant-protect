@@ -4,6 +4,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.format.TextStyle;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -236,6 +237,44 @@ public class SponsorServiceImpl implements SponsorService {
     }
 
     db.sql("SELECT csp.ensure_contribution_partition(:p)").param("p", period).query(String.class).single();
+
+    /*
+     * A closed month is a settled record, and a schedule file for it must
+     * not reopen the cycle: the upsert below would reset the state to
+     * 'sent' and stage a second load whose finalise recomputes the cycle's
+     * totals — and the close step would then confirm both loads' expected
+     * rows. A correction to a closed month is a reversal batch against the
+     * reconciled deduction batch, never a new schedule file.
+     *
+     * 'closed' is the cycle state machine's only terminal state (V2
+     * cycle_state: draft, sent, awaiting_return, reconciling, closed — there
+     * is no 'reconciled' cycle state; that is a batch status). A cycle
+     * still in flight keeps today's behaviour and may be re-uploaded.
+     *
+     * FOR UPDATE, so a close landing between this read and the upsert
+     * cannot slip a re-upload past the guard: the close's own update waits
+     * on this row until this transaction ends.
+     */
+    var existingState =
+        db.sql(
+                """
+                SELECT state::text AS state FROM collection_cycles
+                 WHERE sponsor_id = :s AND period = :p FOR UPDATE
+                """)
+            .param("s", sponsorId)
+            .param("p", period)
+            .query(String.class)
+            .optional();
+    if (existingState.isPresent() && "closed".equals(existingState.get())) {
+      var month =
+          period.getMonth().getDisplayName(TextStyle.FULL, Locale.ENGLISH)
+              + " "
+              + period.getYear();
+      throw ApiException.conflict(
+          "cycle_closed",
+          "The schedule for %s cannot be uploaded — that month is closed. A closed month is a settled record: correct it with a reversal batch against the reconciled deduction batch, not a new schedule file."
+              .formatted(month));
+    }
 
     /*
      * The cycle is created with zero totals and filled in by the job's last

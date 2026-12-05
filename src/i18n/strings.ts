@@ -746,7 +746,7 @@ export interface Strings {
   con_signin_err_unavailable: string
   con_signin_err_start: string
   con_signin_taking: string
-    con_signin_retry: string
+  con_signin_retry: string
   con_pwd_forgot_link: string
   con_pwd_title: string
   con_pwd_sub: string
@@ -870,6 +870,7 @@ export interface Strings {
   con_sched_build_batch: string
   con_sched_build_preparer: string
   con_sched_refused: string
+  con_sched_refused_reversal_hint: string
   con_sched_send_note: string
   con_sched_timeline_kicker: string
   con_sched_timeline_explainer: string
@@ -908,6 +909,35 @@ export interface Strings {
   con_sched_act_delete_reason: string
   con_sched_act_reversal: string
   con_sched_act_reversal_reason: string
+  con_sched_act_reversal_noperm: string
+  con_sched_rev_title: string
+  con_sched_rev_explainer: string
+  con_sched_rev_member: string
+  con_sched_rev_amount: string
+  con_sched_rev_reason: string
+  con_sched_rev_choose_member: string
+  con_sched_rev_posted_cap: string
+  con_sched_rev_add_line: string
+  con_sched_rev_remove_line: string
+  con_sched_rev_total: string
+  con_sched_rev_need_line: string
+  con_sched_rev_need_member: string
+  con_sched_rev_need_amount: string
+  con_sched_rev_need_reason: string
+  con_sched_rev_create: string
+  con_sched_rev_creating: string
+  con_sched_rev_fail: string
+  con_sched_rev_created: string
+  con_sched_rev_next: string
+  con_sched_rev_open: string
+  con_sched_rev_no_lines: string
+  con_sched_rev_loading_lines: string
+  con_sched_rev_post: string
+  con_sched_rev_posting: string
+  con_sched_rev_posted_msg: string
+  con_sched_rev_post_fail: string
+  con_sched_rev_post_reason: string
+  con_sched_rev_auth_msg: string
   con_sched_loading_schedule: string
   con_sched_load_line: string
   con_sched_officer: string
@@ -1013,6 +1043,7 @@ export interface Strings {
   con_sched_reason_auth: string
   con_sched_reason_send: string
   con_sched_reason_recon: string
+  con_sched_reason_post: string
   con_sched_action_note: string
   con_sched_step5: string
   con_sched_step5_explainer: string
@@ -2435,6 +2466,7 @@ export const STRINGS: Record<Lang, Strings> = {
     con_sched_build_batch: "Build the {period} payroll batch",
     con_sched_build_preparer: "Building the batch is a preparer’s job — an approver picks it up from there.",
     con_sched_refused: "That schedule was refused.",
+    con_sched_refused_reversal_hint: "To correct this month instead, open it in the history below and choose “Correct with a reversal batch”.",
     con_sched_send_note: "Sending the schedule file is one officer’s job — the two-person control is on the payroll batch below: a maker builds it, a different checker authorises it.",
     con_sched_timeline_kicker: "MONTH TIMELINE · ONE LIST PER MONTH",
     con_sched_timeline_explainer: "One month, one list: the schedule that went out, the batch that was built from it, the instruction that was sent, the return that came back, and whether the month is finished. The latest month is open; earlier months open on click.",
@@ -2472,7 +2504,36 @@ export const STRINGS: Record<Lang, Strings> = {
     con_sched_act_delete: "Delete schedule",
     con_sched_act_delete_reason: "Schedules cannot be deleted — they are part of the auditable record.",
     con_sched_act_reversal: "Correct with a reversal batch",
-    con_sched_act_reversal_reason: "Reversal batches are not wired into this screen yet. A correction is a reversal batch, never a quiet edit.",
+    con_sched_act_reversal_reason: "Only a reconciled batch can be reversed. This one is {status}.",
+    con_sched_act_reversal_noperm: "Only a preparer or approver can build a reversal batch.",
+    con_sched_rev_title: "Correct {month} with a reversal batch",
+    con_sched_rev_explainer: "A reversal returns money that was already deducted. It is a batch of its own: a preparer builds it, a different checker authorises it, and then it is posted to the ledger. A closed month is never edited in place.",
+    con_sched_rev_member: "Member",
+    con_sched_rev_amount: "Amount to reverse",
+    con_sched_rev_reason: "Reason",
+    con_sched_rev_choose_member: "Choose a member…",
+    con_sched_rev_posted_cap: "Posted {amount} — at most that.",
+    con_sched_rev_add_line: "Add another member",
+    con_sched_rev_remove_line: "Remove this line",
+    con_sched_rev_total: "Total to reverse",
+    con_sched_rev_need_line: "Add at least one member to reverse.",
+    con_sched_rev_need_member: "Choose a member for every line.",
+    con_sched_rev_need_amount: "Enter an amount above ₦0, no more than was posted for that member.",
+    con_sched_rev_need_reason: "Say why this is being reversed — the reason stays on the audit trail.",
+    con_sched_rev_create: "Build reversal batch",
+    con_sched_rev_creating: "Building reversal batch…",
+    con_sched_rev_fail: "That reversal batch could not be built.",
+    con_sched_rev_created: "Reversal batch built — {members} members, {amount} to return. It is a draft until a checker authorises it.",
+    con_sched_rev_next: "Next: a checker who did not build it authorises it in the batch panel below, then it is posted to the ledger.",
+    con_sched_rev_open: "Open the reversal batch",
+    con_sched_rev_no_lines: "No posted contributions to reverse in this batch — every line was rejected or nothing arrived.",
+    con_sched_rev_loading_lines: "Loading the batch’s lines…",
+    con_sched_rev_post: "Post reversal",
+    con_sched_rev_posting: "Posting reversal…",
+    con_sched_rev_posted_msg: "Reversal posted — {amount} returned for {members} members. The correction is on the ledger.",
+    con_sched_rev_post_fail: "That reversal could not be posted.",
+    con_sched_rev_post_reason: "Only an authorised reversal batch can be posted — this one is {status}.",
+    con_sched_rev_auth_msg: "{period} reversal batch authorised. Next: post it to the ledger.",
     con_sched_loading_schedule: "Loading the schedule…",
     con_sched_load_line: "{file} · sent by {by} · {date} · {rows} rows · {loaded} loaded",
     con_sched_officer: "an officer",
@@ -2578,6 +2639,7 @@ export const STRINGS: Record<Lang, Strings> = {
     con_sched_reason_auth: "Authorise — ",
     con_sched_reason_send: "Send the deduction instruction — ",
     con_sched_reason_recon: "Reconcile — ",
+    con_sched_reason_post: "Post reversal — ",
     con_sched_action_note: "Authorise is the checker’s half — the officer who built this batch can never be the one who authorises it, whatever their role. Send the deduction instruction sends the instruction file to IPPIS; reconcile closes the batch and rejects any line the remittance never mentioned.",
     con_sched_step5: "STEP 5 · INBOUND REMITTANCE RETURN (MDA / IPPIS → CSP)",
     con_sched_step5_explainer: "Once the batch is submitted to IPPIS, the return file arrives by itself in a couple of minutes — this is a demo simulator playing IPPIS, not a real transmission. The ‘Receive from IPPIS exchange’ button pulls the same simulated return now if you don’t want to wait. Uploading a return CSV by hand is still available on the Remittances page, for when you want a specific return.",
@@ -3992,6 +4054,7 @@ export const STRINGS: Record<Lang, Strings> = {
     con_sched_build_batch: "Gina batch na albashi na {period}",
     con_sched_build_preparer: "Gina batch aikin mai shiryawa ne — mai amincewa ne zai ɗauke shi daga can.",
     con_sched_refused: "An ƙi wannan jadawali.",
+    con_sched_refused_reversal_hint: "Don gyara wannan wata maimakon haka, buɗe shi a cikin jerin da ke ƙasa ka zaɓi “Gyara da reversal batch”.",
     con_sched_send_note: "Aika fayil ɗin jadawali aikin jamiʼi ɗaya ne — kulawar mutane biyu tana kan batch na albashi da ke ƙasa: mai ginawa ne ke gina shi, wani mai duba daban ne ke amincewa da shi.",
     con_sched_timeline_kicker: "JADAWALIN WATA · JERI ƊAYA GA KOWANE WATA",
     con_sched_timeline_explainer: "Wata ɗaya, jeri ɗaya: jadawalin da ya fita, batch da aka gina daga gare shi, umarnin da aka aika, dawowar da ta dawo, da ko an kammala watan. Watan na baya-bayan nan a buɗe yake; watannin da suka gabata suna buɗewa idan aka danna su.",
@@ -4029,7 +4092,36 @@ export const STRINGS: Record<Lang, Strings> = {
     con_sched_act_delete: "Share jadawali",
     con_sched_act_delete_reason: "Ba za a iya share jadawali ba — suna cikin tarihin da za a iya dubawa.",
     con_sched_act_reversal: "Gyara da reversal batch",
-    con_sched_act_reversal_reason: "Ba a haɗa reversal batches a wannan allon ba tukuna. Gyara shi ne reversal batch, ba gyara a ɓoye ba.",
+    con_sched_act_reversal_reason: "Batch da aka daidaita kaɗai za a iya juyawa — wannan {status} ne.",
+    con_sched_act_reversal_noperm: "Mai shiryawa ko mai amincewa kaɗai zai iya gina reversal batch.",
+    con_sched_rev_title: "Gyara {month} da reversal batch",
+    con_sched_rev_explainer: "Juyawa tana mayar da kuɗin da aka riga aka cire. Batch ce ta kanta: mai shiryawa ya gina ta, wani mai dubawa ya amince da ita, sannan a saka ta a littafin. Ba a taɓa gyara watan da aka rufe a wurin ba.",
+    con_sched_rev_member: "Memba",
+    con_sched_rev_amount: "Adadin da za a juya",
+    con_sched_rev_reason: "Dalili",
+    con_sched_rev_choose_member: "Zaɓi memba…",
+    con_sched_rev_posted_cap: "An biya {amount} — hakan ne mafi yawa.",
+    con_sched_rev_add_line: "Ƙara wani memba",
+    con_sched_rev_remove_line: "Cire wannan layi",
+    con_sched_rev_total: "Jimillar da za a juya",
+    con_sched_rev_need_line: "Ƙara aƙalla memba ɗaya da za a juya.",
+    con_sched_rev_need_member: "Zaɓi memba ga kowane layi.",
+    con_sched_rev_need_amount: "Shigar da adadin da ya wuce ₦0, kada ya wuce abin da aka biya wa wannan memba.",
+    con_sched_rev_need_reason: "Faɗi dalilin da ake juyawa — dalilin yana kan tarihin bincike.",
+    con_sched_rev_create: "Gina reversal batch",
+    con_sched_rev_creating: "Ana gina reversal batch…",
+    con_sched_rev_fail: "Ba a iya gina wannan reversal batch ba.",
+    con_sched_rev_created: "An gina reversal batch — membobi {members}, {amount} da za a mayar. Daftari ce har sai mai dubawa ya amince da ita.",
+    con_sched_rev_next: "Na gaba: mai dubawa wanda bai gina ta ba ya amince da ita a sashen batch da ke ƙasa, sannan a saka ta a littafin.",
+    con_sched_rev_open: "Buɗe reversal batch",
+    con_sched_rev_no_lines: "Babu gudummawar da aka biya da za a juya a wannan batch — an ƙi kowane layi ko ba komai da ya zo.",
+    con_sched_rev_loading_lines: "Ana loda layukan batch…",
+    con_sched_rev_post: "Saka juyawa",
+    con_sched_rev_posting: "Ana saka juyawa…",
+    con_sched_rev_posted_msg: "An saka juyawa — an mayar da {amount} ga membobi {members}. Gyaran yana kan littafin.",
+    con_sched_rev_post_fail: "Ba a iya saka wannan juyawa ba.",
+    con_sched_rev_post_reason: "Reversal batch da aka amince da shi kaɗai za a iya sakawa — wannan {status} ne.",
+    con_sched_rev_auth_msg: "An amince da reversal batch na {period}. Na gaba: saka shi a littafin.",
     con_sched_loading_schedule: "Ana loda jadawali…",
     con_sched_load_line: "{file} · {by} ya aika · {date} · {rows} layuka · {loaded} an loda",
     con_sched_officer: "jamiʼi",
@@ -4135,6 +4227,7 @@ export const STRINGS: Record<Lang, Strings> = {
     con_sched_reason_auth: "Amince — ",
     con_sched_reason_send: "Aika umarnin cirewa — ",
     con_sched_reason_recon: "Daidaita — ",
+    con_sched_reason_post: "Saka juyawa — ",
     con_sched_action_note: "Amincewa rabin mai dubawa ne — jamiʼin da ya gina wannan batch ba zai taɓa zama wanda zai amince da shi ba, komai aikinsa. Aika umarnin cirewa yana aika fayil ɗin umarni zuwa IPPIS; daidaitawa yana rufe batch kuma yana ƙin duk layin da kuɗin dawowa bai taɓa ambata ba.",
     con_sched_step5: "MATAKI 5 · DAWOWAR KUƊIN DAWOWA (MDA / IPPIS → CSP)",
     con_sched_step5_explainer: "Da zarar an mika batch zuwa IPPIS, fayil ɗin dawowa yana zuwa da kansa cikin mintuna biyu — wannan naʼurar kwaikwayo ce ta demo da ke taka rawar IPPIS, ba watsa gaskiya ba. Maɓallin ‘Receive from IPPIS exchange’ yana jawo dawowar kwaikwayo ɗaya yanzu idan ba ka son jira. Loda CSV na dawowa da hannu har yanzu yana nan a shafin Remittances, don lokacin da kake son takamaiman dawowa.",
@@ -5549,6 +5642,7 @@ export const STRINGS: Record<Lang, Strings> = {
     con_sched_build_batch: "Ṣe batch owó oṣù {period}",
     con_sched_build_preparer: "Ṣíṣe batch ni iṣẹ́ olùpèsè — olùfọwọ́sowọ́pọ̀ ni ó gbà á láti ìbẹ̀.",
     con_sched_refused: "A kọ̀ ìlànà náà.",
+    con_sched_refused_reversal_hint: "Láti ṣe àtúnṣe sí oṣù yìí dípò ẹ̀, ṣí i nínú ìtàn ìsàlẹ̀ kí o sì yan “Ṣe àtúnṣe pẹ̀lú reversal batch”.",
     con_sched_send_note: "Fífí fáìlì ìlànà ránṣẹ́ jẹ́ iṣẹ́ òṣìṣẹ́ kan — ìṣàkóso ènìyàn méjì wà lórí batch owó oṣù ní ìsàlẹ̀: olùṣe ni ó ṣe é, olùṣàyẹ̀wò mìíràn ni ó fọwọ́ sí i.",
     con_sched_timeline_kicker: "ÀKÓKÒ OṢÙ · ÀKÓJỌ KAN FÚN OṢÙ KỌ̀Ọ̀KAN",
     con_sched_timeline_explainer: "Oṣù kan, àkójọ kan: ìlànà tí ó jáde, batch tí a ṣe láti inú rẹ̀, ìtọ́ni tí a ránṣẹ́, ìpadàbọ̀ tí ó padà, àti bóyá oṣù náà ti parí. Oṣù tuntun jùlọ ṣí sílẹ̀; àwọn oṣù àtijọ́ ṣí nígbà tí a bá tẹ wọn.",
@@ -5586,7 +5680,36 @@ export const STRINGS: Record<Lang, Strings> = {
     con_sched_act_delete: "Pa ìtòlẹ́sẹẹsẹ rẹ́",
     con_sched_act_delete_reason: "A kò lè pa ìtòlẹ́sẹẹsẹ rẹ́ — wọ́n jẹ́ apá ìwé ìgbàsílẹ̀ tí a lè ṣàyẹ̀wò.",
     con_sched_act_reversal: "Ṣe àtúnṣe pẹ̀lú reversal batch",
-    con_sched_act_reversal_reason: "A kò tíì so reversal batch mọ́ ojú ìwé yìí. Àtúnṣe jẹ́ reversal batch, kì í ṣe àtúnṣe ìkọ̀kọ̀.",
+    con_sched_act_reversal_reason: "Batch tí a ti bá mu nìkan ni a lè yípadà — èyí jẹ́ {status}.",
+    con_sched_act_reversal_noperm: "Olùṣètò tàbí olùfọwọ́sì nìkan ló lè ṣe reversal batch.",
+    con_sched_rev_title: "Ṣe àtúnṣe sí {month} pẹ̀lú reversal batch",
+    con_sched_rev_explainer: "Ìyípadà ń da owó tí a ti yọ padà. Batch tirẹ̀ ni: olùṣètò ló ṣe é, olùṣàyẹ̀wò mìíràn ló fọwọ́ sí i, lẹ́yìn náà ni a fi sí ìwé ìṣirò. A kò ní ṣe àtúnṣe sí oṣù tí a ti ti níbẹ̀.",
+    con_sched_rev_member: "Ọmọ ẹgbẹ́",
+    con_sched_rev_amount: "Iye láti yípadà",
+    con_sched_rev_reason: "Ìdí",
+    con_sched_rev_choose_member: "Yan ọmọ ẹgbẹ́…",
+    con_sched_rev_posted_cap: "A ti san {amount} — ìyẹn ni ó pọ̀ jù.",
+    con_sched_rev_add_line: "Fi ọmọ ẹgbẹ́ mìíràn kún",
+    con_sched_rev_remove_line: "Yọ ọ̀rọ̀ yìí kúrò",
+    con_sched_rev_total: "Àpapọ̀ láti yípadà",
+    con_sched_rev_need_line: "Fi ọmọ ẹgbẹ́ kan kún láti yípadà.",
+    con_sched_rev_need_member: "Yan ọmọ ẹgbẹ́ fún ọ̀rọ̀ kọ̀ọ̀kan.",
+    con_sched_rev_need_amount: "Tẹ iye tí ó ju ₦0 lọ, tí kò ju ohun tí a san fún ọmọ ẹgbẹ́ náà lọ.",
+    con_sched_rev_need_reason: "Sọ ìdí tí a fi ń yípadà — ìdí náà yóò wà lórí ìwé ìṣàyẹ̀wò.",
+    con_sched_rev_create: "Ṣe reversal batch",
+    con_sched_rev_creating: "A ń ṣe reversal batch…",
+    con_sched_rev_fail: "A kò lè ṣe reversal batch yìí.",
+    con_sched_rev_created: "A ti ṣe reversal batch — ọmọ ẹgbẹ́ {members}, {amount} láti da padà. Ìkọ́kọ́ ni títí tí olùṣàyẹ̀wò yóò fi fọwọ́ sí i.",
+    con_sched_rev_next: "Tókàn: olùṣàyẹ̀wò tí kò ṣe é yóò fọwọ́ sí i nínú pánẹ́lì batch ìsàlẹ̀, lẹ́yìn náà ni a óò fi sí ìwé ìṣirò.",
+    con_sched_rev_open: "Ṣí reversal batch",
+    con_sched_rev_no_lines: "Kò sí ìsanwó tí a ti san láti yípadà nínú batch yìí — a kọ̀ ọ̀rọ̀ kọ̀ọ̀kan tàbí kò sí ohun tí ó dé.",
+    con_sched_rev_loading_lines: "A ń kó àwọn ọ̀rọ̀ batch…",
+    con_sched_rev_post: "Fi ìyípadà sí ìwé ìṣirò",
+    con_sched_rev_posting: "A ń fi ìyípadà sí ìwé ìṣirò…",
+    con_sched_rev_posted_msg: "A ti fi ìyípadà sí ìwé ìṣirò — a ti da {amount} padà fún ọmọ ẹgbẹ́ {members}. Àtúnṣe náà wà lórí ìwé ìṣirò.",
+    con_sched_rev_post_fail: "A kò lè fi ìyípadà yìí sí ìwé ìṣirò.",
+    con_sched_rev_post_reason: "Reversal batch tí a ti fọwọ́ sí nìkan ni a lè fi sí ìwé ìṣirò — èyí jẹ́ {status}.",
+    con_sched_rev_auth_msg: "A ti fọwọ́ sí reversal batch {period}. Tókàn: fi sí ìwé ìṣirò.",
     con_sched_loading_schedule: "A ń kó ìlànà…",
     con_sched_load_line: "{file} · {by} fi ránṣẹ́ · {date} · {rows} ọ̀rọ̀ · {loaded} a kó",
     con_sched_officer: "òṣìṣẹ́ kan",
@@ -5692,6 +5815,7 @@ export const STRINGS: Record<Lang, Strings> = {
     con_sched_reason_auth: "Fọwọ́ sí — ",
     con_sched_reason_send: "Fi ìtọ́ni ìyọkúrò ránṣẹ́ — ",
     con_sched_reason_recon: "Bá mu — ",
+    con_sched_reason_post: "Fi ìyípadà sí ìwé ìṣirò — ",
     con_sched_action_note: "Fífọwọ́sí jẹ́ ìdajì olùṣàyẹ̀wò — òṣìṣẹ́ tí ó ṣe batch yìí kò lè jẹ́ ẹni tí yóò fọwọ́ sí i, bóyá iṣẹ́ rẹ̀. Fífí ìtọ́ni ìyọkúrò ránṣẹ́ fi fáìlì ìtọ́ni ránṣẹ́ sí IPPIS; ìbáramu pa batch náà, ó sì kọ̀ gbogbo ọ̀rọ̀ tí owó ìpadàbọ̀ kò tíì mẹ́nu.",
     con_sched_step5: "ÌGBÉSẸ̀ 5 · ÌPADÀBỌ̀ OWÓ ÌSANWÓ (MDA / IPPIS → CSP)",
     con_sched_step5_explainer: "Nígbà tí a bá ti fi batch ránṣẹ́ sí IPPIS, fáìlì ìpadàbọ̀ dé fúnra rẹ̀ ní ìṣẹ́jú díẹ̀ — èyí jẹ́ ẹ̀rọ ìdánwò tó ń ṣe IPPIS, kì í ṣe ìfiranṣẹ́ gidi. Bọ́tìnì ‘Receive from IPPIS exchange’ fa ìpadàbọ̀ ìdánwò kan náà báyìí tí o kò bá fẹ́ dúró. Gbígbé CSV ìpadàbọ̀ sókè pẹ̀lú ọwọ́ ṣì wà lórí ojú ìwòyí Remittances, fún ìgbà tí o bá fẹ́ ìpadàbọ̀ pàtó kan.",
@@ -7106,6 +7230,7 @@ export const STRINGS: Record<Lang, Strings> = {
     con_sched_build_batch: "Wuo batch ụgwọ ọnwa {period}",
     con_sched_build_preparer: "Iwu batch bụ ọrụ onye nkwadebe — onye nkwado na-eburu ya site nʼebe ahụ.",
     con_sched_refused: "A jụrụ usoro ahụ.",
+    con_sched_refused_reversal_hint: "Iji dozie ọnwa a kama nke a, mepee ya na ndepụta dị nʼokpuru wee họrọ “Jiri reversal batch dozie”.",
     con_sched_send_note: "Iziga faịlụ usoro bụ ọrụ otu onye ọrụ — njikwa mmadụ abụọ dị na batch ụgwọ ọnwa dị nʼokpuru: onye na-eme ya na-ewu ya, onye nyocha ọzọ na-akwado ya.",
     con_sched_timeline_kicker: "USORO ỌNWA · OTU NDEPỤTA KWA ỌNWA",
     con_sched_timeline_explainer: "Otu ọnwa, otu ndepụta: usoro gara apụ, batch e wuru site na ya, ntụziaka e zigara, nlọghachi laghachiri, na ma ọnwa ahụ agwụla. Ọnwa kachasị ọhụrụ meghere; ọnwa ndị gara aga na-emeghe mgbe a pịrị ha.",
@@ -7143,7 +7268,36 @@ export const STRINGS: Record<Lang, Strings> = {
     con_sched_act_delete: "Hichapụ usoro",
     con_sched_act_delete_reason: "Enweghị ike ihichapụ usoro — ha bụ akụkụ nke ndekọ a ga-enyocha.",
     con_sched_act_reversal: "Jiri reversal batch dozie",
-    con_sched_act_reversal_reason: "Ejikọbeghị reversal batches na ihuenyo a. Mmezi bụ reversal batch, ọ bụghị ndezi nzuzo.",
+    con_sched_act_reversal_reason: "Naanị batch a hazigharịrị ka a ga-atụgharị — nke a bụ {status}.",
+    con_sched_act_reversal_noperm: "Naanị onye na-akwadebe ma ọ bụ onye na-akwado nwere ike ịrụ reversal batch.",
+    con_sched_rev_title: "Jiri reversal batch dozie {month}",
+    con_sched_rev_explainer: "Ntụgharị na-eweghachi ego e wepụrụlarị. Ọ bụ batch nke ya: onye na-akwadebe na-arụ ya, onye nyocha ọzọ na-akwado ya, emesịa a tinye ya na akwụkwọ ndekọ. A naghị edezi ọnwa emechiri emechi nʼebe ahụ.",
+    con_sched_rev_member: "Onye otu",
+    con_sched_rev_amount: "Ego a ga-atụgharị",
+    con_sched_rev_reason: "Ihe kpatara ya",
+    con_sched_rev_choose_member: "Họrọ onye otu…",
+    con_sched_rev_posted_cap: "A kwụrụ {amount} — nke ahụ bụ nke kachasị.",
+    con_sched_rev_add_line: "Tinye onye otu ọzọ",
+    con_sched_rev_remove_line: "Wepụ ahịrị a",
+    con_sched_rev_total: "Ngụkọta a ga-atụgharị",
+    con_sched_rev_need_line: "Tinye opekata mpe otu onye otu a ga-atụgharị.",
+    con_sched_rev_need_member: "Họrọ onye otu maka ahịrị ọ bụla.",
+    con_sched_rev_need_amount: "Tinye ego karịrị ₦0, nke na-akarịghị ihe a kwụrụ onye otu ahụ.",
+    con_sched_rev_need_reason: "Kwuo ihe kpatara a ji atụgharị ya — ihe kpatara ya ga-adị na ndekọ nyocha.",
+    con_sched_rev_create: "Wuo reversal batch",
+    con_sched_rev_creating: "Na-ewu reversal batch…",
+    con_sched_rev_fail: "Enweghị ike ịwuo reversal batch a.",
+    con_sched_rev_created: "E wuola reversal batch — ndị otu {members}, {amount} a ga-eweghachi. Ọ bụ draft ruo mgbe onye nyocha kwadoro ya.",
+    con_sched_rev_next: "Na-esote: onye nyocha nke na-arụghị ya na-akwado ya na panel batch dị nʼokpuru, emesịa a tinye ya na akwụkwọ ndekọ.",
+    con_sched_rev_open: "Mepee reversal batch",
+    con_sched_rev_no_lines: "Enweghị onyinye a kwụrụ a ga-atụgharị na batch a — a jụrụ ahịrị ọ bụla ma ọ bụ na ọ dịghị ihe bịara.",
+    con_sched_rev_loading_lines: "Na-ebu ahịrị batch…",
+    con_sched_rev_post: "Tinye ntụgharị",
+    con_sched_rev_posting: "Na-etinye ntụgharị…",
+    con_sched_rev_posted_msg: "A tinyela ntụgharị — e weghachiri {amount} maka ndị otu {members}. Mmezi ahụ dị na akwụkwọ ndekọ.",
+    con_sched_rev_post_fail: "Enweghị ike itinye ntụgharị a.",
+    con_sched_rev_post_reason: "Naanị reversal batch akwadoro ka a ga-etinye — nke a bụ {status}.",
+    con_sched_rev_auth_msg: "A kwadoro reversal batch {period}. Na-esote: tinye ya na akwụkwọ ndekọ.",
     con_sched_loading_schedule: "Na-ebu usoro…",
     con_sched_load_line: "{file} · {by} zigara · {date} · {rows} ahịrị · {loaded} ebugoro",
     con_sched_officer: "onye ọrụ",
@@ -7249,6 +7403,7 @@ export const STRINGS: Record<Lang, Strings> = {
     con_sched_reason_auth: "Kwado — ",
     con_sched_reason_send: "Ziga ntụziaka mwepụ — ",
     con_sched_reason_recon: "Hazigharị — ",
+    con_sched_reason_post: "Tinye ntụgharị — ",
     con_sched_action_note: "Ịkwado bụ ọkara onye nyocha — onye ọrụ wuru batch a enweghị ike ịbụ onye ga-akwado ya, nʼagbanyeghị ọrụ ya. Iziga ntụziaka mwepụ na-eziga faịlụ ntụziaka na IPPIS; nhazigharị na-emechi batch ma na-ajụ ahịrị ọ bụla ego nlọghachi na-ekwughị.",
     con_sched_step5: "NZỌỤKWỤ 5 · NLỌGHACHI EGO MBATA (MDA / IPPIS → CSP)",
     con_sched_step5_explainer: "Ozugbo e zigara batch na IPPIS, faịlụ nlọghachi na-abịa nʼonwe ya nʼime nkeji ole na ole — nke a bụ ihe ngosi ngosi na-egwu IPPIS, ọ bụghị nnyefe nʼezie. Bọtịnụ ‘Receive from IPPIS exchange’ na-adọta otu nlọghachi ngosi ugbu a ma ị chọghị ichere. Ibugo CSV nlọghachi site nʼaka ka dị na ibe Remittances, maka mgbe ịchọrọ otu nlọghachi.",
@@ -8663,6 +8818,7 @@ export const STRINGS: Record<Lang, Strings> = {
     con_sched_build_batch: "Build di {period} payroll batch",
     con_sched_build_preparer: "To build batch na preparer work — approver go pick am from there.",
     con_sched_refused: "Dem refuse dat schedule.",
+    con_sched_refused_reversal_hint: "To correct dis month instead, open am for di history below kon choose “Correct with reversal batch”.",
     con_sched_send_note: "To send schedule file na one officer work — di two-person control dey for payroll batch below: maker dey build am, different checker dey authorise am.",
     con_sched_timeline_kicker: "MONTH TIMELINE · ONE LIST PER MONTH",
     con_sched_timeline_explainer: "One month, one list: di schedule wey go out, di batch wey dem build from am, di instruction wey dem send, di return wey come back, and whether di month don finish. Di latest month dey open; earlier months dey open when you click dem.",
@@ -8700,7 +8856,36 @@ export const STRINGS: Record<Lang, Strings> = {
     con_sched_act_delete: "Delete schedule",
     con_sched_act_delete_reason: "You no fit delete schedules — dem na part of di auditable record.",
     con_sched_act_reversal: "Correct with reversal batch",
-    con_sched_act_reversal_reason: "Dem never wire reversal batches for dis screen yet. Correction na reversal batch, no be quiet edit.",
+    con_sched_act_reversal_reason: "Na only batch dem don reconcile dem fit reverse — dis one na {status}.",
+    con_sched_act_reversal_noperm: "Na preparer or approver alone fit build reversal batch.",
+    con_sched_rev_title: "Correct {month} with reversal batch",
+    con_sched_rev_explainer: "Reversal dey return money wey dem don already deduct. Na im own batch: preparer dey build am, anoda checker dey authorise am, den dem dey post am to di ledger. Dem no dey edit closed month for where e dey.",
+    con_sched_rev_member: "Member",
+    con_sched_rev_amount: "Amount to reverse",
+    con_sched_rev_reason: "Reason",
+    con_sched_rev_choose_member: "Choose member…",
+    con_sched_rev_posted_cap: "Dem post {amount} — na dat be di most.",
+    con_sched_rev_add_line: "Add anoda member",
+    con_sched_rev_remove_line: "Remove dis line",
+    con_sched_rev_total: "Total to reverse",
+    con_sched_rev_need_line: "Add at least one member to reverse.",
+    con_sched_rev_need_member: "Choose member for every line.",
+    con_sched_rev_need_amount: "Enter amount pass ₦0, no pass wetin dem post for dat member.",
+    con_sched_rev_need_reason: "Talk why dem dey reverse am — di reason go stay for audit trail.",
+    con_sched_rev_create: "Build reversal batch",
+    con_sched_rev_creating: "Dem dey build reversal batch…",
+    con_sched_rev_fail: "Dem no fit build dat reversal batch.",
+    con_sched_rev_created: "Reversal batch don build — {members} members, {amount} to return. Na draft e be until checker authorise am.",
+    con_sched_rev_next: "Next: checker wey no build am go authorise am for batch panel below, den dem go post am to di ledger.",
+    con_sched_rev_open: "Open di reversal batch",
+    con_sched_rev_no_lines: "No posted contribution to reverse for dis batch — dem reject every line or nothing come.",
+    con_sched_rev_loading_lines: "Dem dey load di batch lines…",
+    con_sched_rev_post: "Post reversal",
+    con_sched_rev_posting: "Dem dey post reversal…",
+    con_sched_rev_posted_msg: "Reversal don post — {amount} return for {members} members. Di correction dey for ledger.",
+    con_sched_rev_post_fail: "Dem no fit post dat reversal.",
+    con_sched_rev_post_reason: "Na only authorised reversal batch dem fit post — dis one na {status}.",
+    con_sched_rev_auth_msg: "{period} reversal batch don authorise. Next: post am to di ledger.",
     con_sched_loading_schedule: "Dem dey load di schedule…",
     con_sched_load_line: "{file} · {by} send am · {date} · {rows} rows · {loaded} loaded",
     con_sched_officer: "one officer",
@@ -8806,6 +8991,7 @@ export const STRINGS: Record<Lang, Strings> = {
     con_sched_reason_auth: "Authorise — ",
     con_sched_reason_send: "Send di deduction instruction — ",
     con_sched_reason_recon: "Reconcile — ",
+    con_sched_reason_post: "Post reversal — ",
     con_sched_action_note: "Authorise na checker half — di officer wey build dis batch no fit ever be di one wey go authorise am, whatever im role. Send di deduction instruction dey send instruction file to IPPIS; reconcile dey close di batch and e dey reject any line wey remittance never mention.",
     con_sched_step5: "STEP 5 · INBOUND REMITTANCE RETURN (MDA / IPPIS → CSP)",
     con_sched_step5_explainer: "Once dem submit batch to IPPIS, di return file dey arrive by itself for some minutes — na demo simulator dey play IPPIS, no be real transmission. Di ‘Receive from IPPIS exchange’ button dey pull di same simulated return now if you no wan wait. To upload return CSV by hand still dey for Remittances page, for when you wan specific return.",

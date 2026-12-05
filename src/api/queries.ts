@@ -9,7 +9,7 @@ import type { CspApi } from './client'
 import { useAuth } from './auth'
 import { useApi } from './provider'
 import type {
-  AssistedJoining, Attention, BatchDetail, BenefitAmountHistoryEntry, BenefitAmounts, BenefitCase,
+  AssistedJoining, Attention, BatchDetail, BatchView, BenefitAmountHistoryEntry, BenefitAmounts, BenefitCase,
   BenefitCaseQueueItem, BeneficiarySet,
   ConsentReadBack, CycleRow, DataExchange, DemoOutbox, DemoResetResult, ExceptionDetail, ExceptionRangeSummary, IngestResult, Leaver,
   Ledger, MandateRegister, MandateView, MemberDetail, MemberSummary, MyBenefitCase, OutboxMessage, PayrollBatches, ProtectionCard, ReconcileResult, Reconciliation, ReviewItem, RollFile,
@@ -676,6 +676,42 @@ export function useReconcileBatch(sponsorId: string) {
     onSuccess: (_result: ReconcileResult, batchId: string) => {
       queryClient.invalidateQueries({ queryKey: keys.sponsor() })
       queryClient.invalidateQueries({ queryKey: keys.payrollBatch(sponsorId, batchId) })
+    },
+  })
+}
+
+/**
+ * Build a reversal batch against a reconciled batch. The maker's half.
+ *
+ * No optimistic anything: the server answers with the draft reversal, and the
+ * sheet opens it in the batch panel. A second build for the same members is a
+ * second draft, not a double-post — posting is the step that touches the
+ * ledger, and it is idempotent.
+ */
+export function useCreateReversalBatch(sponsorId: string) {
+  const { api } = useApi()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { batchId: string; lines: { memberId: string; amountMinor: number; reason: string }[] }) =>
+      api!.createReversalBatch(sponsorId, input.batchId, input.lines),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.sponsor() }),
+  })
+}
+
+/**
+ * Post an authorised reversal batch to the ledger.
+ *
+ * Idempotent server-side: re-posting the same reversal inserts nothing twice,
+ * so a retry after a dropped connection cannot return the money twice.
+ */
+export function usePostReversal(sponsorId: string) {
+  const { api } = useApi()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (reversalBatchId: string) => api!.postReversal(sponsorId, reversalBatchId),
+    onSuccess: (_posted: BatchView, reversalBatchId: string) => {
+      queryClient.invalidateQueries({ queryKey: keys.sponsor() })
+      queryClient.invalidateQueries({ queryKey: keys.payrollBatch(sponsorId, reversalBatchId) })
     },
   })
 }

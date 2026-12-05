@@ -1,4 +1,5 @@
 import { friendly } from '../../../api/problems'
+import { ApiError } from '../../../api/client'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../../components/Icon'
 import { LoadingLine, Spinner } from '../../../components/Spinner'
@@ -13,8 +14,8 @@ import { formatNotes } from '../data'
 import { useConsole } from '../state'
 import { useAuth } from '../../../api/auth'
 import {
-  useAuthoriseBatch, useBuildBatch, useCycles, useExchanges, useMandateRegister,
-  usePayrollBatch, usePayrollBatches, useReceiveExchangeReturn, useReconcileBatch,
+  useAuthoriseBatch, useBuildBatch, useCreateReversalBatch, useCycles, useExchanges, useMandateRegister,
+  usePayrollBatch, usePayrollBatches, usePostReversal, useReceiveExchangeReturn, useReconcileBatch,
   useRollFile, useScheduleBatch, useScheduleLoads, useSchemeDashboard,
   useSponsorDashboard, useSubmitBatch, useUploadSchedule,
 } from '../../../api/queries'
@@ -42,6 +43,41 @@ export function ingestResultBanner(result: IngestResult, t: Strings): string {
   const matchedInFull = Math.max(0, result.posted - result.partial)
   const lines = result.posted === 1 ? t.con_sched_ingest_one : fill(t.con_sched_ingest_lines, {posted: String(result.posted)})
   return fill(t.con_sched_ingest_summary, {lines, matched: String(matchedInFull), partial: String(result.partial), rejected: String(result.rejected), exceptions: String(result.exceptions)})
+}
+
+/**
+ * What the officer is told when a schedule send is refused.
+ *
+ * A 409 is a business-rule refusal — the month's state refuses another
+ * schedule — so the server's own message (month, state, why) is shown, plus
+ * the pointer to the correction, because the server cannot know this screen
+ * offers a reversal batch. Anything else (a network blip, a 400) keeps the
+ * plain refusal: a reversal pointer on a failure the month's state did not
+ * cause would send the officer to the wrong fix. Matched on the status, not
+ * on an error code, so it holds whatever code the guard carries.
+ */
+function uploadRefusalMessage(error: unknown, t: Strings): string {
+  if (error instanceof ApiError && error.status === 409) {
+    return `${friendly(error, t.con_sched_refused)} ${t.con_sched_refused_reversal_hint}`
+  }
+  return friendly(error, t.con_sched_refused)
+}
+
+/**
+ * ₦ with kobo, for a correction: the app's naira() rounds to whole naira,
+ * and a reversal must not round the money it returns.
+ */
+function nairaExact(minor: number | null | undefined): string {
+  if (minor == null) return '—'
+  return `₦${(minor / 100).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+}
+
+/** Naira as typed ("2500", "1234.56") to kobo, or null when it is not an amount. */
+function nairaTextToMinor(text: string): number | null {
+  const trimmed = text.trim()
+  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return null
+  const minor = Math.round(parseFloat(trimmed) * 100)
+  return minor > 0 ? minor : null
 }
 
 /**
@@ -103,6 +139,7 @@ export function ConsoleSchedule() {
   const submit = useSubmitBatch(oversightSponsorId)
   const exchangeReturn = useReceiveExchangeReturn(oversightSponsorId)
   const reconcile = useReconcileBatch(oversightSponsorId)
+  const postReversal = usePostReversal(oversightSponsorId)
 
   if (session == null) {
     return (
@@ -410,11 +447,7 @@ export function ConsoleSchedule() {
           )}
 
           {upload.isError && (
-            <Problem
-              message={
-                friendly(upload.error, t.con_sched_refused)
-              }
-            />
+            <Problem message={uploadRefusalMessage(upload.error, t)} />
           )}
           {batch.data && <BatchProgress batch={batch.data} />}
           {batch.data?.state === 'complete' && batchId && (
@@ -457,6 +490,7 @@ export function ConsoleSchedule() {
           submit={submit}
           exchangeReturn={exchangeReturn}
           reconcile={reconcile}
+          postReversal={postReversal}
           batchProblem={batchProblem}
           setBatchProblem={setBatchProblem}
         />
@@ -557,6 +591,10 @@ function MonthTimeline(props: {
     .reverse()
   const openMonth = expandedMonth ?? months[0] ?? null
   const [actionsRow, setActionsRow] = useState<MonthRow | null>(null)
+  // The month a reversal batch is being built for, if the officer opened the
+  // correction form from the actions dialog. Keyed by batch below, so the
+  // form resets when another month is picked.
+  const [reversalRow, setReversalRow] = useState<MonthRow | null>(null)
 
   // One row per month, for the table: every fact the old card showed, as a
   // value the table can sort and filter on plus the text the cell shows. The
@@ -847,7 +885,20 @@ function MonthTimeline(props: {
               setActionsRow(null)
             }
           : undefined}
+        onReverse={(row) => {
+          setReversalRow(row)
+          setActionsRow(null)
+        }}
       />
+      {reversalRow !== null && reversalRow.batch && (
+        <ReversalSheet
+          key={reversalRow.batch.batchId}
+          row={reversalRow}
+          sponsorId={sponsorId}
+          onClose={() => setReversalRow(null)}
+          onOpenBatch={onSelectBatch}
+        />
+      )}
     </Panel>
   )
 
@@ -962,15 +1013,16 @@ function MonthTimeline(props: {
  * than offering dead buttons. View is always there; the load and the batch
  * open where they already live; Build appears only for a role that may
  * build, and only while no batch exists. There is no edit or delete
- * endpoint for a schedule or a batch anywhere in the API — a second upload
- * for the same month is accepted by the backend but resets the cycle to
- * "sent" and stages a duplicate load, so it is not offered as an edit —
- * and a correction to a reconciled month is a reversal batch, whose
- * endpoint takes per-member lines and is not wired into this screen yet.
- * Both are shown disabled with the plain reason, so the officer sees what
- * exists and why the rest does not. Nothing here is destructive, so there
- * is nothing to confirm; a discard/delete, if one is ever added, confirms
- * inside this dialog before firing.
+ * endpoint for a schedule or a batch anywhere in the API — a closed month
+ * is part of the auditable record, so edit and delete stay disabled with
+ * the plain reason — and a correction to a reconciled month is a reversal
+ * batch, built here from the batch's own lines: a maker builds it, a
+ * different checker authorises it in the batch panel, and then it is posted
+ * to the ledger. The reversal is offered only where it is valid (a
+ * reconciled batch, a role that may build); elsewhere it is disabled with
+ * the reason. Nothing here is destructive, so there is nothing to confirm;
+ * a discard/delete, if one is ever added, confirms inside this dialog
+ * before firing.
  */
 function MonthActionsDialog(props: {
   row: MonthRow | null
@@ -979,10 +1031,14 @@ function MonthActionsDialog(props: {
   onOpenLoad: (row: MonthRow) => void
   onOpenBatch: (row: MonthRow) => void
   onBuildBatch?: (row: MonthRow) => void
+  onReverse: (row: MonthRow) => void
 }) {
   const t = useT()
-  const { row, onClose, onView, onOpenLoad, onOpenBatch, onBuildBatch } = props
+  const { can } = useAuth()
+  const { row, onClose, onView, onOpenLoad, onOpenBatch, onBuildBatch, onReverse } = props
   if (row === null) return null
+  // The reversal is a build: only a preparer or approver may start one.
+  const mayBuild = can('BATCH_BUILD')
   return (
     <Sheet
       open
@@ -1024,11 +1080,18 @@ function MonthActionsDialog(props: {
           disabled
           divided
         />
-        {row.batch?.status === 'reconciled' && (
+        {row.batch && (
           <DialogOption
             label={t.con_sched_act_reversal}
-            reason={t.con_sched_act_reversal_reason}
-            disabled
+            reason={
+              !mayBuild
+                ? t.con_sched_act_reversal_noperm
+                : row.batch.status !== 'reconciled'
+                  ? fill(t.con_sched_act_reversal_reason, {status: batchStatusLabel(row.batch.status, t)})
+                  : undefined
+            }
+            disabled={!mayBuild || row.batch.status !== 'reconciled'}
+            onClick={() => onReverse(row)}
             divided
           />
         )}
@@ -1063,6 +1126,308 @@ function DialogOption(props: {
         )}
       </button>
     </div>
+  )
+}
+
+/**
+ * Correct a reconciled month with a reversal batch.
+ *
+ * The correction path for a closed month: a reversal returns money already
+ * deducted, as a batch of its own — never a quiet edit, never a re-upload.
+ * One line per member: the member, the amount to return (no more than was
+ * posted for them), and why. Only members with a posted contribution can be
+ * reversed — a rejected line posted nothing, so there is nothing to return.
+ * The sheet builds the draft; authorisation and posting happen in the batch
+ * panel below, where the maker–checker buttons already live. The sheet is
+ * keyed by batch in the timeline, so opening another month starts a fresh
+ * form rather than carrying the last month's lines.
+ */
+type ReversalDraftLine = {
+  key: number
+  memberId: string
+  amountText: string
+  reason: string
+}
+
+/** One shared grid for the lines — member, amount, reason, remove — so every row's fields share a top edge and a width, as the Settings amounts table does. */
+const reversalGrid = {
+  display: 'grid',
+  gridTemplateColumns: 'minmax(140px, 1.15fr) minmax(104px, 0.85fr) minmax(130px, 1fr) 30px',
+  gap: 8,
+  alignItems: 'start',
+} as const
+
+const reversalField = {
+  width: '100%',
+  boxSizing: 'border-box',
+  height: 44,
+  padding: '0 10px',
+  border: `1.5px solid ${C.line}`,
+  borderRadius: 10,
+  fontSize: 14,
+  background: C.white,
+  color: C.ink,
+} as const
+
+const reversalHeader = {
+  fontSize: 12,
+  fontWeight: 600,
+  color: C.mut,
+} as const
+
+function ReversalSheet(props: {
+  row: MonthRow
+  sponsorId: string
+  onClose: () => void
+  onOpenBatch: (batchId: string) => void
+}) {
+  const t = useT()
+  const { can } = useAuth()
+  const { row, sponsorId, onClose, onOpenBatch } = props
+  const batch = row.batch
+  const { data: detail } = useLive(usePayrollBatch(sponsorId, batch?.batchId ?? null))
+  const create = useCreateReversalBatch(sponsorId)
+  const [lines, setLines] = useState<ReversalDraftLine[]>([{ key: 0, memberId: '', amountText: '', reason: '' }])
+  const [nextKey, setNextKey] = useState(1)
+  const [problem, setProblem] = useState<string | null>(null)
+  const [created, setCreated] = useState<BatchView | null>(null)
+  if (!batch) return null
+  const mayBuild = can('BATCH_BUILD')
+
+  // A line can be reversed only where money was actually posted: matched and
+  // partial lines carry the posted amount in actualAmountMinor, and that is
+  // exactly the contribution the server checks the reversal against; a
+  // rejected line posted nothing.
+  const reversible = (detail?.lines ?? []).filter((l) => (l.actualAmountMinor ?? 0) > 0)
+  const postedFor = (memberId: string) =>
+    reversible.find((l) => l.memberId === memberId)?.actualAmountMinor ?? 0
+  const totalMinor = lines.reduce((sum, l) => sum + (nairaTextToMinor(l.amountText) ?? 0), 0)
+
+  const updateLine = (key: number, patch: Partial<ReversalDraftLine>) =>
+    setLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)))
+
+  const validate = (): string | null => {
+    if (lines.length === 0) return t.con_sched_rev_need_line
+    for (const line of lines) {
+      if (!line.memberId) return t.con_sched_rev_need_member
+      const minor = nairaTextToMinor(line.amountText)
+      if (minor === null || minor > postedFor(line.memberId)) return t.con_sched_rev_need_amount
+      if (!line.reason.trim()) return t.con_sched_rev_need_reason
+    }
+    return null
+  }
+
+  const buildReversal = () => {
+    if (!mayBuild || create.isPending) return
+    const error = validate()
+    if (error) {
+      setProblem(error)
+      return
+    }
+    setProblem(null)
+    create.mutate(
+      {
+        batchId: batch.batchId,
+        lines: lines.map((l) => ({
+          memberId: l.memberId,
+          amountMinor: nairaTextToMinor(l.amountText) ?? 0,
+          reason: l.reason.trim(),
+        })),
+      },
+      {
+        onSuccess: (built) => setCreated(built),
+        onError: (e) => setProblem(friendly(e, t.con_sched_rev_fail)),
+      },
+    )
+  }
+
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      kicker={t.con_sched_act_kicker}
+      title={fill(t.con_sched_rev_title, { month: row.label })}
+      subtitle={fill(t.con_sched_month_batch, { members: batch.lineCount.toLocaleString('en-NG'), amount: naira(batch.totalAmountMinor), status: batchStatusLabel(batch.status, t) })}
+    >
+      {created !== null ? (
+        <>
+          <div
+            role="status"
+            style={{ marginTop: 2, padding: '12px 13px', borderRadius: 10, border: `1px solid ${C.gBorder}`, background: C.gTint }}
+          >
+            <div style={{ fontSize: 13.5, fontWeight: 600, color: C.gd }}>
+              {fill(t.con_sched_rev_created, { members: String(created.lineCount), amount: nairaExact(created.totalAmountMinor) })}
+            </div>
+            <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.mut, marginTop: 4 }}>
+              {t.con_sched_rev_next}
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn btn-md btn-primary"
+            style={{ height: 46, gap: 8, marginTop: 14 }}
+            onClick={() => {
+              onOpenBatch(created.batchId)
+              onClose()
+            }}
+          >
+            <Icon name="ph ph-rows" size={16} />
+            {t.con_sched_rev_open}
+          </button>
+        </>
+      ) : (
+        <>
+          <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 2 }}>
+            {t.con_sched_rev_explainer}
+          </div>
+          {detail === undefined && (
+            <div style={{ fontSize: 13, color: C.mut, marginTop: 14 }}>
+              <LoadingLine /> {t.con_sched_rev_loading_lines}
+            </div>
+          )}
+          {detail !== undefined && reversible.length === 0 && (
+            <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 14 }}>
+              {t.con_sched_rev_no_lines}
+            </div>
+          )}
+          {detail !== undefined && reversible.length > 0 && (
+            <>
+              <div style={{ ...reversalGrid, marginTop: 16 }}>
+                <div style={reversalHeader}>{t.con_sched_rev_member}</div>
+                <div style={reversalHeader}>{t.con_sched_rev_amount}</div>
+                <div style={reversalHeader}>{t.con_sched_rev_reason}</div>
+                <span />
+              </div>
+              {lines.map((line) => {
+                const posted = postedFor(line.memberId)
+                const taken = lines.filter((l) => l.key !== line.key).map((l) => l.memberId)
+                return (
+                  <div key={line.key} style={{ ...reversalGrid, marginTop: 8 }}>
+                    <select
+                      aria-label={t.con_sched_rev_member}
+                      value={line.memberId}
+                      disabled={create.isPending}
+                      onChange={(e) => updateLine(line.key, { memberId: e.target.value })}
+                      style={reversalField}
+                    >
+                      <option value="">{t.con_sched_rev_choose_member}</option>
+                      {reversible
+                        .filter((l) => !taken.includes(l.memberId))
+                        .map((l) => (
+                          <option key={l.lineId} value={l.memberId}>
+                            {l.serviceNo} · {l.cspId} · {nairaExact(l.actualAmountMinor)}
+                          </option>
+                        ))}
+                    </select>
+                    <div style={{ minWidth: 0 }}>
+                      <ReversalAmountInput
+                        label={t.con_sched_rev_amount}
+                        value={line.amountText}
+                        disabled={create.isPending}
+                        onChange={(text) => updateLine(line.key, { amountText: text })}
+                      />
+                      {line.memberId && (
+                        <div style={{ fontSize: 11, lineHeight: 1.4, color: C.faint, marginTop: 3 }}>
+                          {fill(t.con_sched_rev_posted_cap, { amount: nairaExact(posted) })}
+                        </div>
+                      )}
+                    </div>
+                    <input
+                      aria-label={t.con_sched_rev_reason}
+                      value={line.reason}
+                      disabled={create.isPending}
+                      onChange={(e) => updateLine(line.key, { reason: e.target.value })}
+                      style={reversalField}
+                    />
+                    <button
+                      type="button"
+                      aria-label={t.con_sched_rev_remove_line}
+                      title={t.con_sched_rev_remove_line}
+                      disabled={lines.length <= 1 || create.isPending}
+                      onClick={() => setLines((prev) => prev.filter((l) => l.key !== line.key))}
+                      style={{
+                        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                        width: 30, height: 30, borderRadius: 8, border: `1px solid ${C.line}`,
+                        background: C.white, color: C.mut,
+                        cursor: lines.length <= 1 ? 'not-allowed' : 'pointer', marginTop: 7,
+                      }}
+                    >
+                      <Icon name="ph ph-x" size={15} />
+                    </button>
+                  </div>
+                )
+              })}
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ height: 42, gap: 7, marginTop: 10 }}
+                disabled={create.isPending || lines.length >= reversible.length}
+                onClick={() => {
+                  setLines((prev) => [...prev, { key: nextKey, memberId: '', amountText: '', reason: '' }])
+                  setNextKey((k) => k + 1)
+                }}
+              >
+                <Icon name="ph ph-plus" size={15} />
+                {t.con_sched_rev_add_line}
+              </button>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 14, paddingTop: 12, borderTop: `1px solid ${C.line7}` }}>
+                <span style={{ fontSize: 13, fontWeight: 600 }}>{t.con_sched_rev_total}</span>
+                <span style={{ fontSize: 17, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{nairaExact(totalMinor)}</span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-md btn-primary"
+                style={{ width: '100%', height: 46, gap: 8, marginTop: 14 }}
+                disabled={!mayBuild || create.isPending}
+                onClick={buildReversal}
+              >
+                <Icon name="ph ph-arrow-counter-clockwise" size={16} />
+                {create.isPending && <Spinner size={15} color={C.surface} />}{create.isPending ? t.con_sched_rev_creating : t.con_sched_rev_create}
+              </button>
+              {problem && <Problem message={problem} />}
+            </>
+          )}
+        </>
+      )}
+    </Sheet>
+  )
+}
+
+/**
+ * Naira in, plain digits while typing — the Settings AmountInput shape, but
+ * the value here is text the officer typed (kobo allowed), parsed on submit.
+ */
+function ReversalAmountInput(props: {
+  label: string
+  value: string
+  onChange: (text: string) => void
+  disabled: boolean
+}) {
+  const { label, value, onChange, disabled } = props
+  return (
+    <span style={{ position: 'relative', display: 'block' }}>
+      <span
+        style={{
+          position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)',
+          fontSize: 14, color: C.mut, pointerEvents: 'none',
+        }}
+      >
+        ₦
+      </span>
+      <input
+        inputMode="decimal"
+        aria-label={label}
+        value={value}
+        onChange={(e) => onChange(e.target.value.replace(/[^\d.]/g, ''))}
+        disabled={disabled}
+        placeholder="0.00"
+        style={{
+          width: '100%', boxSizing: 'border-box', padding: '11px 12px',
+          paddingLeft: 27, border: `1.5px solid ${C.line}`, borderRadius: 10,
+          fontSize: 14, background: C.white, color: C.ink,
+        }}
+      />
+    </span>
   )
 }
 
@@ -1390,6 +1755,7 @@ function PayrollBatchPanel(props: {
   submit: ReturnType<typeof useSubmitBatch>
   exchangeReturn: ReturnType<typeof useReceiveExchangeReturn>
   reconcile: ReturnType<typeof useReconcileBatch>
+  postReversal: ReturnType<typeof usePostReversal>
   batchProblem: string | null
   setBatchProblem: (problem: string | null) => void
 }) {
@@ -1400,7 +1766,7 @@ function PayrollBatchPanel(props: {
   const {
     sponsorId,
     month, setMonth, mda, register, selectedBatchId, onSelectBatch, detail,
-    build, authorise, submit, exchangeReturn, reconcile, batchProblem, setBatchProblem,
+    build, authorise, submit, exchangeReturn, reconcile, postReversal, batchProblem, setBatchProblem,
   } = props
   // What the last action on this batch did, in plain words, keyed by the
   // batch it belongs to: switching to another batch hides a stale result
@@ -1420,6 +1786,10 @@ function PayrollBatchPanel(props: {
   const mayAuthorise = can('BATCH_AUTHORISE')
   const batch = detail?.batch ?? null
   const status = batch?.status ?? null
+  // A reversal is a correction, not a deduction instruction: it has its own
+  // posting step, and the submit button refuses it with the reason rather
+  // than sending it to payroll.
+  const isReversal = batch?.batchType === 'reversal'
   const badgeStatus = batch === null ? null : reconciledBatchId === batch.batchId ? 'reconciled' : batch.status
   const builtByMe = batch !== null && session?.userId != null && batch.createdBy === session.userId
 
@@ -1450,7 +1820,11 @@ function PayrollBatchPanel(props: {
     authorise.mutate(batch.batchId, {
       onSuccess: () => setBatchResult({
         batchId: batch.batchId,
-        text: fill(t.con_sched_auth_msg, {period: periodLabel(batch.payrollMonth)}),
+        // A reversal is never sent to IPPIS: authorising one points at the
+        // posting step, not the instruction.
+        text: isReversal
+          ? fill(t.con_sched_rev_auth_msg, {period: periodLabel(batch.payrollMonth)})
+          : fill(t.con_sched_auth_msg, {period: periodLabel(batch.payrollMonth)}),
       }),
       onError: (e) => setBatchProblem(friendly(e, t.con_sched_auth_fail)),
     })
@@ -1501,6 +1875,25 @@ function PayrollBatchPanel(props: {
     })
   }
 
+  // Post an authorised reversal batch to the ledger: the money goes back,
+  // and the batch ends reconciled. Posting is idempotent server-side, so a
+  // retry after a dropped connection returns nothing twice.
+  const doPostReversal = () => {
+    if (!batch || !mayBuild || !isReversal || postReversal.isPending) return
+    setBatchProblem(null)
+    setBatchResult(null)
+    postReversal.mutate(batch.batchId, {
+      onSuccess: (posted) => {
+        if (posted.status === 'reconciled') setReconciledBatchId(batch.batchId)
+        setBatchResult({
+          batchId: batch.batchId,
+          text: fill(t.con_sched_rev_posted_msg, {amount: nairaExact(posted.totalAmountMinor), members: String(posted.lineCount)}),
+        })
+      },
+      onError: (e) => setBatchProblem(friendly(e, t.con_sched_rev_post_fail)),
+    })
+  }
+
   const downloadInstruction = async () => {
     if (!batch || !api) return
     setBatchProblem(null)
@@ -1521,11 +1914,6 @@ function PayrollBatchPanel(props: {
   const steps = ['draft', 'authorised', 'submitted', 'remitted', 'reconciled'] as const
   const stepIndex = status === null ? -1 : steps.indexOf(status)
 
-  // A reversal is a correction, not a deduction instruction: it has its own
-  // posting step, and the submit button refuses it with the reason rather
-  // than sending it to payroll.
-  const isReversal = batch?.batchType === 'reversal'
-
   // Why a button cannot run, in words on the screen — not only in a hover
   // tip. A button that silently does nothing reads as broken.
   const authoriseReason = builtByMe
@@ -1544,6 +1932,11 @@ function PayrollBatchPanel(props: {
     status !== 'remitted'
       ? fill(t.con_sched_gate_return, {status: batchStatusLabel(status, t)})
       : null
+  const postReason = isReversal
+    ? status !== 'authorised'
+      ? fill(t.con_sched_rev_post_reason, {status: batchStatusLabel(status, t)})
+      : null
+    : null
 
   return (
     <Panel pad={18} style={{ marginTop: 14 }}>
@@ -1777,6 +2170,19 @@ function PayrollBatchPanel(props: {
               {reconcile.isPending && <Spinner size={15} color={C.surface} />}{reconcile.isPending ? t.con_sched_reconciling_btn : t.con_sched_reconcile}
             </button>
             )}
+            {mayBuild && isReversal && (
+            <button
+              type="button"
+              className="btn btn-md btn-primary"
+              style={{ height: 46, gap: 8 }}
+              disabled={status !== 'authorised' || postReversal.isPending}
+              title={postReason ?? undefined}
+              onClick={doPostReversal}
+            >
+              <Icon name="ph ph-arrow-counter-clockwise" size={16} />
+              {postReversal.isPending && <Spinner size={15} color={C.surface} />}{postReversal.isPending ? t.con_sched_rev_posting : t.con_sched_rev_post}
+            </button>
+            )}
             <button
               type="button"
               className="btn btn-md btn-secondary"
@@ -1792,6 +2198,7 @@ function PayrollBatchPanel(props: {
               {mayAuthorise && authoriseReason && <div>{t.con_sched_reason_auth} {authoriseReason}</div>}
               {mayBuild && submitReason && <div>{t.con_sched_reason_send} {submitReason}</div>}
               {mayBuild && reconcileReason && <div>{t.con_sched_reason_recon} {reconcileReason}</div>}
+              {mayBuild && isReversal && postReason && <div>{t.con_sched_reason_post} {postReason}</div>}
             </div>
           )}
           {batchResult !== null && batchResult.batchId === batch.batchId && (

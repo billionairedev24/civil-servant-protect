@@ -688,7 +688,14 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
     var kind = (String) row[2];
     var status = (String) row[3];
     var tier = (String) row[4];
-    if ("paid".equals(status) || "declined".equals(status)) {
+    /*
+     * An approved case is decided: the forward step from it is pay, not a
+     * second decision. Re-deciding it would re-stage the decision, re-notify
+     * the member, and let an approval be quietly turned back into a decline
+     * after the fact — so a retry, or a double-click, is refused rather than
+     * applied twice.
+     */
+    if ("approved".equals(status) || "paid".equals(status) || "declined".equals(status)) {
       throw ApiException.conflict(
           "already_decided", "That benefit case is already %s.".formatted(status));
     }
