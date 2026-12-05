@@ -45,14 +45,21 @@ WORKDIR /app
 COPY --from=api-build --chown=10001:10001 /build/app/lib ./lib
 COPY --from=api-build --chown=10001:10001 /build/app/app.jar ./app.jar
 
+# Demo fixtures: mock mode (MockIntegrations) and DemoSeed both read
+# demo/fixtures relative to the working directory. The runtime image runs
+# from /app, so the fixtures must be copied in — they are the fictional
+# demo CSVs already public in the repo, no real data.
+COPY --chown=10001:10001 demo ./demo
+
 USER 10001:10001
 EXPOSE 8080
 
 ENV PORT=8080 \
     SPRING_PROFILES_ACTIVE=seed \
     CSP_OTP_STORE=memory \
-    OTP_ECHO=true \
-    OTP_FIXED_CODE=000000 \
+    # OTP_ECHO / OTP_FIXED_CODE are never set here: a fixed sign-in code
+    # baked into a public image hands every member account to anyone
+    # who pulls it. They are local-only opt-ins.
     EVIDENCE_BASE_URL=same-origin \
     CSP_AUTH_SERVER_ENABLED=true \
     CSP_AUTH_SERVER_ISSUER_URI=auto \

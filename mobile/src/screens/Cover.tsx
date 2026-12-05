@@ -1,14 +1,13 @@
 import { Text, View } from 'react-native'
-import { BENEFIT_SCHEDULE, MEMBER_SUMMARY } from '../../../src/api/fixtures'
 import { useSchedule, useSummary } from '../../../src/api/queries'
 import { useLive } from '../../../src/api/live'
 import { BENEFIT_LABEL_INDEX, benefitValue, naira, titleCase } from '../../../src/api/format'
 import { C } from '../../../src/theme/tokens'
-import { useT } from '../../../src/i18n'
-import { Card, Kicker, RecordRow, Screen, Sub, Title } from '../ui'
+import { fill, useT } from '../../../src/i18n'
+import { Loading, Kicker, RecordRow, Screen, Sub, Table, Title } from '../ui'
 
 /**
- * What this member's plan actually pays, on each thing that can happen.
+ * What this member's plan actually pays.
  *
  * Every figure from the API's benefit schedule, matched to this member's tier.
  * None of it is written here — the app and the API disagreeing about what a
@@ -18,20 +17,30 @@ import { Card, Kicker, RecordRow, Screen, Sub, Title } from '../ui'
  */
 export function CoverScreen() {
   const t = useT()
-  const { data: summary } = useLive(useSummary(MEMBER_SUMMARY), MEMBER_SUMMARY)
-  const { data: schedule } = useLive(useSchedule(BENEFIT_SCHEDULE), BENEFIT_SCHEDULE)
+  const { data: summary } = useLive(useSummary())
+  const { data: schedule } = useLive(useSchedule())
+  if (!summary || !schedule) {
+    return (
+      <Screen>
+        <Loading label={t.loading} />
+      </Screen>
+    )
+  }
 
-  const plan = schedule.tiers.find((tier) => tier.code === summary.cover.tier) ?? schedule.tiers[0]
+  const plan = schedule.tiers.find((tier) => tier.code === summary.benefit.tier) ?? schedule.tiers[0]
 
   return (
     <Screen>
-      <Title>{titleCase(summary.cover.tier)}</Title>
+      <Title>{titleCase(summary.benefit.tier)}</Title>
       <Sub>
-        {naira(summary.cover.premiumMinor)} a month, taken with your salary by {summary.sponsor.shortName}.
+        {fill(t.ph_cover_sub, {
+          amount: naira(summary.benefit.contributionMinor),
+          sponsor: summary.sponsor.shortName,
+        })}
       </Sub>
 
-      <Kicker>WHAT IT PAYS</Kicker>
-      <Card style={{ paddingVertical: 2 }}>
+      <Kicker>{t.ph_cover_pays_kicker}</Kicker>
+      <Table>
         {plan?.benefits.map((benefit, i) => {
           /*
            * The translated label for this benefit, by key rather than by
@@ -39,7 +48,7 @@ export function CoverScreen() {
            * slightly different product, and reading it positionally is how a
            * member sees the wrong name against a real amount.
            */
-          const label = t.sched[BENEFIT_LABEL_INDEX[benefit.key] ?? 0] ?? benefit.key
+          const label = t.sched[BENEFIT_LABEL_INDEX[benefit.key] ?? 0] ?? t.ph_cover_benefit
           return (
             <RecordRow
               key={benefit.key}
@@ -49,14 +58,14 @@ export function CoverScreen() {
             />
           )
         })}
-      </Card>
+      </Table>
 
       <View style={{ marginTop: 14 }}>
         <Text style={{ fontSize: 12.5, lineHeight: 19, color: C.faint }}>
           {/* Said plainly, because "—" against a benefit is a promise of
               nothing and zero is a promise to pay nothing — and the two are
-              different at a claim. */}
-          A dash means this plan does not include that benefit at all.
+              different at a benefit case. */}
+          {t.ph_cover_dash_note}
         </Text>
       </View>
     </Screen>

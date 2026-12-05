@@ -1,43 +1,64 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { ApiError } from './client'
+import { clearStoredJoining } from './joiningStore'
+import { beginSignOut, configFromEnv, revokeRefreshToken, type OidcResult } from './oidc'
 import { useApi } from './provider'
+import { useT, type Strings } from '../i18n'
 import { keys } from './queries'
-import type { Session } from './types'
+import type {
+  Consented, ConsentPreview, Enrolled, JoiningChallenge, JoiningResolved, Session, Tier,
+} from './types'
 
 /**
- * Signing in.
+ * Verification, not sign-in.
  *
- * Two mechanisms, because there are two kinds of person. A member has a phone
- * number and nothing else, so they get an SMS code. A finance officer has an MDA
- * account with TOTP, so they get Keycloak. Forcing either through the other's
- * mechanism makes it worse for them — see SecurityConfig on the server, which
- * splits the same way.
+ * A member never has an account. They identify (NIN or service number),
+ * confirm the record the source returns, verify a code sent to the phone on
+ * that record, and hold a short-lived session — minutes, bound to that one
+ * member, no refresh token (Appendix B.1). The same three steps open a fresh
+ * session for a member who is already enrolled; the consent and enrolment
+ * steps are the joining-only part.
  *
- * On fixtures (`VITE_API_URL` unset) none of this runs: `signedIn` is true, the
- * screens render their fixtures, and the demo needs no backend. That is what
- * keeps the design reviewable and the rail tests runnable without Postgres.
+ * A finance officer is a different kind of person and signs in a different
+ * way, through the authorization server — see SecurityConfig on the server,
+ * which splits the same way. Forcing either through the other's mechanism
+ * makes it worse for them.
+ *
+ * API-only: with no API configured every step below fails visibly instead of
+ * pretending to succeed, because a joining flow that pretends to enrol a
+ * member is worse than one that refuses to start.
  */
 
 interface AuthState {
-  /** Fixtures count as signed in — there is nothing to sign in to. */
+  /** True once a session token is held. */
   signedIn: boolean
   session: Session | null
   loading: boolean
-  /** Set after a wrong code or an expired challenge; cleared on the next try. */
+  /** Set after a wrong code or a refused step; cleared on the next try. */
   error: string | null
 }
 
 interface AuthActions {
-  /** Step one: ask for a code. Returns the challenge to hold on to. */
-  requestCode: (msisdn: string) => Promise<{ challengeId: string; devCode?: string }>
-  /** The same, for a relative claiming on a member who has died. */
+  /** Steps 1 and 2: identify and resolve. Returns the matched record. */
+  identify: (identifier: string) => Promise<JoiningResolved>
+  /** Step 3, first half: ask for a code. Returns the challenge to hold on to. */
+  sendJoiningCode: (joiningId: string) => Promise<JoiningChallenge>
+  /** Step 3, second half. Resolves true when the code was right. */
+  verifyJoiningCode: (joiningId: string, challengeId: string, code: string) => Promise<boolean>
+  /** Step 4, read: tiers, take-home, the record. */
+  fetchConsentPreview: (joiningId: string) => Promise<ConsentPreview>
+  /** Step 4, write: confirming it writes the NDPA consent record. */
+  consent: (joiningId: string, tierId: Tier) => Promise<Consented>
+  /** Step 5: enrol, on the back of the consent record just made. */
+  enrolJoining: (joiningId: string, tierId: Tier, consentRecordId: string) => Promise<Enrolled>
+  /** Decline the invitation. Recorded, not chased. */
+  declineJoining: (joiningId: string) => Promise<boolean>
+  /** The same two steps for a relative claiming on a member who has died. */
   requestKinCode: (cspId: string, msisdn: string) => Promise<{ challengeId: string; devCode?: string }>
   submitKinCode: (challengeId: string, code: string) => Promise<boolean>
-  /** Step two. Resolves true when the code was right. */
-  submitCode: (challengeId: string, code: string) => Promise<boolean>
-  /** Console: hand over the token Keycloak issued. */
-  adoptConsoleToken: (accessToken: string) => void
+  /** Console: hand over the tokens the authorization server issued. */
+  adoptConsoleToken: (result: OidcResult) => void
   signOut: () => void
   clearError: () => void
   /**
@@ -48,8 +69,8 @@ interface AuthActions {
    * way against the same strings, so the two cannot drift into a console that
    * offers a button the API then refuses.
    *
-   * On fixtures everything is permitted: the demo has no session to ask, and a
-   * design review should see every screen in its working state.
+   * Session permissions only: with no session nothing is permitted, so a
+   * console that offers a button the API then refuses cannot happen.
    */
   can: (permission: string) => boolean
 }
@@ -57,16 +78,22 @@ interface AuthActions {
 const Ctx = createContext<(AuthState & AuthActions) | null>(null)
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const t = useT()
   const { api, live, expiries } = useApi()
+  // Client-side error copy in the member's language. Server messages still
+  // pass through untouched (messageFor) — they are translated server-side.
   const queryClient = useQueryClient()
   const [error, setError] = useState<string | null>(null)
   // Seeded from the client rather than false, so a member who reloaded lands
-  // back in the app on their device-bound refresh token instead of at the
-  // phone-number screen. On the console the store is memory, so this is false
-  // after a reload and the officer signs in again — which is the intent.
+  // back in the app on a session that is still alive. The member token is
+  // kept in this tab's sessionStorage, so after a reload this is true and
+  // the session query re-validates it with the server; an expired token is
+  // cleared on the server's 401 and the member signs in again. On the
+  // console the store is memory, so this is false after a reload and the
+  // officer signs in again — which is the intent.
   const [hasToken, setHasToken] = useState(() => api?.hasSession() ?? false)
 
-  // The client clears its own tokens when a refresh fails. Without this the
+  // The client clears its own tokens when a session ends. Without this the
   // shell would keep rendering an app whose every request 401s.
   useEffect(() => {
     if (expiries > 0) setHasToken(false)
@@ -87,38 +114,108 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     retry: false,
   })
 
-  const requestCode = useCallback(
-    async (msisdn: string) => {
+  const identify = useCallback(
+    async (identifier: string) => {
       setError(null)
-      if (!api) return { challengeId: 'fixture' }
+      if (!api) { setError(t.sh_err_no_api); throw new Error(t.sh_err_no_api) }
       try {
-        const challenge = await api.requestOtp(msisdn)
-        return { challengeId: challenge.challengeId, devCode: challenge.devCode }
+        return await api.identify(identifier)
       } catch (e) {
-        setError(messageFor(e))
+        setError(messageFor(e, t))
         throw e
       }
     },
-    [api],
+    [api, t],
   )
 
-  const submitCode = useCallback(
-    async (challengeId: string, code: string) => {
+  const sendJoiningCode = useCallback(
+    async (joiningId: string) => {
       setError(null)
-      if (!api) return true
+      if (!api) { setError(t.sh_err_no_api); throw new Error(t.sh_err_no_api) }
       try {
-        await api.verifyOtp(challengeId, code)
+        return await api.sendJoiningCode(joiningId)
+      } catch (e) {
+        setError(messageFor(e, t))
+        throw e
+      }
+    },
+    [api, t],
+  )
+
+  const verifyJoiningCode = useCallback(
+    async (joiningId: string, challengeId: string, code: string) => {
+      setError(null)
+      if (!api) { setError(t.sh_err_no_api); throw new Error(t.sh_err_no_api) }
+      try {
+        await api.verifyJoiningCode(joiningId, challengeId, code)
         setHasToken(true)
         // The session query is enabled by hasToken, so it runs on the next
         // render; everything else waits for a token that now exists.
         await queryClient.invalidateQueries()
         return true
       } catch (e) {
-        setError(messageFor(e))
+        setError(messageFor(e, t))
         return false
       }
     },
-    [api, queryClient],
+    [api, queryClient, t],
+  )
+
+  const fetchConsentPreview = useCallback(
+    async (joiningId: string) => {
+      setError(null)
+      if (!api) { setError(t.sh_err_no_api); throw new Error(t.sh_err_no_api) }
+      try {
+        return await api.consentPreview(joiningId)
+      } catch (e) {
+        setError(messageFor(e, t))
+        throw e
+      }
+    },
+    [api, t],
+  )
+
+  const consent = useCallback(
+    async (joiningId: string, tierId: Tier) => {
+      setError(null)
+      if (!api) { setError(t.sh_err_no_api); throw new Error(t.sh_err_no_api) }
+      try {
+        return await api.consent(joiningId, tierId)
+      } catch (e) {
+        setError(messageFor(e, t))
+        throw e
+      }
+    },
+    [api, t],
+  )
+
+  const enrolJoining = useCallback(
+    async (joiningId: string, tierId: Tier, consentRecordId: string) => {
+      setError(null)
+      if (!api) { setError(t.sh_err_no_api); throw new Error(t.sh_err_no_api) }
+      try {
+        return await api.enrolJoining(joiningId, tierId, consentRecordId)
+      } catch (e) {
+        setError(messageFor(e, t))
+        throw e
+      }
+    },
+    [api, t],
+  )
+
+  const declineJoining = useCallback(
+    async (joiningId: string) => {
+      setError(null)
+      if (!api) { setError(t.sh_err_no_api); throw new Error(t.sh_err_no_api) }
+      try {
+        await api.declineJoining(joiningId)
+        return true
+      } catch (e) {
+        setError(messageFor(e, t))
+        return false
+      }
+    },
+    [api, t],
   )
 
   /**
@@ -132,38 +229,44 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const requestKinCode = useCallback(
     async (cspId: string, msisdn: string) => {
       setError(null)
-      if (!api) return { challengeId: 'fixture' }
+      if (!api) { setError(t.sh_err_no_api); throw new Error(t.sh_err_no_api) }
       try {
         const challenge = await api.requestKinOtp(cspId, msisdn)
         return { challengeId: challenge.challengeId, devCode: challenge.devCode }
       } catch (e) {
-        setError(messageFor(e))
+        setError(messageFor(e, t))
         throw e
       }
     },
-    [api],
+    [api, t],
   )
 
   const submitKinCode = useCallback(
     async (challengeId: string, code: string) => {
       setError(null)
-      if (!api) return true
+      if (!api) { setError(t.sh_err_no_api); throw new Error(t.sh_err_no_api) }
       try {
         await api.verifyKinOtp(challengeId, code)
         setHasToken(true)
         await queryClient.invalidateQueries()
         return true
       } catch (e) {
-        setError(messageFor(e))
+        setError(messageFor(e, t))
         return false
       }
     },
-    [api, queryClient],
+    [api, queryClient, t],
   )
 
   const adoptConsoleToken = useCallback(
-    (accessToken: string) => {
-      api?.adopt(accessToken)
+    (result: OidcResult) => {
+      // The whole set: the access token for API calls, the refresh token
+      // sign-out revokes, and the ID token sign-out hands back as the logout
+      // hint. Until this change only the access token was kept, and the
+      // refresh token was dropped on the floor — nothing retained could
+      // resurrect the session, but nothing could end the server session
+      // either, because the ID token was gone with it.
+      api?.adopt(result)
       setHasToken(true)
       void queryClient.invalidateQueries()
     },
@@ -171,26 +274,45 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   )
 
   const signOut = useCallback(() => {
+    // The tokens go first: the console half below reads the ID token and the
+    // refresh token out of the store before they are gone.
+    const held = api?.heldTokens() ?? null
     api?.signOut()
     setHasToken(false)
+    // A stored joining is a resume for the person who just left. On a shared
+    // machine the next person must not pick up somebody else's enrolment.
+    clearStoredJoining()
     // Nothing cached survives. On a shared office machine the next person must
     // not see the last one's roster.
     queryClient.clear()
+    // A console session holds an ID token; a member verification session
+    // never does (the member store drops everything but the access token),
+    // so this branch is console-only and the member sign-out above is
+    // already complete at this point.
+    if (held?.idToken) {
+      const { idToken, refreshToken } = held
+      void endConsoleSession({ idToken, refreshToken })
+    }
   }, [api, queryClient])
 
   const can = useCallback(
-    (permission: string) => !live || (session?.permissions.includes(permission) ?? false),
+    (permission: string) => session?.permissions.includes(permission) ?? false,
     [live, session],
   )
 
   const value = useMemo<AuthState & AuthActions>(
     () => ({
-      signedIn: !live || hasToken,
+      signedIn: hasToken,
       session: session ?? null,
       loading: live && hasToken && isLoading,
       error,
-      requestCode,
-      submitCode,
+      identify,
+      sendJoiningCode,
+      verifyJoiningCode,
+      fetchConsentPreview,
+      consent,
+      enrolJoining,
+      declineJoining,
       requestKinCode,
       submitKinCode,
       adoptConsoleToken,
@@ -199,7 +321,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       can,
     }),
     [
-      live, hasToken, session, isLoading, error, requestCode, submitCode,
+      live, hasToken, session, isLoading, error, identify, sendJoiningCode,
+      verifyJoiningCode, fetchConsentPreview, consent, enrolJoining, declineJoining,
       requestKinCode, submitKinCode, adoptConsoleToken, signOut, can,
     ],
   )
@@ -214,15 +337,63 @@ export function useAuth(): AuthState & AuthActions {
 }
 
 /**
+ * End a console session at the authorization server, after the local tokens
+ * are already gone.
+ *
+ * Signing out locally was never enough: the authorization server keeps its
+ * own session in a cookie, and the next authorize request was approved
+ * without a password — signing in again logged straight back in. So this
+ * revokes the refresh token first (the server's logout ends the session but
+ * does not revoke tokens, and a live refresh token could mint a new access
+ * token after the session ended), then drives the browser through the
+ * server's RP-initiated logout, which invalidates the server session and
+ * sends the browser back to /console. The next sign-in is a fresh authorize
+ * request with no server session behind it, and the password is demanded
+ * again.
+ *
+ * Best effort throughout, and local-first: a revocation or logout that fails
+ * is logged, never thrown — the officer is already signed out locally, and a
+ * failed server logout must not sign them back in. When the server cannot be
+ * reached at all, its session lives until it expires on its own.
+ */
+async function endConsoleSession(held: { idToken: string; refreshToken?: string }): Promise<void> {
+  const config = configFromEnv()
+  if (!config) {
+    // eslint-disable-next-line no-console
+    console.error(
+      '[csp] console sign-out could not reach the sign-in service: no issuer configured; signed out locally only',
+    )
+    return
+  }
+  if (held.refreshToken) {
+    const revoked = await revokeRefreshToken(config, held.refreshToken)
+    if (!revoked) {
+      // eslint-disable-next-line no-console
+      console.error(
+        '[csp] console sign-out could not revoke the refresh token; it was dropped locally and expires on its own',
+      )
+    }
+  }
+  const navigated = await beginSignOut(config, held.idToken)
+  if (!navigated) {
+    // eslint-disable-next-line no-console
+    console.error(
+      '[csp] console sign-out could not reach the sign-in service; signed out locally only — the server session may still be live until it expires',
+    )
+  }
+}
+
+/**
  * The server's message, not a generic one.
  *
  * "Wrong code. 2 attempt(s) left" tells someone what to do next; "Request failed"
  * tells them to give up. The server writes these deliberately — see ApiException.
  */
-function messageFor(error: unknown): string {
+function messageFor(error: unknown, t: Strings): string {
   if (error instanceof ApiError) return error.message
   if (error instanceof Error && error.message.includes('fetch')) {
-    return 'We could not reach the service. Check your connection and try again.'
+    return t.sh_err_unreachable
   }
-  return 'Something went wrong. Try again.'
+  return t.sh_err_generic
 }
+

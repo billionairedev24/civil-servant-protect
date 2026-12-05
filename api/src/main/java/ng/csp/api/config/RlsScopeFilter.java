@@ -6,9 +6,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.UUID;
-import ng.csp.api.auth.Role;
-import ng.csp.api.auth.TokenRoles;
-import ng.csp.api.auth.TokenService;
+import ng.csp.api.identity.Role;
+import ng.csp.api.identity.TokenRoles;
+import ng.csp.api.identity.api.TokenService;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -49,13 +49,13 @@ public class RlsScopeFilter extends OncePerRequestFilter {
   }
 
   /**
-   * Signing in is the one path that must read {@code users} before a scope can exist — the row that
-   * says which member you are is the row being looked up. These handlers touch only users and
-   * devices, and each one re-checks the caller by other means: a hashed OTP, or a verified token.
+   * Verification has to work before a scope exists — the row that says which member you are is
+   * the one being looked up. These handlers touch only members and beneficiaries, and each one
+   * re-checks the caller by other means: a hashed one-time code, or a verified token.
    */
   private static boolean isAuthBootstrap(HttpServletRequest request) {
     var path = request.getRequestURI();
-    return path.startsWith("/v1/auth/");
+    return path.startsWith("/v1/auth/") || path.startsWith("/v1/joining/");
   }
 
   private RlsScope scopeOf() {
@@ -70,7 +70,7 @@ public class RlsScopeFilter extends OncePerRequestFilter {
     }
 
     if (role == Role.ASSESSOR) {
-      return RlsScope.forAssessor();
+      return RlsScope.forBenefitOfficer();
     }
     // CSP operations legitimately crosses sponsors; the permission set is what
     // limits them, not the row policies.
@@ -87,7 +87,7 @@ public class RlsScopeFilter extends OncePerRequestFilter {
        * Both carry a member id and they do not mean the same thing.
        *
        * A member's id is who they are. A relative's is who died — so the scope
-       * it opens is the claim about that person, not that person's record. The
+       * it opens is the benefit case about that person, not that person's record. The
        * same claim on a token, read two different ways, is exactly the kind of
        * thing to make explicit rather than let a shared branch decide.
        */
@@ -96,10 +96,14 @@ public class RlsScopeFilter extends OncePerRequestFilter {
           : RlsScope.forMember(UUID.fromString(memberId));
     }
 
-    // A console token from Keycloak does not carry our sponsor id — it carries
-    // the rail code the realm knows. CurrentUser resolves that, so the scope is
-    // set there instead, once we know which sponsor it maps to.
+    // CSP back-office staff (either CSP_ADMIN or unscoped sponsor-side operators
+    // with no sponsor_id claim) work across participating MDAs via /{sponsorId}
+    // endpoints guarded by assertSponsorScope and role permissions. A single-MDA
+    // officer carrying sponsor_id on their token remains strictly row-isolated.
     var sponsorId = jwt.getClaimAsString(TokenService.CLAIM_SPONSOR_ID);
-    return sponsorId == null ? RlsScope.none() : RlsScope.forSponsor(UUID.fromString(sponsorId));
+    if (sponsorId != null && !sponsorId.isBlank()) {
+      return RlsScope.forSponsor(UUID.fromString(sponsorId));
+    }
+    return role.isSponsorSide() ? RlsScope.system() : RlsScope.none();
   }
 }

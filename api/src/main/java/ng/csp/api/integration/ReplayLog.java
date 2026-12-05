@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
 import ng.csp.api.config.RlsScope;
-import ng.csp.api.web.Rows;
+import ng.csp.api.util.Rows;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -97,7 +97,7 @@ public class ReplayLog {
      * A call that must happen at most once, ever.
      *
      * <p>Money, and anything else with a consequence in the world that cannot be taken back. The key
-     * is the caller's own reference — a claim reference, a challenge id — and a second call carrying
+     * is the caller's own reference — a benefit-case reference, a challenge id — and a second call carrying
      * it does not go out.
      */
     public static Call once(String system, String operation, String subject, String key) {
@@ -119,8 +119,8 @@ public class ReplayLog {
    * Records the attempt, runs it through the breaker, records the outcome.
    *
    * <p>A repeat of a call that already succeeded returns without calling again — which is what makes
-   * a retried claim payout safe. The uniqueness is enforced by an index rather than by a read, so
-   * two workers racing on the same claim cannot both decide they are first.
+   * a retried benefit payout safe. The uniqueness is enforced by an index rather than by a read, so
+   * two workers racing on the same case cannot both decide they are first.
    */
   public <T> T around(Call call, Map<String, Object> request, Supplier<T> work) {
     if (call.onceOnly() && alreadySucceeded(call)) {

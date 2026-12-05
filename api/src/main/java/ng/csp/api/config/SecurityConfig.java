@@ -4,10 +4,9 @@ import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
 import com.nimbusds.jwt.JWTParser;
 import java.util.List;
-import ng.csp.api.auth.TokenRoles;
-import ng.csp.api.authserver.AuthServerProperties;
+import ng.csp.api.identity.TokenRoles;
+import ng.csp.api.identity.authserver.AuthServerProperties;
 import ng.csp.api.crypto.KeyVault;
-import ng.csp.api.auth.TokenService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -35,10 +34,12 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
  * Two ways in, on purpose.
  *
  * <p>Console roles authenticate via OIDC (embedded Spring Authorization Server in demo monolith
- * mode, or an external issuer once detached). Members and next of kin get NIN+DOB and an SMS OTP,
- * and a token this service mints itself. A finance officer has an MDA account; a civil servant on a
- * phone has a phone number and nothing else, and forcing either through the other's mechanism makes
- * it worse for them.
+ * mode, or an external issuer once detached). Members verify with a one-time code inside the
+ * joining flow ({@code /v1/joining}) and hold a short-lived session this service mints itself,
+ * bound to one member, with no refresh token — and a relative claiming on a member who has died
+ * verifies the same way through {@code /v1/auth/kin}. A finance officer has an MDA account; a
+ * civil servant on a phone has a phone number and nothing else, and forcing either through the
+ * other's mechanism makes it worse for them.
  *
  * <p>Both arrive as bearer JWTs, so one decoder dispatches on the issuer: ours are HS256/ES256
  * signed by the API, console tokens are RS256 signed by the authorization server.
@@ -58,7 +59,7 @@ public class SecurityConfig {
   public SecurityConfig(
       CspProperties props,
       KeyVault keys,
-      @Value("${csp.oidc.issuer-uri:${csp.keycloak.issuer-uri:}}") String externalIssuer,
+      @Value("${csp.oidc.issuer-uri:}") String externalIssuer,
       ObjectProvider<JWKSource<SecurityContext>> authServerJwkSource,
       ObjectProvider<AuthServerProperties> authServerProps) {
     this.props = props;
@@ -82,21 +83,53 @@ public class SecurityConfig {
                 auth.requestMatchers("/actuator/health/**", "/actuator/info", "/actuator/prometheus")
                     .permitAll()
                     /*
-                     * Signing in cannot require being signed in.
+                     * Joining cannot require being signed in: a worker who has
+                     * not joined yet has no session, by definition. Only the
+                     * first three steps are public — identify, the code, and
+                     * the verification itself. From the consent step on, the
+                     * short-lived verification session binds the caller to
+                     * the resolved member, and the service refuses a token
+                     * for anybody else. The kin door is public for the same
+                     * reason: a relative has no session until they verify.
                      *
-                     * Both doors. The kin pair was added and left off this list,
-                     * and every request to it came back 401 with an empty body —
-                     * invisible to a test that calls the service directly,
-                     * because the filter chain is the part being skipped. It
-                     * took walking the path over HTTP to see it.
+                     * The code is sent only to a phone the source record
+                     * holds, and the joining id is an unguessable UUID, so
+                     * identifying alone grants nothing.
                      */
                     .requestMatchers(
                         HttpMethod.POST,
-                        "/v1/auth/otp",
-                        "/v1/auth/verify",
-                        "/v1/auth/refresh",
+                        "/v1/joining/identify",
+                        "/v1/joining/*/code",
+                        "/v1/joining/*/verify",
                         "/v1/auth/kin/otp",
-                        "/v1/auth/kin/verify")
+                        "/v1/auth/kin/verify",
+                        /*
+                         * The officer forgot-password flow is public for the same reason
+                         * the kin door is: an officer who forgot their password has no
+                         * session until they reset it. The endpoints answer identically
+                         * for unknown usernames, and the reset code is single-use,
+                         * five minutes, three attempts.
+                         */
+                        "/v1/auth/officer/password/forgot",
+                        "/v1/auth/officer/password/reset")
+                    .permitAll()
+                    /*
+                     * Resuming a joining needs its status before there is a session to show for
+                     * it — same bearer as the code step, the joining id itself, and a pure read
+                     * that creates no session. Single-segment only: it reaches
+                     * GET /v1/joining/{joiningId} and nothing deeper, so the consent preview
+                     * and the consent read-back stay behind the verification session.
+                     */
+                    .requestMatchers(HttpMethod.GET, "/v1/joining/*")
+                    .permitAll()
+                    /*
+                     * The demo outbox is public for the same reason the joining steps are: the
+                     * presenter reads a one-time code before any session exists. The controller
+                     * itself refuses with a 404 unless the seed/demo profile is active and the
+                     * mock integrations are in use — the permit here only lets the request reach
+                     * that gate, and in a production deployment the gate can never open.
+                     */
+                    .requestMatchers(HttpMethod.GET, "/v1/demo/outbox")
                     .permitAll()
                     /*
                      * A public key is public. The point of publishing it is that
@@ -131,7 +164,7 @@ public class SecurityConfig {
                      *
                      * Open for the same reason a presigned URL is: the thing
                      * being presented is the URL itself, which this service
-                     * issued a moment earlier to an authenticated claimant and
+                     * issued a moment earlier to an authenticated reporter and
                      * which contains an unguessable key. LocalEvidenceController
                      * exists only when csp.evidence.mode is 'local', and the
                      * prod profile refuses to start on that mode — so in a real

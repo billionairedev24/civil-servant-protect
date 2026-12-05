@@ -1,21 +1,24 @@
+import { useEffect, useRef, useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Icon } from '../../components/Icon'
 import { Kicker, Mono } from '../../components/primitives'
 import { BP, useMediaQuery } from '../../components/useMediaQuery'
 import { LANGS, type Lang } from '../../i18n'
-import type { SponsorId } from '../../data/sponsors'
+import type { SponsorId } from '../../api/sponsor'
 import { C } from '../../theme/tokens'
 import {
   APP_GROUPS, APP_SCREENS, KIN_SCREENS, PUBLIC_WEB_SCREENS, URLS, WNAV, webScreenForPath,
   type WebScreen,
 } from './nav'
 import { useAuth } from '../../api/auth'
-import { WEB_MEMBER } from './data'
+import { useLive } from '../../api/live'
+import { useSummary } from '../../api/queries'
+import { initialsOf } from '../../api/format'
 import { WebStateProvider, useWeb } from './state'
 import { WebNextOfKin, WebSignIn } from './screens/Public'
 import { WebBenefits, WebCard, WebDashboard, WebFamily } from './screens/Cover'
 import { WebBeneficiaries, WebContributions } from './screens/Money'
-import { WebClaim, WebTrack } from './screens/Claims'
+import { WebBenefitCase, WebBenefitCaseTrack } from './screens/Claims'
 import { WebProfile } from './screens/Profile'
 
 const SCREENS: Record<WebScreen, () => JSX.Element> = {
@@ -27,8 +30,8 @@ const SCREENS: Record<WebScreen, () => JSX.Element> = {
   family: WebFamily,
   contrib: WebContributions,
   benes: WebBeneficiaries,
-  claim: WebClaim,
-  track: WebTrack,
+  claim: WebBenefitCase,
+  track: WebBenefitCaseTrack,
   profile: WebProfile,
 }
 
@@ -44,18 +47,16 @@ export function MemberWebApp({
   lang,
   setLang,
   sponsorId,
-  setSponsor,
   demo,
 }: {
   lang: Lang
   setLang: (l: Lang) => void
   sponsorId: SponsorId
-  setSponsor: (id: SponsorId) => void
   demo: { late: boolean; offline: boolean; sun: boolean }
 }) {
-  // Every page is a real address — /dashboard, /contributions, /claims/new —
+  // Every page is a real address — /dashboard, /contributions, /benefit-cases/new —
   // so a member can bookmark one, and the browser's Back button means what it
-  // says. The demo's language and rail ride along in the query string.
+  // says. The demo's language rides along in the query string.
   const { pathname } = useLocation()
   const nav = useNavigate()
   const navigate = (to: WebScreen) => nav({ pathname: URLS[to], search: window.location.search })
@@ -70,12 +71,12 @@ export function MemberWebApp({
   }
 
   /*
-   * A relative reached this app to report a death, and that is all it offers
+   * A relative reached this app to request a benefit, and that is all it offers
    * them.
    *
    * Asking for the dashboard with a kin session would render a screen whose
-   * every request comes back empty — the row-level scope reaches the claim and
-   * nothing else — so it goes to the claim instead of showing somebody a page
+   * every request comes back empty — the row-level scope reaches the case and
+   * nothing else — so it goes to the case instead of showing somebody a page
    * of dashes on the worst day of their life.
    */
   const asKin = session?.role === 'next_of_kin'
@@ -92,7 +93,7 @@ export function MemberWebApp({
    * to a colleague, and a deleted page keeps being circulated.
    */
   if (URLS[asked] !== (pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname)
-      && !pathname.startsWith('/claims/')) {
+      && !pathname.startsWith('/benefit-cases/')) {
     return <Navigate to={{ pathname: URLS[asked], search: window.location.search }} replace />
   }
 
@@ -101,7 +102,6 @@ export function MemberWebApp({
       lang={lang}
       setLang={setLang}
       sponsorId={sponsorId}
-      setSponsor={setSponsor}
       screen={asked}
       navigate={navigate}
       demo={demo}
@@ -126,8 +126,8 @@ function PublicPage() {
   /*
    * Nothing here names an employer, and nothing here is about one member.
    *
-   * This panel used to read "Collected by IPPIS · Fed. Min. of Education",
-   * which came from the demo's rail switcher. Before anybody has signed in the
+   * This panel used to read "Collected by IPPIS · Fed. Min. of Education".
+   * Before anybody has signed in the
    * app does not know who is looking at it — it has a browser and no session —
    * so naming a ministry was both unknowable and, on a page every sponsor's
    * staff reach, wrong for almost everyone who read it. Which rail collects
@@ -135,9 +135,9 @@ function PublicPage() {
    * about you.
    */
   const points = [
-    { icon: 'ph ph-buildings', text: 'Your contribution is deducted by whoever pays your salary. This app never asks you to pay twice.' },
-    { icon: 'ph ph-printer', text: 'Print your protection card, statements and claim papers at A4.' },
-    { icon: 'ph ph-timer', text: 'Sessions end after 20 minutes idle, for cyber-cafe and office machines.' },
+    { icon: 'ph ph-buildings', text: t.mw_public_point_salary },
+    { icon: 'ph ph-printer', text: t.mw_public_point_print },
+    { icon: 'ph ph-timer', text: t.mw_public_point_session },
   ]
 
   return (
@@ -164,7 +164,7 @@ function PublicPage() {
             The console says "Sponsor console" on its own front door; this said
             nothing, and the two were told apart only by the address bar. */}
         <Mono size={10} color="rgba(241,246,243,.8)" style={{ display: 'block', marginTop: 24, letterSpacing: '.14em' }}>
-          MEMBER SIGN-IN
+          {t.mw_member_access}
         </Mono>
         <h1
           style={{
@@ -244,9 +244,41 @@ function SignedIn() {
 }
 
 function TopBar() {
-  const { screen, sponsor, lang, setLang } = useWeb()
-  const title = WNAV.find((n) => n.id === screen)?.label ?? ''
+  const { t, screen, sponsor, lang, setLang, go } = useWeb()
+  const { data: summary } = useLive(useSummary())
+  const { signOut } = useAuth()
+  const navItem = WNAV.find((n) => n.id === screen)
+  const title = navItem ? t[navItem.labelKey] : ''
   const wide = useMediaQuery(BP.smallDesktop)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  // The menu closes on an outside click or Escape. Listeners only exist while
+  // it is open, so a closed menu costs nothing.
+  useEffect(() => {
+    if (!menuOpen) return
+    const onDown = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [menuOpen])
+
+  // Dropping the tokens has to happen before the navigation, or the auth gate
+  // lets the app stay open behind the sign-in screen. The same signOut() the
+  // Profile button calls — one behaviour, no divergence.
+  const handleSignOut = () => {
+    setMenuOpen(false)
+    signOut()
+    go('signin')
+  }
 
   return (
     <header
@@ -277,20 +309,22 @@ function TopBar() {
 
       <div style={{ flex: 1, minWidth: 0 }} />
 
-      <div
-        style={{
-          display: 'flex', alignItems: 'center', gap: 6, padding: '5px 11px', borderRadius: 99,
-          background: C.gTint, border: '1px solid #D8E6DE',
-        }}
-      >
-        <Icon name={sponsor.icon} size={13} color={C.g} />
-        <span style={{ fontSize: 12, fontWeight: 600, color: C.gd }}>{sponsor.org}</span>
-      </div>
+      {sponsor && (
+        <div
+          style={{
+            display: 'flex', alignItems: 'center', gap: 6, padding: '5px 11px', borderRadius: 99,
+            background: C.gTint, border: '1px solid #D8E6DE',
+          }}
+        >
+          <Icon name={sponsor.icon} size={13} color={C.g} />
+          <span style={{ fontSize: 12, fontWeight: 600, color: C.gd }}>{sponsor.org}</span>
+        </div>
+      )}
 
       {/* Language is a real account setting, so it belongs in the product. */}
       <label style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
         <Icon name="ph ph-translate" size={16} color={C.mut} />
-        <span className="sr-only">Language</span>
+        <span className="sr-only">{t.mw_language_label}</span>
         <select
           value={lang}
           onChange={(e) => setLang(e.target.value as Lang)}
@@ -305,20 +339,65 @@ function TopBar() {
         </select>
       </label>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingLeft: 12, borderLeft: `1px solid ${C.line}` }}>
-        <div
+      {/* The signed-in member. A button, not a label: it opens a menu with who
+          is signed in and a working Sign out. The look is unchanged — initials
+          circle, name and CSP-ID — only the interaction is new. */}
+      <div ref={menuRef} style={{ position: 'relative', display: 'flex', alignItems: 'center', paddingLeft: 12, borderLeft: `1px solid ${C.line}` }}>
+        <button
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          aria-label={t.mw_account_menu}
+          onClick={() => setMenuOpen((o) => !o)}
           style={{
-            width: 28, height: 28, borderRadius: '50%', background: C.hover,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: 12, fontWeight: 600, color: C.mut,
+            display: 'flex', alignItems: 'center', gap: 8, padding: 4, border: 0,
+            borderRadius: 8, background: 'transparent', cursor: 'pointer',
           }}
         >
-          {WEB_MEMBER.initials}
-        </div>
-        {wide && (
-          <div style={{ display: 'flex', flexDirection: 'column' }}>
-            <span style={{ fontSize: 12.5, fontWeight: 600, lineHeight: 1.2 }}>{WEB_MEMBER.name}</span>
-            <Mono size={9.5} color={C.faint}>{WEB_MEMBER.cspId}</Mono>
+          <div
+            style={{
+              width: 28, height: 28, borderRadius: '50%', background: C.hover,
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              fontSize: 12, fontWeight: 600, color: C.mut,
+            }}
+          >
+            {summary ? initialsOf(summary.member.fullName) : ''}
+          </div>
+          {wide && (
+            <div style={{ display: 'flex', flexDirection: 'column', textAlign: 'left' }}>
+              <span style={{ fontSize: 12.5, fontWeight: 600, lineHeight: 1.2 }}>{summary?.member.fullName ?? ''}</span>
+              <Mono size={9.5} color={C.faint}>{summary?.member.cspId ?? ''}</Mono>
+            </div>
+          )}
+        </button>
+        {menuOpen && (
+          <div
+            role="menu"
+            style={{
+              position: 'absolute', top: 'calc(100% + 6px)', right: 0, zIndex: 50,
+              minWidth: 220, padding: 6, background: C.white,
+              border: `1px solid ${C.line}`, borderRadius: 10,
+              boxShadow: '0 8px 24px rgba(0,0,0,.12)',
+            }}
+          >
+            <div style={{ padding: '8px 10px', borderBottom: `1px solid ${C.line}` }}>
+              <div style={{ fontSize: 13, fontWeight: 600, lineHeight: 1.3 }}>{summary?.member.fullName ?? ''}</div>
+              <Mono size={10} color={C.faint}>{summary?.member.cspId ?? ''}</Mono>
+            </div>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={handleSignOut}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 8, width: '100%',
+                minHeight: 40, padding: '8px 10px', border: 0, borderRadius: 8,
+                background: 'transparent', color: C.clay,
+                fontSize: 13.5, fontWeight: 600, cursor: 'pointer', textAlign: 'left',
+              }}
+            >
+              <Icon name="ph ph-sign-out" size={16} />
+              {t.mw_sign_out_menu}
+            </button>
           </div>
         )}
       </div>
@@ -328,12 +407,12 @@ function TopBar() {
 
 /** Below 1024 the rail becomes a scrolling row of labelled tabs. */
 function TabRail() {
-  const { screen, go } = useWeb()
+  const { t, screen, go } = useWeb()
   const items = WNAV.filter((n) => APP_SCREENS.includes(n.id))
 
   return (
     <nav
-      aria-label="Sections"
+      aria-label={t.mw_sections_nav}
       style={{
         flex: 'none', display: 'flex', gap: 4, overflowX: 'auto',
         padding: '8px 12px', background: C.white, borderBottom: `1px solid ${C.line}`,
@@ -356,7 +435,7 @@ function TabRail() {
             }}
           >
             <Icon name={it.icon} size={16} color={on ? C.g : C.faint} />
-            {it.label}
+            {t[it.labelKey]}
           </button>
         )
       })}
@@ -365,11 +444,11 @@ function TabRail() {
 }
 
 function SideNav() {
-  const { screen, go } = useWeb()
+  const { t, screen, go } = useWeb()
 
   return (
     <nav
-      aria-label="Main"
+      aria-label={t.mw_main_nav}
       style={{
         flex: 'none', width: 218, background: C.white, borderRight: `1px solid ${C.line}`,
         display: 'flex', flexDirection: 'column', padding: '14px 12px', gap: 11,
@@ -378,7 +457,7 @@ function SideNav() {
       {APP_GROUPS.map((group) => (
         <div key={group} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <Mono size={9} color={C.faint} style={{ letterSpacing: '.12em', padding: '0 10px 4px', display: 'block' }}>
-            {group}
+            {t[group]}
           </Mono>
           {WNAV.filter((n) => n.group === group).map((it) => {
             const on = screen === it.id
@@ -397,7 +476,7 @@ function SideNav() {
                 }}
               >
                 <Icon name={it.icon} size={16} color={on ? C.g : C.faint} />
-                <span style={{ flex: 1, minWidth: 0 }}>{it.label}</span>
+                <span style={{ flex: 1, minWidth: 0 }}>{t[it.labelKey]}</span>
                 {it.id === 'benes' && <Mono size={9} color={C.clay} weight={600}>1</Mono>}
               </button>
             )
@@ -407,9 +486,9 @@ function SideNav() {
 
       <div style={{ flex: 1 }} />
       <div style={{ padding: 11, borderRadius: 9, background: C.gTint, border: '1px solid #D8E6DE' }}>
-        <Kicker size={9} color={C.g}>SESSION</Kicker>
+        <Kicker size={9} color={C.g}>{t.mw_session_kicker}</Kicker>
         <div style={{ fontSize: 11.5, lineHeight: 1.5, color: C.gd, marginTop: 4 }}>
-          Signs you out after 20 minutes idle. Built for shared machines.
+          {t.mw_session_note}
         </div>
       </div>
     </nav>

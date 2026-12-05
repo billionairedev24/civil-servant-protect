@@ -1,20 +1,18 @@
 import { useEffect } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
-import { MEMBER_SUMMARY } from '../../../src/api/fixtures'
-import { useSummary } from '../../../src/api/queries'
+import { useBeneficiaries, useSummary } from '../../../src/api/queries'
 import { useLive } from '../../../src/api/live'
 import { naira } from '../../../src/api/format'
-import { payeeNames } from '../../../src/data/member'
 import { C } from '../../../src/theme/tokens'
 import { useT } from '../../../src/i18n'
 import { rememberCard, rememberedCard } from '../storage'
-import { Button, Card, Kicker, Pick, Screen, Sub, Title } from '../ui'
+import { Loading, Button, Card, Kicker, Pick, Screen, Sub, Title } from '../ui'
 
 /**
  * What a member opens the app to find out.
  *
  * Three things, in the order they are asked: did my deduction go through, what
- * does my family get, and where is my claim. Everything else is a tap away.
+ * does my family get, and where is my benefit case. Everything else is a tap away.
  */
 export function HomeScreen({
   go,
@@ -24,26 +22,42 @@ export function HomeScreen({
   const t = useT()
 
   /*
-   * The remembered card first, then the fixture, then the network.
+   * The remembered card first, then the network.
    *
    * A member on the road opening this at a hospital gate has no signal and
-   * needs the cover figure now. `useLive` already falls back to the fixture
-   * while a request is in flight — but a fixture is somebody else's money, so
-   * what this device last saw for *this* member is the better stand-in when
-   * there is one.
+   * needs the benefit figure now. What this device last saw for *this* member
+   * is the stand-in while the request is in flight — never somebody else's
+   * figures.
    */
   const held = rememberedCard()
-  const { data: summary, live, failed } = useLive(useSummary(held ?? MEMBER_SUMMARY), held ?? MEMBER_SUMMARY)
+  const { data: fresh, live, failed } = useLive(useSummary())
+  const summary = fresh ?? held
+  const { data: nominated } = useLive(useBeneficiaries())
 
   useEffect(() => {
-    // Only what came from the server. Writing the fixture into MMKV would put
-    // invented cover on a real handset, which is the worst version of this bug.
-    if (live && !failed) rememberCard(summary)
-  }, [live, failed, summary])
+    // Only what came from the server. Writing anything else into MMKV would
+    // put invented benefit on a real handset, which is the worst version of
+    // this bug.
+    if (live && !failed && fresh) rememberCard(fresh)
+  }, [live, failed, fresh])
+
+  if (!summary) {
+    return (
+      <Screen>
+        <Text style={s.greeting}>{t.greeting}</Text>
+        <Loading label={t.loading} />
+      </Screen>
+    )
+  }
+  const payeeNames = (nominated?.people ?? [])
+    .filter((b) => b.sharePct > 0)
+    .map((b) => b.name)
+    .join(', ')
+    .replace(/, ([^,]*)$/, ` ${t.and} $1`)
 
   /* 'confirmed' is the only state that means the money arrived. The others are
      a file that has not come back, a bank that has not answered, a deduction
-     that is late, or cover in its grace period — and none of them should read
+     that is late, or membership in its grace period — and none of them should read
      as "paid" on the screen a member opens to check exactly that. */
   const deducted = summary.collection.state === 'confirmed'
 
@@ -66,9 +80,9 @@ export function HomeScreen({
           rather than from anything written here. */}
       <View style={s.cover}>
         <Text style={s.coverKicker}>{t.if_you_die}</Text>
-        <Text style={s.coverAmount}>{naira(summary.cover.sumAssuredMinor)}</Text>
+        <Text style={s.coverAmount}>{naira(summary.benefit.benefitAmountMinor)}</Text>
         <Text style={s.coverPaidTo}>
-          {t.paid_to} <Text style={{ fontWeight: '700' }}>{payeeNames(t.and)}</Text>
+          {t.paid_to} <Text style={{ fontWeight: '700' }}>{payeeNames || '—'}</Text>
         </Text>
         <Button
           label={t.see_cover}
@@ -79,8 +93,8 @@ export function HomeScreen({
       </View>
 
       <Kicker>{t.claim_status}</Kicker>
-      <Pick head={t.make_claim} sub={t.claim_sub} onPress={() => go('claim')} />
-      <Pick head={t.claim_status} sub={t.claim_status_sub} onPress={() => go('track')} tone="green" />
+      <Pick head={t.make_claim} sub={t.ph_ben2_claim_sub} onPress={() => go('claim')} />
+      <Pick head={t.claim_status} sub={t.ph_ben2_track_sub} onPress={() => go('track')} tone="green" />
       <Pick head={t.card_title} sub={t.card_sub} onPress={() => go('card')} />
 
       <Pick head={t.tabs[3]} sub={t.more_i.slice(0, 4).join(' · ')} onPress={() => go('more')} />

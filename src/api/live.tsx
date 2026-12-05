@@ -1,102 +1,37 @@
 import type { UseQueryResult } from '@tanstack/react-query'
+import { fill, useT } from '../i18n'
 import { Icon } from '../components/Icon'
 import { C } from '../theme/tokens'
 import { useApi } from './provider'
 
 /**
- * Reading a screen's data, and being honest about where it came from.
+ * Reading a screen's data, API-only.
  *
- * Every read hook stands the fixture in as `placeholderData`, which is what lets
- * one set of screens serve both the fixture demo and the live product. That is a
- * good default while a request is in flight — a member opening the app to check
- * whether their deduction arrived should see last month's figures immediately
- * rather than a spinner.
+ * Every read hook returns the server's data and nothing else: there is no
+ * fixture to stand in while a request is in flight or after one fails, so a
+ * screen must render a loading or failed state rather than invented figures.
+ * On a product whose entire promise is that the numbers can be trusted, a
+ * quiet, plausible fallback is the worst possible failure mode.
  *
- * It is a bad default when the request *failed*. TanStack keeps returning the
- * placeholder, so a screen that does nothing about it shows invented money with
- * no indication that it is invented. On a product whose entire claim is that the
- * numbers can be trusted, that is the worst possible failure mode: quiet and
- * plausible.
- *
- * So live screens read through here and render {@link NotLive} when `failed` is
- * set. On fixtures `failed` is never true, and the demo is unchanged.
+ * Screens read through here and render {@link NotLive} when `failed` is set,
+ * and a loading state while `data` is undefined.
  */
 export function useLive<T>(
   query: UseQueryResult<T>,
-  fixture: T,
-): { data: T; failed: boolean; live: boolean; provisional: boolean } {
+): { data: T | undefined; failed: boolean; live: boolean; provisional: boolean } {
   const { live } = useApi()
   return {
-    /*
-     * The fixture again, explicitly.
-     *
-     * `placeholderData` only stands in while a query is *pending* — the moment
-     * it errors, TanStack drops it and `data` is undefined. A screen reading
-     * `data.ref` then throws, which is how a 404 on one claim took down the
-     * whole tracking screen rather than showing the notice below it. The
-     * fallback belongs here and not at each call site.
-     */
-    data: query.data ?? fixture,
+    data: query.data,
     failed: live && query.isError,
-    /*
-     * For the few places where the demo and the product legitimately differ.
-     *
-     * The rail switcher (`?rail=state`) is a demo control: it re-renders every
-     * screen as a different sponsor, which is how four collection rails get
-     * reviewed without four backends. A live screen must ignore it and show the
-     * member's actual sponsor. Screens that read a sponsor field need to know
-     * which of the two they are in.
-     */
     live,
     /*
-     * True while what is on screen is still the fixture standing in.
-     *
-     * Almost every screen can ignore this — showing last month's figures for a
-     * moment is the point. It matters when one read feeds another: the claim
-     * tracker takes a reference out of the claim *list*, and a reference taken
-     * from the fixture is a reference to a claim this member does not have. The
-     * request 404s, and for a moment the screen says the claim could not be
-     * loaded when nothing was ever wrong.
+     * Kept for call sites that gate one read on another (the benefit-case
+     * tracker takes a reference out of the case list). With no placeholder
+     * data there is nothing provisional on screen; the detail query itself
+     * stays disabled until the list has loaded and supplied a reference.
      */
-    provisional: live && query.isPlaceholderData,
+    provisional: false,
   }
-}
-
-/**
- * A standing mark, whenever the apps are running on fixtures.
- *
- * Small, fixed, and on every screen of all three surfaces, because the
- * alternative was somebody reading the product for an hour and concluding the
- * backend was not connected. They were right about what they were looking at —
- * with `VITE_API_URL` unset, not one screen calls the API — and nothing on the
- * page said so.
- *
- * Absent entirely when an API is configured, so it costs the real product
- * nothing. It is not a warning: fixtures are how the design is reviewed and how
- * the rail tests run. It is a label.
- */
-export function DataSourceBadge() {
-  const { live } = useApi()
-  if (live) return null
-  return (
-    <div
-      // Not a live region: it never changes, and announcing it on every route
-      // change would be noise in a screen reader.
-      style={{
-        position: 'fixed', left: 12, bottom: 12, zIndex: 40,
-        display: 'flex', alignItems: 'center', gap: 7,
-        padding: '6px 11px', borderRadius: 999,
-        border: `1px solid ${C.ochreBorder}`, background: C.ochreBg, color: C.ochreInk,
-        fontSize: 11.5, fontWeight: 600, pointerEvents: 'none',
-      }}
-    >
-      <span
-        aria-hidden="true"
-        style={{ width: 6, height: 6, borderRadius: '50%', background: C.ochre }}
-      />
-      Demo data · no API configured
-    </div>
-  )
 }
 
 /**
@@ -107,7 +42,14 @@ export function DataSourceBadge() {
  * layout, the labels and the structure are all still useful, and a member on a
  * flapping connection who loses the whole page has lost more than they gained.
  */
-export function NotLive({ what = 'These figures' }: { what?: string }) {
+/**
+ * `what` is the translated fragment for the thing that failed
+ * (`t.sh_notlive_what_*`) — call sites pass the fragment, never English, and
+ * the sentence itself comes from `t.sh_notlive_template`. The default is the
+ * generic "These figures" fragment.
+ */
+export function NotLive({ what }: { what?: string }) {
+  const t = useT()
   return (
     <div
       role="status"
@@ -119,8 +61,7 @@ export function NotLive({ what = 'These figures' }: { what?: string }) {
     >
       <Icon name="ph-fill ph-cloud-slash" size={16} color={C.ochre} />
       <span>
-        {what} could not be loaded, so what is shown is not live. Check your
-        connection — nothing here has changed.
+        {fill(t.sh_notlive_template, { what: what ?? t.sh_notlive_what_figures })}
       </span>
     </div>
   )

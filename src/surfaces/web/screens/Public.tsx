@@ -1,10 +1,19 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Icon } from '../../../components/Icon'
+import { Spinner } from '../../../components/Spinner'
 import { Kicker, Mono } from '../../../components/primitives'
-import { MEMBER, toE164 } from '../../../data/member'
-import { useApi } from '../../../api/provider'
 import { useAuth } from '../../../api/auth'
+import { useApi } from '../../../api/provider'
+import { otpCodeFromOutbox, useDemoOutbox } from '../../../api/queries'
+import {
+  applyJoiningStatus, clearStoredJoining, isResumableJoiningStatus, loadStoredJoining,
+  saveStoredJoining,
+} from '../../../api/joiningStore'
+import { dayFirst, naira, titleCase, toE164 } from '../../../api/format'
+import { fill, reviewReasonText } from '../../../i18n'
+import type { ConsentPreview, Enrolled, JoiningResolved, Tier } from '../../../api/types'
 import { C, MONO } from '../../../theme/tokens'
+import { Panel } from '../../../components/surface'
 import { useWeb } from '../state'
 
 /** What the server said, rather than a generic apology. See api/auth. */
@@ -23,199 +32,278 @@ function SignInProblem({ message }: { message: string }) {
   )
 }
 
+type JoinStep = 'identify' | 'resolve' | 'code' | 'consent' | 'done'
+
 /**
- * Sign in. Two stages on one page: number, then the 6-digit code.
+ * Joining, on the web (§4.2).
  *
- * Deliberately weaker than the phone's options — there is no fingerprint and no
+ * The same five steps as the phone, on one page: find your record, confirm it,
+ * verify the code, choose a plan and consent, enrolled. A member never signs
+ * in and never has an account — the code goes to the phone number already on
+ * the payroll record, never to one somebody typed — and the same identify →
+ * resolve → verify opens a fresh session for a member who is already enrolled,
+ * who goes straight to the dashboard and never sees the consent screen.
+ *
+ * Deliberately weaker than it could be: there is no fingerprint and no
  * trusted-device shortcut here, because a browser session may well be on a
- * shared secretariat or cyber-cafe machine. Every web session is SMS + a
- * 20-minute idle timeout.
+ * shared secretariat or cyber-cafe machine. Every web session is a code, and
+ * it lasts one hour in the demo; ten minutes is the production default
+ * (CspProperties.verificationSessionTtl, set to 1h in render.yaml).
+ *
+ * The copy here reads through i18n keys (member phone + join round, Dec 2026);
+ * the server's own messages still arrive in English.
  */
 export function WebSignIn() {
-  const { t, otp, otpStage, challengeId, set, go } = useWeb()
-  const { live } = useApi()
-  const { requestCode, submitCode, error, clearError } = useAuth()
-  const [msisdn, setMsisdn] = useState<string>(MEMBER.phoneEntry)
-  const [busy, setBusy] = useState(false)
-  const [otpFocused, setOtpFocused] = useState(false)
+  const { t, go } = useWeb()
+  const {
+    identify, sendJoiningCode, verifyJoiningCode, fetchConsentPreview,
+    consent, enrolJoining, declineJoining, error, clearError,
+  } = useAuth()
+  const { api } = useApi()
 
-  /* On a browser the code is sent every time — there is no device to bind to,
-     which is why this differs from the phone app rather than reusing its flow. */
-  const sendCode = async () => {
-    if (!live) return set({ otpStage: true })
+  const [step, setStep] = useState<JoinStep>('identify')
+  const [identifier, setIdentifier] = useState('')
+  const [resolved, setResolved] = useState<JoiningResolved | null>(null)
+  const [challengeId, setChallengeId] = useState<string | null>(null)
+  const [challengeDevCode, setChallengeDevCode] = useState<string | null>(null)
+  const [challengeIssuedAt, setChallengeIssuedAt] = useState<string | null>(null)
+  const [code, setCode] = useState('')
+  const [codeFocused, setCodeFocused] = useState(false)
+  const [preview, setPreview] = useState<ConsentPreview | null>(null)
+  const [tier, setTier] = useState<Tier | null>(null)
+  const [enrolled, setEnrolled] = useState<Enrolled | null>(null)
+  const [declined, setDeclined] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [resuming, setResuming] = useState(false)
+
+  const joiningId = resolved?.joiningId ?? null
+
+  /* Resume, on reload mid-flow.
+   *
+   * A reload drops the component state but not the tab: the joining id and
+   * the matched record are held in sessionStorage, and the status read says
+   * where the member left off, so the flow picks up at the record screen
+   * instead of starting again. A joining that cannot resume is cleared. */
+  useEffect(() => {
+    const stored = loadStoredJoining()
+    if (!stored || !api) return
+    let cancelled = false
+    setResuming(true)
+    void (async () => {
+      try {
+        const status = await api.joiningStatus(stored.joiningId)
+        if (cancelled) return
+        if (isResumableJoiningStatus(status.status)) {
+          setResolved(applyJoiningStatus(stored, status))
+          setStep('resolve')
+        } else {
+          clearStoredJoining()
+        }
+      } catch {
+        if (!cancelled) clearStoredJoining()
+      } finally {
+        if (!cancelled) setResuming(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  /* The demo outbox, when the challenge carried no code.
+   *
+   * The client never holds the member's full number — only the masked one —
+   * so the poll is unfiltered and reads the latest code sent since this
+   * challenge was issued. In the demo one worker joins at a time, so that is
+   * their code. The echoed code is the first path; this is the second. */
+  const outbox = useDemoOutbox(undefined, step === 'code' && challengeDevCode === null && code.length < 6)
+  const outboxCode = otpCodeFromOutbox(outbox.data?.messages ?? [], challengeIssuedAt)
+  const codeFromOutbox = outboxCode !== null && code === outboxCode
+  useEffect(() => {
+    if (!outboxCode || code.length > 0) return
+    setCode(outboxCode)
+  }, [outboxCode, code.length])
+
+  /* The consent screen's data, fetched when the step is reached: the session
+     the code step just minted is what authorises this read. */
+  useEffect(() => {
+    if (step !== 'consent' || !joiningId || preview) return
+    let cancelled = false
+    void (async () => {
+      try {
+        const got = await fetchConsentPreview(joiningId)
+        if (cancelled) return
+        setPreview(got)
+        setTier(got.recommendedTierId)
+      } catch {
+        // The message is on the auth context; the screen stays to show it.
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, joiningId])
+
+  const find = async () => {
+    const value = identifier.trim()
+    if (!value || busy) return
     setBusy(true)
     try {
-      const challenge = await requestCode(toE164(msisdn))
-      set({ otpStage: true, otp: '', challengeId: challenge.challengeId })
+      const got = await identify(value)
+      // Held across reloads, for the resume above — and for the consent
+      // read-back on the profile screen, which is looked up by this joining.
+      saveStoredJoining(got.joiningId, got)
+      setResolved(got)
+      setPreview(null)
+      setStep('resolve')
     } catch {
-      // The message is on the auth context; staying put lets them fix the
-      // number rather than landing on a code screen that cannot work.
+      // The message is on the auth context; staying put lets them fix what
+      // they typed rather than landing on a record screen that cannot work.
     } finally {
       setBusy(false)
     }
   }
 
-  const verify = async () => {
-    if (!live) {
-      set({ otpStage: false, otp: '' })
-      return go('home')
-    }
+  const send = async () => {
+    if (!joiningId || busy) return
     setBusy(true)
     try {
-      if (await submitCode(challengeId ?? '', otp)) {
-        set({ otpStage: false, otp: '' })
-        go('home')
+      const challenge = await sendJoiningCode(joiningId)
+      setChallengeId(challenge.challengeId)
+      /* The echoed code is the first path — it fills the code boxes. Without
+         it the code step polls the demo outbox instead; the time below is
+         when to read codes from. */
+      setChallengeDevCode(challenge.devCode ?? null)
+      setChallengeIssuedAt(new Date(Date.now() - 60_000).toISOString())
+      setCode(challenge.devCode ?? '')
+      setStep('code')
+    } catch {
+      // As above: the message is on the auth context, and the code screen
+      // cannot work without a challenge.
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /* A fresh code without going back to the record screen.
+   *
+   * A wrong code used to strand the member: the only way to another code
+   * was "Use a different record", which restarts the whole flow. Re-issuing
+   * the challenge mints a new code for the same record, and the outbox poll
+   * follows the new challenge time. The button lives in the expiry row,
+   * which renders in every state — including after a wrong code — so the
+   * error box never hides it. */
+  const resend = async () => {
+    if (!joiningId || busy) return
+    clearError()
+    setCode('')
+    await send()
+  }
+
+  const verify = async () => {
+    if (!joiningId || !challengeId || busy) return
+    setBusy(true)
+    try {
+      if (await verifyJoiningCode(joiningId, challengeId, code)) {
+        setCode('')
+        if (resolved?.status === 'enrolled') go('home')
+        else setStep('consent')
       }
     } finally {
       setBusy(false)
     }
   }
 
+  const confirm = async () => {
+    if (!joiningId || !tier || busy) return
+    setBusy(true)
+    try {
+      const consented = await consent(joiningId, tier)
+      setEnrolled(await enrolJoining(joiningId, tier, consented.consentRecordId))
+      setStep('done')
+    } catch {
+      // Staying put lets them choose another tier rather than landing on a
+      // confirmation that never happened.
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const decline = async () => {
+    if (!joiningId || busy) return
+    setBusy(true)
+    try {
+      if (await declineJoining(joiningId)) setDeclined(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const startAgain = () => {
+    clearError()
+    clearStoredJoining()
+    setResolved(null)
+    setChallengeId(null)
+    setChallengeDevCode(null)
+    setChallengeIssuedAt(null)
+    setCode('')
+    setPreview(null)
+    setTier(null)
+    setStep('identify')
+  }
+
+  const chosen = preview?.tiers.find((o) => o.tierId === tier) ?? null
+
   return (
-    <div className="rise" style={{ maxWidth: 430 }}>
-      <div style={{ fontSize: 28, fontWeight: 700, letterSpacing: '-.025em' }}>{t.signin_title}</div>
-      <div style={{ fontSize: 15, lineHeight: 1.55, color: C.mut, marginTop: 7 }}>
-        On a browser we send a 6-digit code every time. {t.phone_sub}
-      </div>
-
-      {otpStage ? (
+    <div className="rise" style={{ maxWidth: 470 }}>
+      {step === 'identify' && (
         <>
-          <div style={{ marginTop: 26, display: 'flex', flexDirection: 'column', gap: 9 }}>
-            <Kicker>{t.otp_title}</Kicker>
-            <div style={{ position: 'relative', display: 'inline-flex', gap: 8, width: 'fit-content' }}>
-              {Array.from({ length: 6 }, (_, i) => {
-                const active = otpFocused && (otp.length === i || (otp.length === 6 && i === 5))
-                return (
-                  <div
-                    key={i}
-                    aria-hidden="true"
-                    style={{
-                      width: 52, height: 60,
-                      border: `1.5px solid ${active || otp.length === i ? C.g : C.line4}`,
-                      boxShadow: active ? `0 0 0 2px ${C.gTint3}` : undefined,
-                      borderRadius: 10, background: C.white,
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      fontFamily: MONO, fontSize: 22, fontWeight: 500,
-                    }}
-                  >
-                    {otp[i] ?? ''}
-                  </div>
-                )
-              })}
-              <input
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={6}
-                autoFocus
-                aria-label={t.otp_title}
-                value={otp}
-                onFocus={() => setOtpFocused(true)}
-                onBlur={() => setOtpFocused(false)}
-                onChange={(e) => {
-                  clearError()
-                  set({ otp: e.target.value.replace(/\D/g, '').slice(0, 6) })
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !busy && (!live || otp.length === 6)) {
-                    void verify()
-                  }
-                }}
-                style={{
-                  position: 'absolute', inset: 0, width: '100%', height: '100%',
-                  opacity: 0, cursor: 'text', border: 0, padding: 0, margin: 0,
-                  fontSize: 22,
-                }}
-              />
-            </div>
-            <div style={{ fontSize: 13.5, lineHeight: 1.5, color: C.mut }}>
-              {t.otp_sub} <span style={{ color: C.ink, fontWeight: 600 }}>{MEMBER.phoneMasked}</span> ·{' '}
-              <button
-                type="button"
-                onClick={() => {
-                  clearError()
-                  set({ otpStage: false, otp: '' })
-                }}
-                className="btn-inline"
-                  style={{ fontSize: 13.5 }}
-              >
-                Change number
-              </button>
-            </div>
-            <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint }}>{t.voice_fallback}</div>
+          <div style={{ fontSize: 28, fontWeight: 700, letterSpacing: '-.025em' }}>{t.ph_join_find_title}</div>
+          <div style={{ fontSize: 15, lineHeight: 1.55, color: C.mut, marginTop: 7 }}>
+            {t.ph_join_find_sub}
           </div>
 
-          <div style={{ display: 'flex', gap: 10, marginTop: 24, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="btn btn-primary"
-              style={{ height: 48, padding: '0 26px', fontSize: 15.5 }}
-              disabled={busy || (live && otp.length !== 6)}
-              onClick={() => void verify()}
-            >
-              {busy ? '…' : 'Verify and sign in'}
-            </button>
-            {/* Only on fixtures. Against a real API it filled 000000, which
-                works solely on a build with csp.otp.echo on — and that build is
-                refused in production. */}
-            {!live && (
-              <button
-                type="button"
-                className="btn btn-secondary"
-                style={{ height: 48, padding: '0 20px', fontSize: 15.5 }}
-                onClick={() => set({ otp: '418206' })}
-              >
-                Fill demo code
-              </button>
-            )}
-          </div>
-          {error && <SignInProblem message={error} />}
-        </>
-      ) : (
-        <>
           <div style={{ marginTop: 26, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <Kicker>{t.phone_label}</Kicker>
-            <div
-              style={{
-                display: 'flex', alignItems: 'center', gap: 11, padding: 16,
-                border: `1.5px solid ${C.g}`, borderRadius: 10, background: C.white,
+            <Kicker>{t.ph_join_id_kicker}</Kicker>
+            <input
+              type="text"
+              autoComplete="off"
+              aria-label={t.ph_join_id_placeholder}
+              placeholder={t.ph_join_id_placeholder}
+              value={identifier}
+              onChange={(e) => {
+                setIdentifier(e.target.value)
+                clearError()
               }}
-            >
-              <span style={{ fontSize: 16, color: C.mut, fontWeight: 500 }}>+234</span>
-              {live ? (
-                <input
-                  type="tel"
-                  inputMode="numeric"
-                  aria-label={t.phone_label}
-                  value={msisdn}
-                  onChange={(e) => {
-                    setMsisdn(e.target.value)
-                    clearError()
-                  }}
-                  style={{
-                    flex: 1, minWidth: 0, border: 0, background: 'transparent', outline: 'none',
-                    fontFamily: MONO, fontSize: 19, fontWeight: 500, color: C.ink,
-                  }}
-                />
-              ) : (
-                <>
-                  <Mono size={19} weight={500}>{MEMBER.phoneEntry}</Mono>
-                  <span style={{ width: 2, height: 22, background: C.g, animation: 'pulse 1.1s steps(1) infinite' }} />
-                </>
-              )}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void find()
+              }}
+              style={{
+                padding: 16, border: `1.5px solid ${C.g}`, borderRadius: 10, background: C.white,
+                fontFamily: MONO, fontSize: 17, fontWeight: 500, color: C.ink, minWidth: 0,
+              }}
+            />
+            <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint }}>
+              {t.ph_join_id_hint}
             </div>
-            <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint }}>{t.phone_sub}</div>
           </div>
 
           <button
             type="button"
-            className="btn btn-primary"
-            style={{ marginTop: 22, height: 48, padding: '0 26px', fontSize: 15.5 }}
-            disabled={busy}
-            onClick={() => void sendCode()}
+            className="btn btn-lg btn-primary"
+            style={{ marginTop: 22 }}
+            disabled={busy || resuming || identifier.trim() === ''}
+            onClick={() => void find()}
           >
-            {busy ? '…' : t.send_code}
+            {busy && <Spinner size={16} color={C.surface} />}{t.ph_join_find_btn}
           </button>
+          {resuming && (
+            <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint, marginTop: 12 }}>
+              {t.ph_join_resuming}
+            </div>
+          )}
           {error && <SignInProblem message={error} />}
 
           {/*
@@ -224,10 +312,10 @@ export function WebSignIn() {
             This page used to carry a "Continue with Google" button — a
             design-bundle control wearing Google's logo that opened a
             self-service enrolment flow no member account has ever had — and this
-            one, which promised a claim with no account and reached nothing. The
+            one, which promised a benefit case with no account and reached nothing. The
             first is gone. The second is below, backed by `/v1/auth/kin/*`: the
-            member cannot sign in to report their own death, so their family
-            needs a way in that is not the member's.
+            family of a member who cannot sign in for themselves needs a way in
+            that is not the member's.
           */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '26px 0 18px' }}>
             <div style={{ flex: 1, height: 1, background: C.line2 }} />
@@ -255,9 +343,332 @@ export function WebSignIn() {
         </>
       )}
 
+      {step === 'resolve' && resolved && (
+        <>
+          <div style={{ fontSize: 28, fontWeight: 700, letterSpacing: '-.025em' }}>{t.e0_title}</div>
+          {resolved.needsReview ? (
+            <>
+              <div
+                role="status"
+                style={{
+                  marginTop: 22, padding: '14px 15px', borderRadius: 11,
+                  border: `1px solid ${C.ochreBorder}`, background: C.ochreBg,
+                }}
+              >
+                <div style={{ fontSize: 14.5, fontWeight: 700, color: C.ochreInk }}>
+                  {t.ph_join_review_title}
+                </div>
+                <div style={{ fontSize: 13.5, lineHeight: 1.55, color: C.ochreInk, marginTop: 5 }}>
+                  {reviewReasonText(t, resolved.reviewReason)} {t.ph_join_review_rest}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-lg btn-primary"
+                style={{ marginTop: 22 }}
+                onClick={startAgain}
+              >
+                {t.ph_join_start_again}
+              </button>
+            </>
+          ) : (
+            <>
+              <Panel pad={16} style={{ marginTop: 22 }}>
+                <div style={{ fontSize: 19, fontWeight: 700 }}>{resolved.fullName}</div>
+                <div style={{ fontSize: 14, lineHeight: 1.6, color: C.mut, marginTop: 5 }}>
+                  {resolved.mda}
+                  {resolved.grade ? <><br />{resolved.grade}</> : null}
+                  {resolved.maskedPhone ? <><br />{resolved.maskedPhone}</> : null}
+                </div>
+                {resolved.status === 'enrolled' && resolved.cspId && (
+                  <div style={{ fontSize: 13.5, lineHeight: 1.5, color: C.mut, marginTop: 10, paddingTop: 10, borderTop: `1px solid ${C.line7}` }}>
+                    {fill(t.ph_join_already_member, { cspId: resolved.cspId })}
+                  </div>
+                )}
+                {resolved.status === 'declined' && (
+                  <div style={{ fontSize: 13.5, lineHeight: 1.5, color: C.mut, marginTop: 10, paddingTop: 10, borderTop: `1px solid ${C.line7}` }}>
+                    {t.ph_join_declined_before}
+                  </div>
+                )}
+              </Panel>
+
+              {!resolved.maskedPhone && (
+                <div
+                  role="status"
+                  style={{
+                    marginTop: 14, padding: '13px 14px', borderRadius: 11,
+                    border: `1px solid ${C.ochreBorder}`, background: C.ochreBg,
+                    fontSize: 13.5, lineHeight: 1.55, color: C.ochreInk,
+                  }}
+                >
+                  {t.ph_join_no_phone}
+                </div>
+              )}
+              {error && <SignInProblem message={error} />}
+
+              <div style={{ display: 'flex', gap: 10, marginTop: 22, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-lg btn-primary"
+                  disabled={busy || !resolved.maskedPhone}
+                  onClick={() => void send()}
+                >
+                  {busy && <Spinner size={16} color={C.surface} />}{t.ph_join_send_code}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-lg btn-secondary"
+                  onClick={startAgain}
+                >
+                  {t.ph_join_not_me}
+                </button>
+              </div>
+            </>
+          )}
+        </>
+      )}
+
+      {step === 'code' && resolved && (
+        <>
+          <div style={{ fontSize: 28, fontWeight: 700, letterSpacing: '-.025em' }}>{t.ph_join_code_title}</div>
+          <div style={{ marginTop: 26, display: 'flex', flexDirection: 'column', gap: 9 }}>
+            <Kicker>{t.ph_join_code_kicker}</Kicker>
+            <div style={{ position: 'relative', display: 'inline-flex', gap: 8, width: 'fit-content' }}>
+              {Array.from({ length: 6 }, (_, i) => {
+                const active = codeFocused && (code.length === i || (code.length === 6 && i === 5))
+                return (
+                  <div
+                    key={i}
+                    aria-hidden="true"
+                    style={{
+                      width: 52, height: 60,
+                      border: `1.5px solid ${active || code.length === i ? C.g : C.line4}`,
+                      boxShadow: active ? `0 0 0 2px ${C.gTint3}` : undefined,
+                      borderRadius: 10, background: C.white,
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      fontFamily: MONO, fontSize: 22, fontWeight: 500,
+                    }}
+                  >
+                    {code[i] ?? ''}
+                  </div>
+                )
+              })}
+              <input
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                autoFocus
+                aria-label={t.ph_join_code_kicker}
+                value={code}
+                onFocus={() => setCodeFocused(true)}
+                onBlur={() => setCodeFocused(false)}
+                onChange={(e) => {
+                  clearError()
+                  setCode(e.target.value.replace(/\D/g, '').slice(0, 6))
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !busy && code.length === 6) {
+                    void verify()
+                  }
+                }}
+                style={{
+                  position: 'absolute', inset: 0, width: '100%', height: '100%',
+                  opacity: 0, cursor: 'text', border: 0, padding: 0, margin: 0,
+                  fontSize: 22,
+                }}
+              />
+            </div>
+            <div style={{ fontSize: 13.5, lineHeight: 1.5, color: C.mut }}>
+              {fill(t.ph_join_code_sent, { phone: resolved.maskedPhone ?? t.ph_join_no_number })}{' '}
+              ·{' '}
+              <button
+                type="button"
+                onClick={startAgain}
+                className="btn-inline"
+                style={{ fontSize: 13.5 }}
+              >
+                {t.ph_join_diff_record}
+              </button>
+            </div>
+            <div
+              style={{
+                display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10,
+                fontSize: 12.5, lineHeight: 1.5, color: C.faint,
+              }}
+            >
+              <span>
+                {t.ph_join_code_expiry}
+              </span>
+              <button
+                type="button"
+                onClick={() => void resend()}
+                disabled={busy}
+                className="btn-inline"
+                style={{ fontSize: 12.5, whiteSpace: 'nowrap' }}
+              >
+                {busy && <Spinner size={13} />}{t.ph_join_resend}
+              </button>
+            </div>
+            {codeFromOutbox && (
+              <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint }}>
+                {t.ph_join_outbox_note}
+              </div>
+            )}
+          </div>
+
+          <div style={{ display: 'flex', gap: 10, marginTop: 24, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-lg btn-primary"
+              disabled={busy || code.length !== 6}
+              onClick={() => void verify()}
+            >
+              {busy && <Spinner size={16} color={C.surface} />}{t.ph_join_verify}
+            </button>
+          </div>
+          {error && <SignInProblem message={error} />}
+        </>
+      )}
+
+      {step === 'consent' && resolved && (
+        <>
+          <div style={{ fontSize: 28, fontWeight: 700, letterSpacing: '-.025em' }}>{t.ph_join_choose_title}</div>
+          <div style={{ fontSize: 15, lineHeight: 1.55, color: C.mut, marginTop: 7 }}>
+            {preview
+              ? `${preview.fullName} · ${preview.mda}${preview.grade ? ` · ${preview.grade}` : ''}`
+              : t.sh_loading_record}
+          </div>
+
+          {declined ? (
+            <>
+              <div style={{ marginTop: 22, padding: '14px 15px', borderRadius: 11, border: `1px solid ${C.gBorder}`, background: C.gTint }}>
+                <div style={{ fontSize: 14.5, fontWeight: 700, color: C.gd }}>{t.ph_join_declined_title}</div>
+                <div style={{ fontSize: 13.5, lineHeight: 1.55, color: C.mut, marginTop: 5 }}>
+                  {t.ph_join_declined_body}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-lg btn-primary"
+                style={{ marginTop: 22 }}
+                onClick={startAgain}
+              >
+                {t.ph_join_done}
+              </button>
+            </>
+          ) : (
+            <>
+              {preview && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 9, marginTop: 22 }}>
+                  {preview.tiers.map((o) => {
+                    const on = tier === o.tierId
+                    return (
+                      <button
+                        key={o.tierId}
+                        type="button"
+                        onClick={() => setTier(o.tierId)}
+                        style={{
+                          display: 'flex', alignItems: 'center', gap: 12, padding: '14px 15px',
+                          border: `1.5px solid ${on ? C.g : C.line3}`, borderRadius: 11,
+                          cursor: 'pointer', background: on ? C.gTint : C.white, color: C.ink,
+                          textAlign: 'left',
+                        }}
+                      >
+                        <Icon
+                          name={on ? 'ph-fill ph-check-circle' : 'ph ph-circle'}
+                          size={18}
+                          color={on ? C.g : C.ghost2}
+                        />
+                        <span style={{ flex: 1, minWidth: 0 }}>
+                          <span style={{ display: 'block', fontSize: 15.5, fontWeight: 600 }}>
+                            {o.name}
+                            {o.recommended ? (
+                              <span style={{ fontSize: 11.5, fontWeight: 600, color: C.g, marginLeft: 7 }}>
+                                {t.ph_join_recommended}
+                              </span>
+                            ) : null}
+                          </span>
+                          <span style={{ display: 'block', fontSize: 12.5, color: C.mut, marginTop: 2 }}>
+                            {fill(t.ph_join_tier_line, {
+                              amount: naira(o.contributionMinor),
+                              benefit: naira(o.benefitMinor),
+                            })}
+                            {o.takeHomeMinor != null ? fill(t.ph_join_tier_takehome, { amount: naira(o.takeHomeMinor) }) : ''}
+                          </span>
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+
+              <div style={{ fontSize: 13, lineHeight: 1.6, color: C.mut, marginTop: 18 }}>
+                {fill(t.ph_join_consent_body, {
+                  amount: chosen ? naira(chosen.contributionMinor) : t.ph_join_consent_amount,
+                })}
+              </div>
+              {error && <SignInProblem message={error} />}
+
+              <div style={{ display: 'flex', gap: 10, marginTop: 22, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-lg btn-primary"
+                  disabled={busy || !preview || !tier}
+                  onClick={() => void confirm()}
+                >
+                  {busy && <Spinner size={16} color={C.surface} />}{t.ph_join_agree}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-lg btn-secondary"
+                  disabled={busy}
+                  onClick={() => void decline()}
+                >
+                  {busy && <Spinner size={16} />}{t.ph_join_decline}
+                </button>
+              </div>
+            </>
+          )}
+        </>
+      )}
+
+      {step === 'done' && enrolled && (
+        <>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <Icon name="ph-fill ph-check-circle" size={26} color={C.g} />
+            <div style={{ fontSize: 28, fontWeight: 700, letterSpacing: '-.025em' }}>{t.ph_join_enrolled_title}</div>
+          </div>
+          <div style={{ fontSize: 15, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>
+            {fill(t.ph_join_enrolled_sub, {
+              tier: titleCase(enrolled.tier),
+              amount: naira(enrolled.contributionMinor),
+              date: dayFirst(enrolled.memberSince),
+            })}
+          </div>
+          <Panel pad={16} style={{ marginTop: 22 }}>
+            <Kicker>{t.your_id}</Kicker>
+            <Mono size={19} weight={500} style={{ display: 'block', marginTop: 4 }}>{enrolled.cspId}</Mono>
+          </Panel>
+          {!enrolled.beneficiariesNamed && (
+            <div style={{ fontSize: 13.5, lineHeight: 1.55, color: C.mut, marginTop: 14 }}>
+              {t.ph_join_name_benes_page}
+            </div>
+          )}
+          <button
+            type="button"
+            className="btn btn-lg btn-primary"
+            style={{ marginTop: 22 }}
+            onClick={() => go('home')}
+          >
+            {t.ph_join_open_dashboard}
+          </button>
+        </>
+      )}
+
       {/*
         Where an officer goes instead.
-        
+
         The two applications are separate deployments on separate addresses, and
         an HR or finance officer arriving here has arrived at the wrong one.
         Saying so is cheaper than a support call, and their sign-in is a
@@ -270,18 +681,18 @@ export function WebSignIn() {
           fontSize: 13, lineHeight: 1.55, color: C.mut,
         }}
       >
-        Work in an HR, finance or audit office?{' '}
+        {t.ph_join_console_lead}{' '}
         <a href="/console" style={{ color: C.g, fontWeight: 600 }}>
-          The sponsor console is at /console
+          {t.ph_join_console_link}
         </a>{' '}
-        — sign in there with your ministry account.
+        {t.ph_join_console_rest}
       </div>
     </div>
   )
 }
 
 /**
- * Claiming for somebody who has died.
+ * Requesting a benefit for a member, without an account.
  *
  * The door the sign-in page used to offer and nothing served. It is real now:
  * the member's CSP-ID and a number already named on their record, checked
@@ -289,28 +700,44 @@ export function WebSignIn() {
  * and the server answers the same either way, so this cannot be used to ask
  * whether a given person is enrolled.
  *
- * What it leads to is deliberately narrow. A relative signs in to report the
- * death and follow the claim; they do not get the member's ledger, cover,
+ * What it leads to is deliberately narrow. A relative signs in to request a
+ * benefit and follow the case; they do not get the member's ledger, membership,
  * dependants or the other beneficiaries' shares, and that is enforced by the
  * row-level scope rather than by which screens this app happens to render.
  */
 export function WebNextOfKin() {
   const { t, go } = useWeb()
-  const { live } = useApi()
   const { requestKinCode, submitKinCode, error, clearError } = useAuth()
 
   const [cspId, setCspId] = useState('')
   const [msisdn, setMsisdn] = useState('')
   const [challengeId, setChallengeId] = useState<string | null>(null)
+  const [kinDevCode, setKinDevCode] = useState<string | null>(null)
+  const [kinIssuedAt, setKinIssuedAt] = useState<string | null>(null)
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
 
+  /* The demo outbox, when the challenge carried no code. Here the number is
+     known — the relative typed it — so the poll is filtered by it, unlike the
+     joining flow, where only the masked number reaches the screen. */
+  const kinOutbox = useDemoOutbox(
+    challengeId !== null ? toE164(msisdn) : undefined,
+    challengeId !== null && kinDevCode === null && code.length < 6,
+  )
+  const kinOutboxCode = otpCodeFromOutbox(kinOutbox.data?.messages ?? [], kinIssuedAt)
+  const kinCodeFromOutbox = kinOutboxCode !== null && code === kinOutboxCode
+  useEffect(() => {
+    if (!kinOutboxCode || code.length > 0) return
+    setCode(kinOutboxCode)
+  }, [kinOutboxCode, code.length])
+
   const ask = async () => {
-    if (!live) return go('claim')
     setBusy(true)
     try {
       const challenge = await requestKinCode(cspId, toE164(msisdn))
       setChallengeId(challenge.challengeId)
+      setKinDevCode(challenge.devCode ?? null)
+      setKinIssuedAt(new Date(Date.now() - 60_000).toISOString())
       if (challenge.devCode) setCode(challenge.devCode)
     } catch {
       // The message is on the auth context; staying here lets them fix what
@@ -378,12 +805,12 @@ export function WebNextOfKin() {
 
           <button
             type="button"
-            className="btn btn-primary"
-            style={{ marginTop: 20, height: 48, padding: '0 26px', fontSize: 15.5 }}
-            disabled={busy || (live && (cspId.length < 6 || msisdn.replace(/\D/g, '').length < 10))}
+            className="btn btn-lg btn-primary"
+            style={{ marginTop: 20 }}
+            disabled={busy || cspId.length < 6 || msisdn.replace(/\D/g, '').length < 10}
             onClick={() => void ask()}
           >
-            {busy ? '…' : t.start_funeral}
+            {busy && <Spinner size={16} color={C.surface} />}{t.start_funeral}
           </button>
         </>
       ) : (
@@ -401,17 +828,22 @@ export function WebNextOfKin() {
               }}
             />
             <div style={{ fontSize: 13, lineHeight: 1.5, color: C.mut }}>
-              Sent to the number you gave, if it is one they nominated.
+              {t.ph_kin_code_sent}
             </div>
+            {kinCodeFromOutbox && (
+              <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint }}>
+                {t.ph_join_outbox_note}
+              </div>
+            )}
           </div>
           <button
             type="button"
-            className="btn btn-primary"
-            style={{ marginTop: 18, height: 48, padding: '0 26px', fontSize: 15.5 }}
-            disabled={busy || (live && code.length !== 6)}
+            className="btn btn-lg btn-primary"
+            style={{ marginTop: 18 }}
+            disabled={busy || code.length !== 6}
             onClick={() => void verify()}
           >
-            {busy ? '…' : 'Continue'}
+            {busy && <Spinner size={16} color={C.surface} />}{t.continue}
           </button>
         </>
       )}

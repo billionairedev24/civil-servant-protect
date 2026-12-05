@@ -1,34 +1,88 @@
 import { friendly } from '../../../api/problems'
-import { useState } from 'react'
+import { ApiError } from '../../../api/client'
+import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { Icon } from '../../../components/Icon'
+import { LoadingLine, Spinner } from '../../../components/Spinner'
+import { Pagination } from '../../../components/Pagination'
+import { Sheet } from '../../../components/Sheet'
+import { ExceptionsByKindChart } from '../../../components/charts'
 import { Kicker, Mono } from '../../../components/primitives'
-import { PageSub, PageTitle, Panel } from '../../../components/surface'
-import { MEMBER } from '../../../data/member'
+import { PageSub, PageTitle, Panel, Table, TableHead } from '../../../components/surface'
 import { C } from '../../../theme/tokens'
 import { tone } from '../data'
 import { useConsole } from '../state'
 import { useAuth } from '../../../api/auth'
-import { RECONCILIATION, SPONSOR_DASHBOARD } from '../../../api/fixtures'
 import {
-  useCloseCycle, useProposeResolution, useReconciliation, useResolveException,
+  useCloseCycle, useCycles, useExceptionDetail, useMemberDetail, usePayrollBatches,
+  useProposeResolution, useReconciliation, useResolveException,
   useSponsorDashboard,
 } from '../../../api/queries'
-import { NotLive, naira, dayFirst, monthName, periodLabel, useLive } from '../../../api/live'
+import { NotLive, naira, dayFirst, monthName, periodLabel, titleCase, useLive } from '../../../api/live'
+import { downloadCsv } from '../../../api/csv'
 import type { ReconciliationException } from '../../../api/types'
+import { fill, useT, type Strings } from '../../../i18n'
+
+/**
+ * The matched member's identity, from the member-detail read.
+ *
+ * A child component rather than a hook in the exception screen: the exception
+ * is found after the screen's early return, and a hook there would run on a
+ * different render than the ones above it. Rendered only while the exception
+ * names a member; when the read has not answered yet, the panel stays short
+ * rather than showing a row it cannot fill.
+ */
+function ExceptionMemberIdentity({ sponsorId, memberId }: { sponsorId: string; memberId: string }) {
+  const t = useT()
+  const { data: detail } = useLive(useMemberDetail(sponsorId, memberId))
+  if (!detail) return null
+  const rows = [
+    { k: t.con_recon_grade, v: detail.grade ?? '—' },
+    { k: 'MDA', v: detail.mda },
+    { k: t.con_recon_member_since, v: dayFirst(detail.memberSince) },
+  ]
+  return (
+    <>
+      {rows.map((r) => (
+        <div
+          key={r.k}
+          style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '10px 0', borderBottom: `1px solid ${C.line7}` }}
+        >
+          <span style={{ fontSize: 12.5, color: C.mut }}>{r.k}</span>
+          <Mono size={13} weight={500} color={C.ink} style={{ textAlign: 'right' }}>{r.v}</Mono>
+        </div>
+      ))}
+    </>
+  )
+}
 
 /** The four the server accepts — see the `exception_action` enum. */
 type ExceptionAction = 'match' | 'waive' | 'chase' | 'remove'
 
+/* One shared grid for the exceptions table: the header row and every row
+   use this template, so the kind, detail and amount columns line up down
+   the page instead of drifting with each row's name. */
+/* The one input style (Admin.tsx `pwdInput`): every text input on this screen
+   uses it. `fontFamily: inherit` is the one addition: a bare input does not
+   inherit the page font. */
+const inputStyle = {
+  width: '100%', boxSizing: 'border-box', padding: '11px 12px',
+  border: `1.5px solid ${C.line}`, borderRadius: 10, fontSize: 15, fontFamily: 'inherit',
+} as const
+const EXCEPTION_TEMPLATE = '28px minmax(190px, 1.7fr) minmax(170px, 1.2fr) minmax(90px, 0.7fr) 20px'
+
 /**
- * What a kind of exception is usually resolved as.
+ * Which option is the obvious answer for a kind of exception.
  *
- * A default, not a decision: the officer picks from the four options on screen
- * and that choice wins. This is only what happens if they write a note and
- * press without choosing — and it is the obvious answer in each case, which is
- * why the option is listed first.
+ * A recommendation, not a selection: it is shown as a "Recommended" tag on
+ * the option, and the officer still has to choose explicitly. It used to
+ * also be the silent default — write a note and press without choosing and
+ * the first option won — and the first option was painted green whether it
+ * was chosen or not, so it read as pre-selected. Both are gone: nothing is
+ * chosen until the officer chooses it, and the recommendation is a tag, not
+ * a green background.
  */
-function defaultActionFor(kind: string): ExceptionAction {
+function recommendedActionFor(kind: string): ExceptionAction {
   switch (kind) {
     case 'unmatched':
       return 'match'
@@ -50,18 +104,64 @@ function defaultActionFor(kind: string): ExceptionAction {
  * bar, the legend and the rows cannot start disagreeing about what a kind is —
  * which they did, in the design bundle, for `left_service`.
  */
-const KINDS: Record<string, { label: string; tone: 'clay' | 'ochre'; icon: string; bg: string }> = {
-  unmatched: { label: 'Unmatched', tone: 'clay', icon: 'ph-fill ph-warning-diamond', bg: C.clay },
-  no_deduction: { label: 'No deduction', tone: 'ochre', icon: 'ph ph-clock-countdown', bg: C.ochre },
-  wrong_amount: { label: 'Wrong amount', tone: 'ochre', icon: 'ph ph-scales', bg: C.ochreBorder },
-  left_service: { label: 'Left service', tone: 'clay', icon: 'ph ph-sign-out', bg: '#D98F6A' },
-  no_funds: { label: 'No funds', tone: 'ochre', icon: 'ph ph-clock-countdown', bg: C.ochre },
-  mandate_revoked: { label: 'Mandate revoked', tone: 'clay', icon: 'ph-fill ph-warning-diamond', bg: C.clay },
-  card_expired: { label: 'Card expired', tone: 'ochre', icon: 'ph ph-credit-card', bg: C.ochreBorder },
+/**
+ * A key whose value is a plain string — the `Strings` table also holds
+ * `string[]` members, so indexing it with a bare `keyof Strings` widens
+ * the result to `string | string[] | string[][]`.
+ */
+type StringKey = { [K in keyof Strings]: Strings[K] extends string ? K : never }[keyof Strings]
+
+const KIND_KEYS: Record<string, StringKey> = {
+  unmatched: 'con_kind_unmatched',
+  no_deduction: 'con_kind_no_deduction',
+  wrong_amount: 'con_kind_wrong_amount',
+  left_service: 'con_kind_left_service',
+  no_funds: 'con_kind_no_funds',
+  mandate_revoked: 'con_kind_mandate_revoked',
 }
 
-const kindOf = (key: string) =>
-  KINDS[key] ?? { label: key.replace(/_/g, ' '), tone: 'ochre' as const, icon: 'ph ph-question', bg: C.ochre }
+const KIND_TONES: Record<string, { tone: 'clay' | 'ochre'; icon: string; bg: string }> = {
+  unmatched: { tone: 'clay', icon: 'ph-fill ph-warning-diamond', bg: C.clay },
+  no_deduction: { tone: 'ochre', icon: 'ph ph-clock-countdown', bg: C.ochre },
+  wrong_amount: { tone: 'ochre', icon: 'ph ph-scales', bg: C.ochreBorder },
+  left_service: { tone: 'clay', icon: 'ph ph-sign-out', bg: '#D98F6A' },
+  no_funds: { tone: 'ochre', icon: 'ph ph-clock-countdown', bg: C.ochre },
+  mandate_revoked: { tone: 'clay', icon: 'ph-fill ph-warning-diamond', bg: C.clay },
+}
+
+const kindOf = (t: Strings, key: string) => {
+  const meta = KIND_TONES[key]
+  const labelKey = KIND_KEYS[key]
+  return meta && labelKey
+    ? { label: t[labelKey], tone: meta.tone, icon: meta.icon, bg: meta.bg }
+    : { label: key.replace(/_/g, ' '), tone: 'ochre' as const, icon: 'ph ph-question', bg: C.ochre }
+}
+
+/**
+ * The cycle's state, in plain words.
+ *
+ * The state comes from the record — the app sets it as the month moves
+ * (schedule sent → instruction sent → return received → closed) — never from
+ * a label written into the screen. A cycle that has only just been sent is
+ * "Schedule sent", not "Reconciling": nothing has been reconciled yet.
+ * (The same mapping lives in Schedule.tsx for the month timeline.)
+ */
+function cycleStateWords(t: Strings, state: string | undefined): string {
+  switch (state) {
+    case 'draft':
+      return t.con_cycle_batch_built
+    case 'sent':
+      return t.con_cycle_sent_waiting
+    case 'awaiting_return':
+      return t.con_cycle_awaiting
+    case 'reconciling':
+      return t.con_cycle_returned
+    case 'closed':
+      return t.con_status_closed
+    default:
+      return state ? titleCase(state) : t.con_cycle_none
+  }
+}
 
 /**
  * The line under a row's name.
@@ -71,9 +171,9 @@ const kindOf = (key: string) =>
  * service number as written — that pair is the entire reason an officer has to
  * look at it rather than a rule resolving it.
  */
-function evidenceFor(e: ReconciliationException): string {
+function evidenceFor(t: Strings, e: ReconciliationException): string {
   if (e.nameAsWritten || e.serviceNoAsWritten) {
-    const parts = [e.serviceNoAsWritten && `SVC ${e.serviceNoAsWritten}`, 'not in our list']
+    const parts = [e.serviceNoAsWritten && `SVC ${e.serviceNoAsWritten}`, t.con_recon_not_in_list]
     return parts.filter(Boolean).join(' · ')
   }
   return [e.cspId && `CSP ${e.cspId}`, e.ourServiceNo && `SVC ${e.ourServiceNo}`]
@@ -82,13 +182,13 @@ function evidenceFor(e: ReconciliationException): string {
 }
 
 /** The second line: what happened, in money or in the rail's own words. */
-function detailFor(e: ReconciliationException): string {
+function detailFor(t: Strings, e: ReconciliationException): string {
   if (e.railResponse) return e.railResponse
   if (e.kind === 'wrong_amount') {
-    return `${naira(e.receivedMinor)} against a ${naira(e.expectedMinor)} plan`
+    return fill(t.con_recon_against_plan, { received: naira(e.receivedMinor), expected: naira(e.expectedMinor) })
   }
-  if (e.proposedAt) return `Proposed ${dayFirst(e.proposedAt)} — waiting on an approver`
-  return 'Needs a decision'
+  if (e.proposedAt) return fill(t.con_recon_proposed, { date: dayFirst(e.proposedAt) })
+  return t.con_recon_needs_decision
 }
 
 /**
@@ -97,40 +197,75 @@ function detailFor(e: ReconciliationException): string {
  * match. The cycle stays blocked until every row here has an answer.
  */
 export function ConsoleRecon() {
-  const { payroll, filter, set, go } = useConsole()
+  const t = useT()
+  const { filter, activeSponsorId, set } = useConsole()
   const { can } = useAuth()
 
-  /* Two reads. The dashboard carries which cycle is open — there is no cycle id
-     in the URL, because an officer navigates to "reconciliation", not to a
-     cycle — and the reconciliation itself hangs off that. TanStack dedupes the
-     dashboard with the one the home screen already fetched. */
-  const { data: dash } = useLive(useSponsorDashboard(SPONSOR_DASHBOARD), SPONSOR_DASHBOARD)
-  const { data: recon, failed } = useLive(
-    useReconciliation(dash.sponsor.id, dash.cycle?.id ?? '', RECONCILIATION),
-    RECONCILIATION,
-  )
+  const { data: dash } = useLive(useSponsorDashboard(activeSponsorId || undefined))
+  const { data: cycleList } = useLive(useCycles(dash?.sponsor.id ?? ''))
+  const [pickedCycleId, setPickedCycleId] = useState<string | null>(null)
+  const [selectedExceptionId, setSelectedExceptionId] = useState<string | null>(null)
+  const [page, setPage] = useState(0)
+  const pageSize = 10
+
+  useEffect(() => {
+    setPickedCycleId(null)
+    setSelectedExceptionId(null)
+    setPage(0)
+  }, [activeSponsorId])
+
+  useEffect(() => {
+    setPage(0)
+  }, [filter, pickedCycleId])
+
+  const effectiveCycleId = pickedCycleId ?? dash?.cycle?.id ?? ''
+  const pickedCycle = cycleList?.cycles.find((c) => c.cycleId === effectiveCycleId)
+  const { data: recon, failed } = useLive(useReconciliation(dash?.sponsor.id ?? '', effectiveCycleId))
+  const close = useCloseCycle()
+  const [confirmingClose, setConfirmingClose] = useState(false)
+  // The deduction batches, for the close gate: the month can only be finished
+  // once its batch is reconciled. Disabled until the dashboard answers.
+  const { data: batchList } = useLive(usePayrollBatches(dash?.sponsor.id ?? ''))
+  if (!dash || !recon) {
+    return (
+      <>
+        <PageTitle>{t.con_recon_title}</PageTitle>
+        {failed ? <NotLive what={t.sh_notlive_what_reconciliation} /> : <PageSub><LoadingLine /></PageSub>}
+      </>
+    )
+  }
 
   /* Everything below is derived from one response. The bar, the legend, the
      chips and the rows were four hand-kept lists that had already drifted
-     apart; now a kind that appears in the data appears in all four or in none. */
-  const kinds = Object.entries(recon.summary.byKind).filter(([, n]) => n > 0)
-  const settledLabel = payroll ? 'Matched' : 'Settled'
+     apart; now a kind that appears in the data appears in all four or in none.
+     The kinds and the counts come from the open rows on screen — the queue
+     lists what still needs a decision, so a resolved row is not in any of
+     them. The by-kind chart below is the exception: it reads
+     `summary.byKind`, which counts every exception raised in the cycle,
+     resolved or not, and shows what went wrong. */
+  const kinds = Object.entries(
+    recon.exceptions.reduce<Record<string, number>>((acc, e) => {
+      acc[e.kind] = (acc[e.kind] ?? 0) + 1
+      return acc
+    }, {}),
+  ).filter(([, n]) => n > 0)
+  const settledLabel = t.con_recon_matched
 
   const matchBar = [
     { key: 'matched', flex: recon.matched, bg: C.g },
-    ...kinds.map(([key, n]) => ({ key, flex: n, bg: kindOf(key).bg })),
+    ...kinds.map(([key, n]) => ({ key, flex: n, bg: kindOf(t, key).bg })),
   ]
 
   const legend = [
     { label: settledLabel, n: recon.matched.toLocaleString('en-NG'), bg: C.g },
-    ...kinds.map(([key, n]) => ({ label: kindOf(key).label, n: String(n), bg: kindOf(key).bg })),
+    ...kinds.map(([key, n]) => ({ label: kindOf(t, key).label, n: String(n), bg: kindOf(t, key).bg })),
   ]
 
   // Index 0 is "All"; the rest line up with `kinds`, so the chip an officer
   // presses and the rows they get are the same list read twice.
   const filters: [string, string][] = [
-    ['All', String(recon.summary.total)],
-    ...kinds.map(([key, n]): [string, string] => [kindOf(key).label, String(n)]),
+    [t.mw_all, String(recon.exceptions.length)],
+    ...kinds.map(([key, n]): [string, string] => [kindOf(t, key).label, String(n)]),
   ]
 
   const rows =
@@ -138,22 +273,54 @@ export function ConsoleRecon() {
       ? recon.exceptions
       : recon.exceptions.filter((e) => e.kind === kinds[filter - 1]?.[0])
 
-  const total = recon.matched + recon.summary.total
+  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize))
+  const safePage = Math.min(page, totalPages - 1)
+  const pagedRows = rows.slice(safePage * pageSize, (safePage + 1) * pageSize)
+  const selectedIdx = selectedExceptionId ? rows.findIndex((e) => e.id === selectedExceptionId) : -1
+  const selectedException = selectedIdx >= 0 ? rows[selectedIdx] : null
 
-  /* Closing the cycle is the moment money becomes cover for everybody on it, so
-     it has three gates and they are not the same gate:
-       — the role may not be allowed to close at all (a preparer is not),
-       — the cycle may still have undecided rows, which the server refuses with
-         a 409 and which this can say before the click,
-       — and the request itself can fail.
-     Each gets its own sentence, because "cannot close" covering all three tells
-     an officer nothing about what to do next. */
+  const total = recon.matched + recon.exceptions.length
+
+  /* The picked cycle's month, for the title and the close note. The dashboard
+     only knows the latest cycle's dates and counts, so anything dated — when
+     the file arrived, how many were scheduled — is said only for the latest
+     cycle, and a past cycle is introduced by its state instead. */
+  const isLatestCycle = effectiveCycleId === dash.cycle?.id
+  const cyclePeriod = pickedCycle?.period ?? dash.cycle?.period
+  const cycleState = pickedCycle?.state ?? dash.cycle?.state
+
+  // The month's real state, from the cycle record: the return has arrived
+  // once the cycle is reconciling (or closed), or the latest cycle carries
+  // a return date. Before that, nothing here has been reconciled, however
+  // clean the rows look — a just-sent month reads "46 of 46 reconciled"
+  // only because no exception has been raised against it yet.
+  const returnArrived =
+    cycleState === 'reconciling' ||
+    cycleState === 'closed' ||
+    (isLatestCycle && dash.cycle?.returnedAt != null)
+
+  // The deduction batch for this month, from the batch history: the month
+  // can only be finished once its batch is reconciled, not merely remitted.
+  const monthBatch =
+    batchList?.batches.find(
+      (b) => b.batchType === 'deduction' && b.payrollMonth.slice(0, 7) === (cyclePeriod ?? '').slice(0, 7),
+    ) ?? null
+  const batchReconciled = monthBatch?.status === 'reconciled'
+
+  /* Finishing the month is the moment money becomes membership for everybody
+     on it, so the button is shown only when the month is actually ready: the
+     return file has arrived, the batch is reconciled, and every exception is
+     resolved. Before that it is not shown at all — not disabled, not present
+     — because a disabled "Finish and close" on a just-sent month invites
+     exactly the click it must not get. The server enforces the same three
+     gates, so this is the screen agreeing with the backend, not the screen
+     deciding on its own. */
   const mayClose = can('CYCLE_CLOSE')
-  const blocked = recon.summary.open > 0
-  const close = useCloseCycle()
+  const canFinish = mayClose && returnArrived && batchReconciled && recon.summary.open === 0
   const closeCycle = () => {
-    if (!mayClose || blocked || close.isPending) return
-    close.mutate({ sponsorId: dash.sponsor.id, cycleId: dash.cycle?.id ?? '' })
+    if (!canFinish || close.isPending) return
+    setConfirmingClose(false)
+    close.mutate({ sponsorId: dash?.sponsor.id ?? '', cycleId: effectiveCycleId })
   }
 
   return (
@@ -161,66 +328,101 @@ export function ConsoleRecon() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
         <div>
           <PageTitle>
-            {payroll ? 'Return file' : 'Debit results'} · {periodLabel(dash.cycle?.period)}
+            {t.con_recon_title} · {periodLabel(cyclePeriod)}
           </PageTitle>
           <PageSub style={{ lineHeight: 1.5 }}>
-            {payroll
-              ? `Received ${dayFirst(dash.cycle?.returnedAt)} · ${total.toLocaleString('en-NG')} rows · matched against ${(dash.cycle?.scheduledCount ?? 0).toLocaleString('en-NG')} scheduled members.`
-              : `Answered ${dayFirst(dash.cycle?.returnedAt)} · ${(dash.cycle?.scheduledCount ?? 0).toLocaleString('en-NG')} mandates presented · settled the same day.`}
+            {isLatestCycle
+              ? returnArrived
+                ? fill(t.con_recon_sub_returned, {
+                    date: dayFirst(dash.cycle?.returnedAt),
+                    total: total.toLocaleString('en-NG'),
+                    scheduled: (dash.cycle?.scheduledCount ?? 0).toLocaleString('en-NG'),
+                  })
+                : fill(t.con_recon_sub_waiting, {
+                    state: cycleStateWords(t, cycleState),
+                    total: total.toLocaleString('en-NG'),
+                  })
+              : fill(t.con_recon_sub_past, {
+                  state: cycleStateWords(t, cycleState),
+                  total: total.toLocaleString('en-NG'),
+                })}
           </PageSub>
+          {/*
+            The rows here and the deduction batch's lines are two counts from two
+            places, and an officer comparing them will find they differ: the rows
+            are the scheduled members on the collection file, while the batch is
+            built separately from the mandate register, so a member with no active
+            mandate is on one count and not the other. Likewise the labels: the
+            batch is submitted to IPPIS and the cycle reconciles what comes back,
+            so a submitted batch beside a reconciling cycle is the flow working,
+            not a disagreement — the batch's last state is reconciled, reached
+            when this cycle closes.
+          */}
+          <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.mut, marginTop: 6, maxWidth: 680 }}>
+            {t.con_recon_rows_note}
+          </div>
         </div>
-        <button
-          type="button"
-          className="btn btn-sm btn-secondary"
-          style={{ height: 44, padding: '0 18px', gap: 8 }}
-          onClick={() => !payroll && go('debit')}
-        >
-          <Icon name={payroll ? 'ph ph-upload-simple' : 'ph ph-arrows-clockwise'} size={16} />
-          {payroll ? 'Replace file' : 'The debit run'}
-        </button>
       </div>
 
-      {!payroll && (
-        <div
-          style={{
-            display: 'flex', gap: 11, alignItems: 'flex-start', marginTop: 18, padding: '14px 15px',
-            border: `1.5px solid ${C.ochreBorder}`, borderRadius: 12, background: C.ochreBg,
-          }}
-        >
-          <Icon name="ph-fill ph-info" size={19} color={C.ochre} />
-          <div>
-            <div style={{ fontSize: 13.5, fontWeight: 700, color: C.ochreInk }}>There is no return file on this rail</div>
-            <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.ochre, marginTop: 3 }}>
-              Self-paying members are answered by their bank the same day, so reconciliation is only ever about failed
-              debits — never a payroll office. The exceptions below are bank responses.
-            </div>
-          </div>
+      {cycleList && cycleList.cycles.length > 1 && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 16 }}>
+          <label htmlFor="recon-cycle" style={{ fontSize: 12.5, fontWeight: 600, color: C.mut }}>
+            {t.con_recon_cycle_label}
+          </label>
+          <select
+            id="recon-cycle"
+            value={effectiveCycleId}
+            onChange={(e) => setPickedCycleId(e.target.value || null)}
+            style={inputStyle}
+          >
+            {cycleList.cycles.map((c) => (
+              <option key={c.cycleId} value={c.cycleId}>
+                {periodLabel(c.period)} · {cycleStateWords(t, c.state)}
+              </option>
+            ))}
+          </select>
         </div>
       )}
 
-      <Panel pad={18} style={{ marginTop: 20 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
-          <Kicker size={9.5}>MATCH RESULT</Kicker>
-          <div style={{ fontSize: 12.5, color: C.mut }}>
-            {recon.matched.toLocaleString('en-NG')} of {total.toLocaleString('en-NG')} members
-            reconciled — {recon.summary.open} need a decision
-          </div>
-        </div>
-        <div style={{ display: 'flex', height: 12, borderRadius: 6, overflow: 'hidden', marginTop: 12, background: C.line7 }}>
-          {matchBar.map((m) => (
-            <div key={m.key} style={{ flex: m.flex, background: m.bg }} />
-          ))}
-        </div>
-        <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginTop: 11 }}>
-          {legend.map((l) => (
-            <div key={l.label} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span style={{ width: 9, height: 9, borderRadius: 3, background: l.bg }} />
-              <span style={{ fontSize: 12.5, color: C.mut }}>{l.label}</span>
-              <Mono size={12.5} weight={500}>{l.n}</Mono>
+      {/* The match result, only once there is a return file to match against.
+          Before the file arrives there is nothing reconciled here, however
+          clean the rows look — so the bar and its counts are not shown at
+          all, and the panel says what the month is waiting on instead. */}
+      {returnArrived ? (
+        <Panel pad={18} style={{ marginTop: 20 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
+            <Kicker size={9.5}>{t.con_recon_match_result}</Kicker>
+            <div style={{ fontSize: 12.5, color: C.mut }}>
+              {fill(t.con_recon_match_line, {
+                matched: recon.matched.toLocaleString('en-NG'),
+                total: total.toLocaleString('en-NG'),
+                exceptions: String(recon.exceptions.length),
+              })}
             </div>
-          ))}
-        </div>
-      </Panel>
+          </div>
+          <div style={{ display: 'flex', height: 12, borderRadius: 6, overflow: 'hidden', marginTop: 12, background: C.line7 }}>
+            {matchBar.map((m) => (
+              <div key={m.key} style={{ flex: m.flex, background: m.bg }} />
+            ))}
+          </div>
+          <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginTop: 11 }}>
+            {legend.map((l) => (
+              <div key={l.label} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span style={{ width: 9, height: 9, borderRadius: 3, background: l.bg }} />
+                <span style={{ fontSize: 12.5, color: C.mut }}>{l.label}</span>
+                <Mono size={12.5} weight={500}>{l.n}</Mono>
+              </div>
+            ))}
+          </div>
+        </Panel>
+      ) : (
+        <Panel pad={18} style={{ marginTop: 20 }}>
+          <Kicker size={9.5}>{t.con_recon_match_result}</Kicker>
+          <div style={{ fontSize: 13.5, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>
+            {fill(t.con_recon_no_return, { state: cycleStateWords(t, cycleState) })}
+          </div>
+        </Panel>
+      )}
 
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 22 }}>
         {filters.map(([label, n], i) => {
@@ -246,65 +448,202 @@ export function ConsoleRecon() {
         })}
       </div>
 
-      {failed && <NotLive what="This return file" />}
+      {failed && <NotLive what={t.sh_notlive_what_return_file} />}
 
-      <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {rows.map((e) => {
-          const kind = kindOf(e.kind)
-          const skin = tone(kind.tone)
-          return (
-            <button
-              key={e.id}
-              type="button"
-              className="pick"
-              onClick={() => go('exception')}
-              style={{
-                gap: 13, padding: '14px 15px', border: `1px solid ${skin.bc}`,
-                borderRadius: 11, background: C.white, flexWrap: 'wrap',
-              }}
-            >
-              <Icon name={kind.icon} size={19} color={skin.ic} />
-              <span style={{ flex: 1, minWidth: 170 }}>
-                {/* The name as the file wrote it, when we could not match it.
-                    "ADAEZE N OKAFOR" in shouting caps against our "Adaeze Nkiru
-                    Okafor" is the mismatch, and normalising it here would hide
-                    the one thing the officer is being asked to look at. */}
-                <span style={{ display: 'block', fontSize: 14, fontWeight: 600 }}>
-                  {e.nameAsWritten ?? e.memberName ?? 'Unknown'}
-                </span>
-                <Mono size={11.5} color={C.faint} style={{ display: 'block', marginTop: 2 }}>
-                  {evidenceFor(e)}
-                </Mono>
-              </span>
-              <span style={{ flex: 'none', minWidth: 140 }}>
-                <span style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: skin.ic }}>{kind.label}</span>
-                <span style={{ display: 'block', fontSize: 12, color: C.mut, marginTop: 1 }}>{detailFor(e)}</span>
-              </span>
-              <Mono size={13} style={{ flex: 'none', minWidth: 82, textAlign: 'right' }}>
-                {naira(e.receivedMinor)}
-              </Mono>
-              <Icon name="ph ph-caret-right" size={15} color={C.ghost2} />
-            </button>
-          )
-        })}
+      {/* Exceptions by kind, on the latest cycle — the chart owns its role
+          gate, so a role without SPONSOR_READ sees nothing here and no query
+          fires. It reads the same reconciliation the screen already fetched,
+          so it shares that fetch rather than asking twice. */}
+      <div style={{ marginTop: 14 }}>
+        <ExceptionsByKindChart sponsorId={dash.sponsor.id} />
       </div>
+
+      {pagedRows.length > 0 && (
+        <div style={{ marginTop: 12 }}>
+          <Table>
+            <TableHead
+              template={EXCEPTION_TEMPLATE}
+              columns={[
+                { label: '' },
+                { label: t.mw_person_header },
+                { label: t.con_audit_hdr_kind },
+                { label: t.mw_amount_header, align: 'right' },
+                { label: '' },
+              ]}
+            />
+            {pagedRows.map((e) => {
+              const kind = kindOf(t, e.kind)
+              const skin = tone(kind.tone)
+              const active = selectedExceptionId === e.id
+              return (
+                <button
+                  key={e.id}
+                  type="button"
+                  onClick={() => setSelectedExceptionId(e.id)}
+                  aria-expanded={active}
+                  style={{
+                    display: 'grid', gridTemplateColumns: EXCEPTION_TEMPLATE, alignItems: 'center',
+                    width: '100%', padding: 0, border: 0, borderTop: '1px solid #EFEEE8',
+                    background: active ? C.gTint : C.white,
+                    textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit',
+                  }}
+                >
+                  <span style={{ padding: '12px 0 12px 16px' }}>
+                    <Icon name={kind.icon} size={19} color={skin.ic} />
+                  </span>
+                  <span style={{ padding: '12px 16px', minWidth: 0 }}>
+                    <span style={{ display: 'block', fontSize: 14, fontWeight: 600 }}>
+                      {e.nameAsWritten ?? e.memberName ?? t.con_kind_unknown}
+                    </span>
+                    <Mono size={11.5} color={C.faint} style={{ display: 'block', marginTop: 2 }}>
+                      {evidenceFor(t, e)}
+                    </Mono>
+                  </span>
+                  <span style={{ padding: '12px 16px', minWidth: 0 }}>
+                    <span style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: skin.ic }}>{kind.label}</span>
+                    <span style={{ display: 'block', fontSize: 12, color: C.mut, marginTop: 1 }}>{detailFor(t, e)}</span>
+                  </span>
+                  <Mono size={13} style={{ padding: '12px 16px 12px 0', textAlign: 'right' }}>
+                    {naira(e.receivedMinor)}
+                  </Mono>
+                  <span style={{ padding: '12px 16px 12px 0' }}>
+                    <Icon name="ph ph-caret-right" size={15} color={C.ghost2} />
+                  </span>
+                </button>
+              )
+            })}
+          </Table>
+        </div>
+      )}
+
+      {rows.length > 0 && (
+        <Pagination
+          page={safePage}
+          pageSize={pageSize}
+          total={rows.length}
+          noun="exceptions"
+          onPageChange={setPage}
+        />
+      )}
+
+      <Sheet
+        open={selectedException !== null}
+        onClose={() => setSelectedExceptionId(null)}
+        kicker={selectedException ? kindOf(t, selectedException.kind).label.toUpperCase() : t.con_recon_kicker_exception}
+        title={selectedException ? `${naira(selectedException.receivedMinor)} — ${selectedException.nameAsWritten ?? selectedException.memberName ?? kindOf(t, selectedException.kind).label}` : t.con_recon_exception}
+        subtitle={selectedException ? `${selectedException.id}${selectedException.cspId ? ` · ${selectedException.cspId}` : ''}` : undefined}
+        positionLabel={selectedIdx >= 0 ? fill(t.con_recon_position, { n: String(selectedIdx + 1), total: String(rows.length) }) : undefined}
+        onPrev={selectedIdx > 0 ? () => setSelectedExceptionId(rows[selectedIdx - 1].id) : undefined}
+        onNext={selectedIdx >= 0 && selectedIdx < rows.length - 1 ? () => setSelectedExceptionId(rows[selectedIdx + 1].id) : undefined}
+      >
+        {selectedException && (
+          <ExceptionDetailBody
+            key={selectedException.id}
+            sponsorId={dash.sponsor.id}
+            cyclePeriod={cyclePeriod}
+            exception={selectedException}
+            onClose={() => setSelectedExceptionId(null)}
+            onDone={() => {
+              if (selectedIdx >= 0 && selectedIdx < rows.length - 1) {
+                setSelectedExceptionId(rows[selectedIdx + 1].id)
+              } else {
+                setSelectedExceptionId(null)
+              }
+            }}
+          />
+        )}
+      </Sheet>
 
       <div style={{ display: 'flex', gap: 9, marginTop: 16, flexWrap: 'wrap' }}>
-        <button type="button" className="btn btn-secondary" style={{ height: 46, padding: '0 18px', fontSize: 14, gap: 7 }}>
-          <Icon name="ph ph-download-simple" size={16} />
-          Export exceptions
-        </button>
         <button
           type="button"
-          className="btn btn-primary"
-          style={{ height: 46, padding: '0 20px', fontSize: 14.5, gap: 7 }}
-          disabled={!mayClose || blocked || close.isPending}
-          onClick={closeCycle}
+          className="btn btn-secondary"
+          style={{ height: 46, padding: '0 18px', fontSize: 14, gap: 7 }}
+          /* The export is the queue on screen, as a file. There is no
+             exceptions export endpoint — the rows are already here — so the
+             download is built from them, filtered as the officer sees them. */
+          onClick={() =>
+            downloadCsv(
+              `exceptions-${(cyclePeriod ?? '').slice(0, 7) || 'cycle'}.csv`,
+              ['Ref', 'Kind', 'Name as written', 'Service no as written', 'Member', 'Amount (NGN)', 'Detail'],
+              rows.map((e) => [
+                e.id,
+                kindOf(t, e.kind).label,
+                e.nameAsWritten ?? '',
+                e.serviceNoAsWritten ?? '',
+                e.memberName ?? '',
+                (e.receivedMinor / 100).toFixed(2),
+                detailFor(t, e),
+              ]),
+            )
+          }
         >
-          <Icon name="ph ph-check-circle" size={16} />
-          {close.isPending ? 'Closing…' : payroll ? 'Close the cycle' : 'Close the run'}
+          <Icon name="ph ph-download-simple" size={16} />
+          {t.con_recon_export}
         </button>
+        {/* Shown only when the month is actually ready to finish — return
+            file arrived, batch reconciled, every exception resolved. Before
+            that it is not shown at all, not disabled: a disabled finish
+            button on a just-sent month invites the click it must not get.
+            The pop-up panel's "Close" below is a different action with a
+            different name on purpose: it only closes the panel. */}
+        {canFinish && !close.isSuccess && (
+          <button
+            type="button"
+            className="btn btn-primary"
+            style={{ height: 46, padding: '0 20px', fontSize: 14.5, gap: 7 }}
+            disabled={close.isPending}
+            onClick={() => setConfirmingClose(true)}
+          >
+            <Icon name="ph ph-check-circle" size={16} />
+            {close.isPending && <Spinner size={15} color={C.surface} />}{close.isPending ? t.con_recon_closing : t.con_recon_finish}
+          </button>
+        )}
       </div>
+
+      {/* The confirmation says what closing does, because it cannot be
+          undone: every member on the month is told their contribution
+          cleared. */}
+      {confirmingClose && canFinish && (
+        <div
+          role="alertdialog"
+          aria-label={fill(t.con_recon_finish_q, { month: monthName(cyclePeriod) })}
+          style={{
+            marginTop: 12, padding: '14px 15px', borderRadius: 11,
+            border: `1.5px solid ${C.gBorder}`, background: C.gTint,
+          }}
+        >
+          <div style={{ fontSize: 14.5, fontWeight: 700 }}>
+            {fill(t.con_recon_finish_q, { month: monthName(cyclePeriod) })}
+          </div>
+          <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 6 }}>
+            {fill(t.con_recon_finish_body, {
+              total: total.toLocaleString('en-NG'),
+              month: monthName(cyclePeriod),
+            })}
+          </div>
+          <div style={{ display: 'flex', gap: 9, marginTop: 12, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-md btn-primary"
+              style={{ height: 44, padding: '0 18px', gap: 7 }}
+              disabled={close.isPending}
+              onClick={closeCycle}
+            >
+              <Icon name="ph ph-check-circle" size={16} />
+              {close.isPending && <Spinner size={15} color={C.surface} />}{close.isPending ? t.con_recon_closing : fill(t.con_recon_finish_month, { month: monthName(cyclePeriod) })}
+            </button>
+            <button
+              type="button"
+              className="btn btn-md btn-secondary"
+              style={{ height: 44, padding: '0 18px' }}
+              onClick={() => setConfirmingClose(false)}
+            >
+              {t.con_recon_keep_open}
+            </button>
+          </div>
+        </div>
+      )}
 
       {close.isSuccess && (
         <div
@@ -316,8 +655,7 @@ export function ConsoleRecon() {
         >
           <Icon name="ph-fill ph-check-circle" size={17} color={C.g} />
           <span style={{ fontSize: 13, lineHeight: 1.45, color: C.gInk }}>
-            Closed. {recon.matched.toLocaleString('en-NG')} members have been told their
-            contribution cleared.
+            {fill(t.con_recon_closed_msg, { total: total.toLocaleString('en-NG') })}
           </span>
         </div>
       )}
@@ -331,204 +669,203 @@ export function ConsoleRecon() {
         >
           <Icon name="ph-fill ph-warning-circle" size={17} color={C.clay} />
           <span style={{ fontSize: 13, lineHeight: 1.45, color: C.clayInk }}>
-            {friendly(close.error, 'That could not be closed.')}
+            {friendly(close.error, t.con_recon_close_fail)}
           </span>
         </div>
       )}
 
       <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.faint, marginTop: 10, maxWidth: 620 }}>
         {!mayClose
-          ? 'Closing a cycle is an approver\u2019s decision. Yours is to clear the rows above; an approver signs off the month.'
-          : payroll
-            ? `Closing the cycle tells ${recon.matched.toLocaleString('en-NG')} members their ${monthName(dash.cycle?.period)} contribution cleared, and starts the 7-day card fallback for those who were not deducted.${blocked ? ` It is blocked while ${recon.summary.open} row(s) above are undecided.` : ''}`
-            : `Closing the run tells ${recon.matched.toLocaleString('en-NG')} members their contribution cleared, and puts the failed debits on the retry ladder.${blocked ? ` It is blocked while ${recon.summary.open} row(s) above are undecided.` : ''}`}
+          ? t.con_recon_foot_approver
+          : cycleState === 'closed'
+            ? fill(t.con_recon_foot_closed, { month: monthName(cyclePeriod) })
+            : !returnArrived
+              ? fill(t.con_recon_foot_no_return, { state: cycleStateWords(t, cycleState) })
+              : !batchReconciled
+                ? t.con_recon_foot_batch
+                : recon.summary.open > 0
+                  ? fill(t.con_recon_foot_blocked, { n: String(recon.summary.open) })
+                  : fill(t.con_recon_finish_body, {
+                      total: total.toLocaleString('en-NG'),
+                      month: monthName(cyclePeriod),
+                    })}
       </div>
     </>
   )
 }
 
 /**
- * A single exception, with the file row and the member record side by side and
- * four decisions. This is where money becomes cover — or does not.
+ * Shared exception detail body used both inside the Reconciliation slide-over Sheet
+ * and on the permalink route `/console/reconciliation/exceptions/:id`.
+ *
+ * `onClose` is what the Close buttons do: close this exception and go nowhere
+ * else. `onDone` is what happens after a decision is sent — in the queue that
+ * is the next exception, on the permalink that is back to the queue. They were
+ * one callback, so Close advanced to the next exception like a decision had
+ * been made, and only the X actually closed the drawer.
  */
-export function ConsoleException() {
-  const { payroll, profile, go } = useConsole()
-  /* Maker-checker, in the console as well as in the aspect layer and the DB
-     constraint. Three places, because the first two are conveniences and only
-     the third cannot be gone around.
-
-     Two separate capabilities, not one: a preparer may *propose* and an
-     approver may *apply*. Gating both on "may resolve" left the preparer with a
-     button they could read and not press, which is the opposite of the point —
-     proposing is their half of the control. */
-  const { can } = useAuth()
+function ExceptionDetailBody({
+  sponsorId,
+  cyclePeriod,
+  exception,
+  onClose,
+  onDone,
+}: {
+  sponsorId: string
+  cyclePeriod?: string
+  exception: ReconciliationException
+  onClose: () => void
+  onDone: () => void
+}) {
+  const t = useT()
+  const { profile } = useConsole()
+  const { can, session } = useAuth()
   const mayResolve = can('EXCEPTION_RESOLVE')
   const mayPropose = can('EXCEPTION_PROPOSE')
-
-  const { data: dash } = useLive(useSponsorDashboard(SPONSOR_DASHBOARD), SPONSOR_DASHBOARD)
-  const { data: recon } = useLive(
-    useReconciliation(dash.sponsor.id, dash.cycle?.id ?? '', RECONCILIATION),
-    RECONCILIATION,
-  )
-  /* The queue's first undecided row. The URL carries a member reference rather
-     than an exception id — an officer forwards "the exception on CSP-114-88214"
-     to a colleague by pasting the address bar — so the row is found by it and
-     falls back to the head of the queue. The console is one `/console/*` route,
-     so the reference is read off the path rather than from a route param. */
-  const { pathname } = useLocation()
-  const record = decodeURIComponent(pathname.split('/').filter(Boolean).pop() ?? '')
-  const exception =
-    recon.exceptions.find((e) => e.cspId === record) ??
-    recon.exceptions.find((e) => e.resolvedAt === null) ??
-    recon.exceptions[0]
+  const mayAct = mayPropose || mayResolve
 
   const [note, setNote] = useState('')
+  /* Nothing is chosen until the officer chooses it: the drawer used to
+     pre-select the proposed action, and the first option was painted green
+     whether it was chosen or not, so it read as pre-selected. */
   const [chosen, setChosen] = useState<ExceptionAction | null>(null)
   const propose = useProposeResolution()
   const resolve = useResolveException()
+
   const pending = propose.isPending || resolve.isPending
   const failure = propose.error ?? resolve.error
   const done = propose.isSuccess || resolve.isSuccess
 
-  /* One button, two halves of the same control. A preparer's press records what
-     they think should happen; an approver's applies it. The server refuses an
-     approver who is also the proposer — see checker_is_not_maker — so this is a
-     convenience, not the safeguard. */
+  const proposedByMe =
+    mayResolve &&
+    exception.proposedBy != null &&
+    session?.userId != null &&
+    exception.proposedBy === session.userId
+
+  /**
+   * Who does what in this drawer, by function rather than by the raw
+   * permission bits. A preparer proposes; an approver resolves — and only
+   * if a proposal exists. The approver's token also carries the propose
+   * permission, but proposing is the preparer's half: an approver who
+   * proposed a fix could not resolve it afterwards, and the drawer used to
+   * offer him the four proposal options as working buttons even though his
+   * choice was thrown away — resolve commits the proposal on the record,
+   * not the option he just clicked — and then the server refused the
+   * resolve with no proposal to commit. So a resolver never sees the
+   * proposal options here: with a proposal he sees the resolve UI, without
+   * one he sees that he is waiting on a preparer. Nothing is offered that
+   * the server would refuse.
+   */
+  const isResolver = mayResolve
+  const isProposer = mayPropose && !mayResolve
+  const hasProposal = exception.proposedAction != null && exception.resolvedAction == null
+  const isResolved = exception.resolvedAction != null
+
   const submit = () => {
-    if (!exception || pending || !note.trim()) return
-    const action = chosen ?? defaultActionFor(exception.kind)
-    if (mayResolve) resolve.mutate({ exceptionId: exception.id, note })
-    else if (mayPropose) propose.mutate({ exceptionId: exception.id, action, note })
+    if (pending || !note.trim()) return
+    if (isProposer) {
+      // No silent default: the officer must pick an option first — the
+      // button stays disabled with its reason on screen until they do.
+      if (!chosen) return
+      propose.mutate({ exceptionId: exception.id, action: chosen, note })
+      return
+    }
+    if (isResolver) {
+      if (!hasProposal || proposedByMe) return
+      /* Resolving commits the proposal on the record. A "match" resolves to
+         the member the row is about: the member it is linked to, or the
+         closest match the read model carries for an unmatched row. Without
+         it the server refuses — matching needs the member to match to. Any
+         other action leaves the link alone. */
+      const matchTo =
+        exception.proposedAction === 'match' ? exception.memberId ?? undefined : undefined
+      resolve.mutate({ exceptionId: exception.id, note, matchTo }, { onSuccess: onDone })
+    }
   }
 
-  const filePanel = payroll
-    ? [
-        { k: 'Name as written', v: 'ADAEZE N OKAFOR', alert: true },
-        { k: 'Service number', v: '4471209', alert: true },
-        { k: 'NIN', v: '•••• •••• 4471', alert: false },
-        { k: 'Grade level', v: 'GL 12', alert: false },
-        { k: 'Amount deducted', v: '₦2,500', alert: false },
-        { k: 'Deduction code', v: profile.code, alert: false },
-      ]
-    : [
-        { k: 'Response', v: '51 · INSUFFICIENT FUNDS', alert: true },
-        { k: 'Presented', v: '28.08.2026 06:00', alert: false },
-        { k: 'Bank', v: 'GTBank ••4471', alert: false },
-        { k: 'Amount requested', v: '₦2,500', alert: false },
-        { k: 'Collected', v: '₦0', alert: true },
-        { k: 'Mandate', v: profile.code, alert: false },
-      ]
+  /* Why the action button is disabled, in words on the screen — not a
+     tooltip. A disabled button with no reason is a silent refusal. */
+  const noteShort = note.trim().length < 4
+  const submitDisabled =
+    pending || noteShort || (isProposer && chosen == null) || (isResolver && proposedByMe)
+  const submitDisabledReason = pending
+    ? t.benes_saving
+    : isProposer && chosen == null
+      ? t.con_recon_choose_first
+      : proposedByMe
+        ? t.con_recon_proposed_by_me
+        : noteShort
+          ? t.con_recon_say_why
+          : undefined
 
-  const memberPanel = payroll
-    ? [
-        { k: 'Name on our record', v: 'Adaeze Nkiru Okafor', match: true },
-        { k: 'Service number', v: MEMBER.serviceNo, match: false },
-        { k: 'NIN', v: '•••• •••• 4471', match: true },
-        { k: 'Grade level', v: 'GL 12', match: true },
-        { k: 'Plan amount', v: '₦2,500', match: true },
-        { k: 'CSP-ID', v: MEMBER.cspId, match: null },
-      ]
-    : [
-        { k: 'Member', v: 'Adaeze Nkiru Okafor', match: true },
-        { k: 'CSP-ID', v: MEMBER.cspId, match: null },
-        { k: 'Mandate authorised', v: '04.03.2024', match: true },
-        { k: 'Paid on time', v: '28 of 30 months', match: true },
-        { k: 'Plan amount', v: '₦2,500', match: true },
-        { k: 'Grace ends', v: '27.10.2026', match: false },
-      ]
+  const filePanel = [
+    { k: t.con_recon_name_written, v: exception.nameAsWritten ?? '—', alert: true },
+    { k: t.con_recon_service_no, v: exception.serviceNoAsWritten ?? '—', alert: true },
+    { k: t.con_recon_amount_deducted, v: naira(exception.receivedMinor), alert: false },
+    { k: t.con_adm_deduction_code, v: profile.code, alert: false },
+  ]
 
-  const actions = payroll
-    ? [
-        { title: 'Link this deduction to Adaeze Nkiru Okafor', sub: 'Credits her August contribution and corrects the service number on our record. She gets an SMS today.', icon: 'ph-fill ph-link', t: 'green' as const, action: 'match' as const },
-        { title: 'Create a new member from the file row', sub: 'Use only if this really is a different person. Enrolment still needs their NIN verified and a beneficiary named.', icon: 'ph ph-user-plus', t: 'neutral' as const, action: 'remove' as const },
-        { title: 'Return the money to payroll', sub: '₦2,500 goes back on next month’s schedule as a credit. Use when nobody should have been deducted.', icon: 'ph ph-arrow-u-up-left', t: 'ochre' as const, action: 'waive' as const },
-        { title: `Hold and ask ${profile.destShort}`, sub: 'Parks the row and drafts a query with the file reference. The cycle stays open until it comes back.', icon: 'ph ph-chat-circle-text', t: 'neutral' as const, action: 'chase' as const },
-      ]
-    : [
-        { title: 'Retry on 4 September', sub: 'The standard second attempt, after salaries land. Most no-funds failures clear here and she is never told anything went wrong.', icon: 'ph ph-arrows-clockwise', t: 'green' as const, action: 'chase' as const },
-        { title: 'Move her collection date to the 30th', sub: 'Permanent fix if her salary date has changed. Needs no new mandate — only the presentation day changes.', icon: 'ph ph-calendar-dot', t: 'neutral' as const, action: 'match' as const },
-        { title: 'Try the card on file instead', sub: 'Card ••4471 is on file as the backup. It costs more to collect, so it is the second choice, not the first.', icon: 'ph ph-credit-card', t: 'ochre' as const, action: 'match' as const },
-        { title: 'Send the USSD prompt', sub: 'SMS with a string she can dial without a smartphone. Use when two retries have already failed.', icon: 'ph ph-device-mobile', t: 'neutral' as const, action: 'chase' as const },
-      ]
+  const memberPanel = [
+    { k: t.con_recon_name_record, v: exception.memberName ?? '—', match: true },
+    { k: t.con_recon_service_no, v: exception.ourServiceNo ?? '—', match: false },
+    { k: t.con_recon_plan_amount, v: naira(exception.expectedMinor), match: true },
+    { k: 'CSP-ID', v: exception.cspId ?? '—', match: null },
+  ]
+
+  const actions = [
+    { title: fill(t.con_recon_act_match, { name: exception.memberName ?? t.con_recon_this_member }), sub: fill(t.con_recon_act_match_sub, { month: monthName(cyclePeriod) }), icon: 'ph-fill ph-link', t: 'green' as const, action: 'match' as const },
+    { title: t.con_recon_act_create, sub: t.con_recon_act_create_sub, icon: 'ph ph-user-plus', t: 'neutral' as const, action: 'remove' as const },
+    { title: t.con_recon_act_return, sub: fill(t.con_recon_act_return_sub, { amount: naira(exception.receivedMinor) }), icon: 'ph ph-arrow-u-up-left', t: 'ochre' as const, action: 'waive' as const },
+    { title: fill(t.con_recon_act_hold, { dest: profile.destShort }), sub: t.con_recon_act_hold_sub, icon: 'ph ph-chat-circle-text', t: 'neutral' as const, action: 'chase' as const },
+  ]
 
   return (
     <>
-      <button type="button" className="btn-back" onClick={() => go('recon')} style={{ padding: '2px 0 10px' }}>
-        <Icon name="ph ph-arrow-left" size={16} />
-        Reconciliation queue
-      </button>
+      <div style={{ fontSize: 13.5, lineHeight: 1.55, color: C.mut }}>
+        {exception.railResponse ?? t.con_recon_row_disagree}
+      </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-        <Mono
-          size={10}
-          color={C.clay}
-          style={{ letterSpacing: '.1em', border: `1px solid ${C.clayBorder}`, borderRadius: 5, padding: '3px 8px' }}
+      {exception.proposedAction && !exception.resolvedAction && (
+        <div
+          style={{
+            marginTop: 12, padding: '10px 12px', borderRadius: 9,
+            border: `1px solid ${C.ochreBorder}`, background: C.ochreBg,
+            fontSize: 12.5, color: C.ochreInk,
+          }}
         >
-          {payroll ? 'UNMATCHED DEDUCTION' : 'FAILED DEBIT'}
-        </Mono>
-        <Mono size={11.5} color={C.faint}>
-          {payroll ? 'EXC-2608-0031 · 1 of 31' : 'EXC-2608-0041 · 1 of 41'}
-        </Mono>
-      </div>
-
-      <div style={{ fontSize: 23, fontWeight: 700, letterSpacing: '-.02em', marginTop: 8, textWrap: 'balance' }}>
-        {payroll
-          ? '₦2,500 was deducted from someone we cannot identify'
-          : "₦2,500 was refused by the member's bank"}
-      </div>
-      <div style={{ fontSize: 13.5, lineHeight: 1.55, color: C.mut, marginTop: 6, maxWidth: 660 }}>
-        {payroll
-          ? 'The payroll file has a deduction under this name and service number, but nothing in our member list matches it. Until it is resolved the money sits unallocated and nobody gets credited for August.'
-          : 'The mandate is valid but the account had no funds on presentation day. Nothing has been collected for August yet, and her 60-day grace clock started the moment the debit failed.'}
-      </div>
+          <strong>{t.con_recon_proposal_ready}</strong> {exception.proposedAction.toUpperCase()} — {exception.proposedNote ?? t.con_recon_awaiting_approver}
+        </div>
+      )}
 
       <div
         style={{
-          display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(272px,1fr))',
-          gap: 12, marginTop: 20, alignItems: 'start',
+          display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))',
+          gap: 12, marginTop: 14, alignItems: 'start',
         }}
       >
-        <div style={{ padding: 17, border: `1.5px solid ${C.clayBorder}`, borderRadius: 12, background: C.white }}>
-          <Kicker size={9.5} color={C.clay}>
-            {payroll ? 'FROM THE PAYROLL FILE' : 'FROM THE BANK RESPONSE'}
-          </Kicker>
+        <Panel pad={15} style={{ border: `1.5px solid ${C.clayBorder}` }}>
+          <Kicker size={9.5} color={C.clay}>{t.con_recon_from_file}</Kicker>
           {filePanel.map((r) => (
             <div
               key={r.k}
-              style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '10px 0', borderBottom: `1px solid ${C.line7}` }}
+              style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '8px 0', borderBottom: `1px solid ${C.line7}` }}
             >
-              <span style={{ fontSize: 12.5, color: C.mut }}>{r.k}</span>
-              <Mono size={13} weight={500} color={r.alert ? C.clay : C.ink} style={{ textAlign: 'right' }}>{r.v}</Mono>
+              <span style={{ fontSize: 12, color: C.mut }}>{r.k}</span>
+              <Mono size={12.5} weight={500} color={r.alert ? C.clay : C.ink} style={{ textAlign: 'right' }}>{r.v}</Mono>
             </div>
           ))}
-          <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 11 }}>
-            {payroll
-              ? `Row 4,208 of the August return file, exactly as sent by ${profile.destShort}.`
-              : `NIBSS response code 51 against mandate ${profile.code}, returned within the hour.`}
-          </div>
-        </div>
+        </Panel>
 
-        <div style={{ padding: 17, border: `1px solid ${C.gBorder}`, borderRadius: 12, background: C.white }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-            <Kicker size={9.5} color={C.g}>
-              {payroll ? 'CLOSEST MEMBER MATCH' : 'THE MEMBER AND HER MANDATE'}
-            </Kicker>
-            <Mono
-              size={10.5}
-              color={C.g}
-              style={{ background: C.gTint, border: `1px solid ${C.gBorder}`, borderRadius: 99, padding: '2px 8px' }}
-            >
-              {payroll ? '94% LIKELY' : 'MANDATE VALID'}
-            </Mono>
-          </div>
+        <Panel pad={15} style={{ border: `1px solid ${C.gBorder}` }}>
+          <Kicker size={9.5} color={C.g}>{t.con_recon_closest_match}</Kicker>
           {memberPanel.map((r) => (
             <div
               key={r.k}
-              style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '10px 0', borderBottom: `1px solid ${C.line7}` }}
+              style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '8px 0', borderBottom: `1px solid ${C.line7}` }}
             >
-              <span style={{ fontSize: 12.5, color: C.mut }}>{r.k}</span>
+              <span style={{ fontSize: 12, color: C.mut }}>{r.k}</span>
               <Mono
-                size={13}
+                size={12.5}
                 weight={500}
                 color={r.match === null ? C.ink : r.match ? C.g : C.clay}
                 style={{ textAlign: 'right' }}
@@ -537,137 +874,317 @@ export function ConsoleException() {
               </Mono>
             </div>
           ))}
-          <div style={{ fontSize: 12, lineHeight: 1.5, color: C.mut, marginTop: 11 }}>
-            {payroll
-              ? 'Same NIN, same grade level, name spelled differently and one digit out on the service number — almost certainly a payroll typo, not a different person.'
-              : 'The mandate itself is fine, so nothing needs re-authorising. This is a timing problem: she is paid on the 30th and we presented on the 28th.'}
-          </div>
-        </div>
+          {exception.memberId && (
+            <ExceptionMemberIdentity sponsorId={sponsorId} memberId={exception.memberId} />
+          )}
+        </Panel>
       </div>
 
-      <Kicker size={9.5} style={{ marginTop: 24 }}>WHAT DO YOU WANT TO DO</Kicker>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 9 }}>
-        {actions.map((a) => {
-          const skin = tone(a.t)
-          return (
+      {isProposer && !isResolved && (
+        <>
+          <Kicker size={9.5} style={{ marginTop: 20 }}>{t.con_recon_what_do}</Kicker>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+            {actions.map((a) => {
+              const skin = tone(a.t)
+              const selected = chosen === a.action
+              const recommended = a.action === recommendedActionFor(exception.kind)
+              return (
+                <button
+                  key={a.title}
+                  type="button"
+                  className="pick"
+                  aria-pressed={selected}
+                  onClick={() => setChosen(a.action)}
+                  style={{
+                    alignItems: 'flex-start', gap: 12, padding: '12px 13px',
+                    /* Chosen is green; unchosen is neutral — including the
+                       recommended option, which carries a tag instead of a
+                       green wash, so it can never be read as already
+                       chosen. */
+                    border: `1.5px solid ${selected ? C.g : skin.bc}`,
+                    borderRadius: 11,
+                    background: selected ? C.gTint : C.white,
+                  }}
+                >
+                  <Icon name={a.icon} size={18} color={skin.ic} style={{ marginTop: 1 }} />
+                  <span style={{ flex: 1 }}>
+                    <span style={{ display: 'block', fontSize: 13.5, fontWeight: 600, color: skin.fg }}>
+                      {a.title}
+                      {recommended && !selected && (
+                        <span
+                          style={{
+                            display: 'inline-block', verticalAlign: '1px', marginLeft: 8,
+                            padding: '1px 7px', borderRadius: 999, border: `1px solid ${C.line3}`,
+                            fontSize: 10.5, fontWeight: 600, color: C.mut, letterSpacing: '.02em',
+                          }}
+                        >
+                          {t.con_recon_recommended}
+                        </span>
+                      )}
+                    </span>
+                    <span style={{ display: 'block', fontSize: 12, lineHeight: 1.45, color: C.mut, marginTop: 2 }}>{a.sub}</span>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </>
+      )}
+
+      {/* A resolver sees the proposal he is being asked to commit — not the
+          four options, which are not his to choose. */}
+      {isResolver && hasProposal && (
+        <Panel pad={15} style={{ marginTop: 16 }}>
+          <div style={{ fontSize: 13, fontWeight: 600 }}>{t.con_recon_proposed_fix}</div>
+          <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>
+            {actions.find((a) => a.action === exception.proposedAction)?.title ?? exception.proposedAction}
+            {exception.proposedNote ? ` — “${exception.proposedNote}”` : ''}
+          </div>
+          <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint, marginTop: 6 }}>
+            {fill(t.con_recon_resolve_note, {
+              match: exception.proposedAction === 'match' ? t.con_recon_resolve_match : '',
+            })}
+          </div>
+        </Panel>
+      )}
+
+      {/* No proposal, nothing to resolve: the drawer says so and offers
+          nothing the server would refuse, instead of four working-looking
+          buttons that end in a refusal. */}
+      {isResolver && !hasProposal && !isResolved && (
+        <Panel pad={15} style={{ marginTop: 16 }}>
+          <div style={{ fontSize: 13, fontWeight: 600 }}>{t.con_recon_waiting_preparer}</div>
+          <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>
+            {t.con_recon_waiting_body}
+          </div>
+          <div style={{ display: 'flex', gap: 9, marginTop: 11, flexWrap: 'wrap' }}>
             <button
-              key={a.title}
               type="button"
-              className="pick"
-              aria-pressed={chosen === a.action}
-              onClick={() => setChosen(a.action)}
+              className="btn btn-sm btn-secondary"
+              style={{ height: 42, padding: '0 16px', color: C.mut }}
+              onClick={onClose}
+            >
+              {t.con_close}
+            </button>
+          </div>
+        </Panel>
+      )}
+
+      {/* A resolved row, opened from its link: the decision is already made,
+          so no action is offered — proposing or resolving again would only
+          end in the server refusing it. */}
+      {isResolved && mayAct && (
+        <Panel pad={15} style={{ marginTop: 16 }}>
+          <div style={{ fontSize: 13, fontWeight: 600 }}>{t.con_recon_resolved_title}</div>
+          <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>
+            {actions.find((a) => a.action === exception.resolvedAction)?.title ?? exception.resolvedAction}
+            {exception.resolvedNote ? ` — “${exception.resolvedNote}”` : ''}
+            {exception.resolvedAt ? ` · ${dayFirst(exception.resolvedAt)}` : ''}
+          </div>
+          <div style={{ display: 'flex', gap: 9, marginTop: 11, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-sm btn-secondary"
+              style={{ height: 42, padding: '0 16px', color: C.mut }}
+              onClick={onClose}
+            >
+              {t.con_close}
+            </button>
+          </div>
+        </Panel>
+      )}
+
+      {!mayAct && (
+        <Panel pad={15} style={{ marginTop: 16 }}>
+          <div style={{ fontSize: 13, fontWeight: 600 }}>{t.con_recon_what_next}</div>
+          {exception.proposedAction ? (
+            <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>
+              {fill(t.con_recon_proposed_line, {
+                when: exception.proposedAt ? ` ${dayFirst(exception.proposedAt)}` : '',
+                title: actions.find((a) => a.action === exception.proposedAction)?.title ?? exception.proposedAction,
+              })}
+              {exception.proposedNote ? ` — "${exception.proposedNote}"` : ''}
+            </div>
+          ) : (
+            <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>
+              {t.con_recon_no_proposal}
+            </div>
+          )}
+          <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint, marginTop: 9 }}>
+            {t.con_recon_readonly_note}
+          </div>
+          <div style={{ display: 'flex', gap: 9, marginTop: 11, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-sm btn-secondary"
+              style={{ height: 42, padding: '0 16px', color: C.mut }}
+              onClick={onClose}
+            >
+              {t.con_close}
+            </button>
+          </div>
+        </Panel>
+      )}
+
+      {((isProposer && !isResolved) || (isResolver && hasProposal)) && (
+        <Panel pad={15} style={{ marginTop: 14 }}>
+          <div style={{ fontSize: 13, fontWeight: 600 }}>
+            {t.con_recon_why} <span style={{ fontWeight: 400, color: C.faint }}>{t.con_recon_why_note}</span>
+          </div>
+          <textarea
+            rows={2}
+            aria-label={t.con_recon_why}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder={t.con_recon_why_ph}
+            style={{ ...inputStyle, marginTop: 8, lineHeight: 1.5, color: C.ink, resize: 'vertical' }}
+          />
+          <div style={{ display: 'flex', gap: 9, marginTop: 11, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-sm btn-secondary"
+              style={{ height: 42, padding: '0 16px', color: C.mut }}
+              onClick={onClose}
+            >
+              {t.con_close}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              style={{ height: 42, padding: '0 18px' }}
+              disabled={submitDisabled}
+              title={submitDisabledReason}
+              onClick={submit}
+            >
+              {pending ? t.benes_saving : isResolver ? t.con_recon_resolve_next : t.con_recon_send_approval}
+            </button>
+          </div>
+          {submitDisabled && submitDisabledReason && submitDisabledReason !== t.benes_saving && (
+            <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.mut, marginTop: 9 }}>
+              {submitDisabledReason}
+            </div>
+          )}
+
+          {done && (
+            <div
+              role="status"
               style={{
-                alignItems: 'flex-start', gap: 12, padding: '14px 15px',
-                // The chosen one is outlined rather than merely tinted: this is
-                // a record of a decision someone is accountable for, and which
-                // one they picked must be legible at a glance before they
-                // write the note that goes on the audit trail.
-                border: `1.5px solid ${
-                  chosen === a.action ? C.g : a.t === 'green' ? C.gBorder3 : skin.bc
-                }`,
-                borderRadius: 11,
-                background: chosen === a.action || a.t === 'green' ? C.gTint : C.white,
+                display: 'flex', alignItems: 'flex-start', gap: 9, marginTop: 11, padding: '11px 12px',
+                border: `1px solid ${C.gBorder}`, borderRadius: 10, background: C.gTint,
               }}
             >
-              <Icon name={a.icon} size={19} color={skin.ic} style={{ marginTop: 1 }} />
-              <span style={{ flex: 1 }}>
-                <span style={{ display: 'block', fontSize: 14, fontWeight: 600, color: skin.fg }}>{a.title}</span>
-                <span style={{ display: 'block', fontSize: 12.5, lineHeight: 1.45, color: C.mut, marginTop: 2 }}>{a.sub}</span>
+              <Icon name="ph-fill ph-check-circle" size={16} color={C.g} />
+              <span style={{ fontSize: 13, lineHeight: 1.45, color: C.gInk }}>
+                {isResolver
+                  ? t.con_recon_resolved_msg
+                  : t.con_recon_sent_msg}
               </span>
-            </button>
-          )
-        })}
+            </div>
+          )}
+          {failure && (
+            <div
+              role="alert"
+              style={{
+                display: 'flex', alignItems: 'flex-start', gap: 9, marginTop: 11, padding: '11px 12px',
+                border: `1px solid ${C.clayBorder2}`, borderRadius: 10, background: C.clayBg,
+              }}
+            >
+              <Icon name="ph-fill ph-warning-circle" size={16} color={C.clay} />
+              <span style={{ fontSize: 13, lineHeight: 1.45, color: C.clayInk }}>
+                {friendly(failure, t.con_recon_save_fail)}
+              </span>
+            </div>
+          )}
+          {isProposer && (
+            <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint, marginTop: 9 }}>
+              {t.con_recon_proposer_note}
+            </div>
+          )}
+        </Panel>
+      )}
+    </>
+  )
+}
+
+/**
+ * Permalink route for a single exception (`/console/reconciliation/exceptions/:id`).
+ *
+ * Reads the one exception, across every cycle of the MDA: the reference in
+ * the address bar is the member's CSP id, and the exception may sit in an
+ * earlier cycle than the latest one. A reference that matches nothing says so,
+ * rather than a blank heading — the page used to read the latest cycle's
+ * reconciliation and fall back to its first unresolved row, which showed the
+ * wrong exception when it showed anything at all.
+ */
+export function ConsoleException() {
+  const t = useT()
+  const { activeSponsorId, go } = useConsole()
+  const { pathname } = useLocation()
+  const record = decodeURIComponent(pathname.split('/').filter(Boolean).pop() ?? '')
+  const detailQuery = useExceptionDetail(activeSponsorId, record)
+  const { data: detail, failed } = useLive(detailQuery)
+  const notFound = detailQuery.error instanceof ApiError && detailQuery.error.status === 404
+
+  if (!detail) {
+    return (
+      <>
+        <button type="button" className="btn-back" onClick={() => go('recon')} style={{ padding: '2px 0 10px' }}>
+          <Icon name="ph ph-arrow-left" size={16} />
+          {t.con_recon_queue_back}
+        </button>
+        {notFound ? (
+          <>
+            <PageTitle>{t.con_recon_not_found}</PageTitle>
+            <PageSub>
+              {fill(t.con_recon_not_found_body, { ref: record })}
+            </PageSub>
+          </>
+        ) : (
+          <>
+            <PageTitle>{t.con_nav_recon}</PageTitle>
+            {failed ? <NotLive what={t.sh_notlive_what_exception} /> : <PageSub><LoadingLine /></PageSub>}
+          </>
+        )}
+      </>
+    )
+  }
+
+  const exception = detail.exception
+
+  return (
+    <>
+      <button type="button" className="btn-back" onClick={() => go('recon')} style={{ padding: '2px 0 10px' }}>
+        <Icon name="ph ph-arrow-left" size={16} />
+        {t.con_recon_queue_back}
+      </button>
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <Mono
+          size={10}
+          color={C.clay}
+          style={{ letterSpacing: '.1em', border: `1px solid ${C.clayBorder}`, borderRadius: 5, padding: '3px 8px' }}
+        >
+          {kindOf(t, exception.kind).label.toUpperCase()}
+        </Mono>
+        <Mono size={11.5} color={C.faint}>
+          {exception.id} · {periodLabel(detail.period)}
+        </Mono>
       </div>
 
-      {/* Whatever is decided, the reason is kept — this is the audit trail the
-          whole product is sold on. */}
-      <Panel pad={16} style={{ marginTop: 16, padding: '15px 16px' }}>
-        <div style={{ fontSize: 13, fontWeight: 600 }}>
-          Why did this happen? <span style={{ fontWeight: 400, color: C.faint }}>(kept on the audit trail)</span>
-        </div>
-        <textarea
-          rows={2}
-          aria-label="Why did this happen?"
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          placeholder={
-            payroll
-              ? 'e.g. name corrected on payroll in July, our record not updated'
-              : 'e.g. member says salary now lands on the 30th'
-          }
-          style={{
-            width: '100%', boxSizing: 'border-box', marginTop: 9, padding: '11px 12px',
-            border: `1px solid ${C.line3}`, borderRadius: 9, background: '#FDFDFB',
-            fontSize: 13, lineHeight: 1.5, color: C.ink, resize: 'vertical', fontFamily: 'inherit',
-          }}
-        />
-        <div style={{ display: 'flex', gap: 9, marginTop: 11, flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className="btn btn-sm btn-secondary"
-            style={{ height: 44, padding: '0 18px', color: C.mut }}
-            onClick={() => go('recon')}
-          >
-            Skip for now
-          </button>
-          <button
-            type="button"
-            className="btn btn-sm btn-primary"
-            style={{ height: 44, padding: '0 20px' }}
-            /* A note is required, not encouraged. The server enforces it too,
-               but being told after the fact that the reason was too short means
-               retyping it — and this is the field the audit trail is made of. */
-            disabled={(!mayResolve && !mayPropose) || pending || note.trim().length < 4}
-            title={note.trim().length < 4 ? 'Say why first — it is kept on the audit trail.' : undefined}
-            onClick={submit}
-          >
-            {pending ? 'Saving…' : mayResolve ? 'Resolve and go to next' : 'Send for approval'}
-          </button>
-        </div>
+      <div style={{ fontSize: 23, fontWeight: 700, letterSpacing: '-.02em', marginTop: 8, textWrap: 'balance' }}>
+        {`${naira(exception.receivedMinor)} — ${kindOf(t, exception.kind).label}`}
+      </div>
 
-        {done && (
-          <div
-            role="status"
-            style={{
-              display: 'flex', alignItems: 'flex-start', gap: 9, marginTop: 11, padding: '11px 12px',
-              border: `1px solid ${C.gBorder}`, borderRadius: 10, background: C.gTint,
-            }}
-          >
-            <Icon name="ph-fill ph-check-circle" size={16} color={C.g} />
-            <span style={{ fontSize: 13, lineHeight: 1.45, color: C.gInk }}>
-              {mayResolve
-                ? 'Resolved. The member is being told.'
-                : 'Sent. An approver sees it in their queue — it cannot be signed off by you.'}
-            </span>
-          </div>
-        )}
-        {failure && (
-          <div
-            role="alert"
-            style={{
-              display: 'flex', alignItems: 'flex-start', gap: 9, marginTop: 11, padding: '11px 12px',
-              border: `1px solid ${C.clayBorder2}`, borderRadius: 10, background: C.clayBg,
-            }}
-          >
-            <Icon name="ph-fill ph-warning-circle" size={16} color={C.clay} />
-            {/* Verbatim. "An exception cannot be resolved by the person who
-                proposed it" is the control explaining itself; a generic
-                apology teaches an officer that the console is flaky. */}
-            <span style={{ fontSize: 13, lineHeight: 1.45, color: C.clayInk }}>
-              {friendly(failure, 'That could not be saved.')}
-            </span>
-          </div>
-        )}
-        {/* Greyed out with the reason, not hidden. A preparer who cannot find
-            the button assumes the console is broken; one who is told an approver
-            has to sign it off has learned how the control works. */}
-        {!mayResolve && mayPropose && (
-          <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint, marginTop: 9 }}>
-            Resolving an exception is an approver's decision, and it cannot be the
-            same person who proposed it. Yours goes to the approver's queue.
-          </div>
-        )}
-      </Panel>
+      <div style={{ marginTop: 12 }}>
+        <ExceptionDetailBody
+          key={exception.id}
+          sponsorId={activeSponsorId}
+          cyclePeriod={detail.period}
+          exception={exception}
+          onClose={() => go('recon')}
+          onDone={() => go('recon')}
+        />
+      </div>
     </>
   )
 }

@@ -75,8 +75,10 @@ redis:
   host: ""
   port: 6379
 
-keycloak:
-  # Console identity. The realm is managed as config in its own repository.
+authServer:
+  # Console identity: the Spring Authorization Server that issues console
+  # tokens. Empty means console sign-in is off and only member tokens are
+  # accepted.
   issuerUri: ""
 
 ingress:

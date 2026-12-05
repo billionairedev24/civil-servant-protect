@@ -7,12 +7,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
-import ng.csp.api.auth.Permission;
-import ng.csp.api.auth.Role;
-import ng.csp.api.auth.SessionUser;
+import ng.csp.api.identity.Permission;
+import ng.csp.api.identity.Role;
+import ng.csp.api.identity.SessionUser;
 import ng.csp.api.config.RlsScope;
-import ng.csp.api.claim.ClaimService;
-import ng.csp.api.sponsor.SponsorService;
+import ng.csp.api.benefit.api.BenefitCaseService;
+import ng.csp.api.sponsor.api.SponsorService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -38,7 +38,7 @@ import org.springframework.test.context.ActiveProfiles;
 class SeparationOfDutiesTest {
 
   @Autowired SponsorService sponsors;
-  @Autowired ClaimService claims;
+  @Autowired BenefitCaseService cases;
   @Autowired JdbcClient db;
 
   private UUID sponsorId;
@@ -50,29 +50,30 @@ class SeparationOfDutiesTest {
   private SessionUser approver;
   private SessionUser viewer;
   private SessionUser operations;
-  private int nextClaim = 1000;
+  private int nextCase = 1000;
 
   @BeforeEach
   void seed() {
     RlsScope.set(RlsScope.system());
     for (var table :
-        List.of("integration_calls", "audit_log", "reconciliation_exceptions", "schedule_batches", "claim_documents",
-            "claim_stages", "claims", "beneficiary_events", "beneficiaries", "dependants",
-            "contributions", "collection_cycles", "devices", "users", "members", "sponsors")) {
+        List.of("integration_calls", "audit_log", "reconciliation_exceptions", "schedule_batches", "benefit_case_documents",
+            "benefit_case_stages", "benefit_cases", "beneficiary_events", "beneficiaries", "dependants",
+            "contributions", "collection_cycles", "users", "members", "sponsors")) {
       db.sql("TRUNCATE TABLE " + table + " CASCADE").update();
     }
 
     sponsorId = sponsor("federal", "Fed. Min. of Education", "CSP-114");
-    otherSponsorId = sponsor("state", "Lagos State Head of Service", "CSP-LA-07");
+    otherSponsorId = sponsor("federal", "Federal Ministry of Works", "CSP-207");
 
     memberId =
         db.sql(
                 """
                 INSERT INTO members
                   (csp_id, sponsor_id, service_no, full_name, display_name, date_of_birth,
-                   msisdn, tier, in_force_since)
+                   msisdn, tier, member_since, status, enrolled_at, mda)
                 VALUES ('CSP-114-88214', :s, '4471208', 'Adaeze Nkiru Okafor', 'Adaeze Okafor',
-                        DATE '1987-11-04', '+2348030000214', 'standard', DATE '2025-08-01')
+                        DATE '1987-11-04', '+2348030000214', 'standard', DATE '2025-08-01',
+                        'enrolled', DATE '2025-08-01', 'Fed. Min. of Education')
                 RETURNING id
                 """)
             .param("s", sponsorId)
@@ -91,8 +92,8 @@ class SeparationOfDutiesTest {
     cycleId =
         db.sql(
                 """
-                INSERT INTO collection_cycles (sponsor_id, period, state, rail_ref)
-                VALUES (:s, :p, 'reconciling', 'CSP-114/09') RETURNING id
+                INSERT INTO collection_cycles (sponsor_id, period, state, rail_ref, returned_at)
+                VALUES (:s, :p, 'reconciling', 'CSP-114/09', now()) RETURNING id
                 """)
             .param("s", sponsorId).param("p", period)
             .query(UUID.class)
@@ -108,6 +109,23 @@ class SeparationOfDutiesTest {
             .param("c", cycleId).param("m", memberId)
             .query(UUID.class)
             .single();
+
+    // The seeded month is one whose return arrived and whose deduction batch
+    // was reconciled — the state the close gate requires. Without it the
+    // happy-path close below would be refused for the wrong reason.
+    db.sql(
+            """
+            INSERT INTO payroll_batches
+              (cycle_id, batch_type, payroll_month, mda, line_count,
+               total_amount_minor, hash_total, status, created_by, authorised_by, submitted_at)
+            VALUES (:c, 'deduction', :p, 'Fed. Min. of Education', 1,
+                    250000, 'seed', 'reconciled', :maker, :checker, now())
+            """)
+        .param("c", cycleId)
+        .param("p", period)
+        .param("maker", preparer.userId())
+        .param("checker", approver.userId())
+        .update();
   }
 
   @AfterEach
@@ -154,6 +172,8 @@ class SeparationOfDutiesTest {
     assertThat(viewer.role().can(Permission.EXCEPTION_PROPOSE)).isFalse();
     assertThat(viewer.role().can(Permission.EXCEPTION_RESOLVE)).isFalse();
     assertThat(viewer.role().can(Permission.CYCLE_CLOSE)).isFalse();
+    assertThat(viewer.role().can(Permission.BATCH_BUILD)).isFalse();
+    assertThat(viewer.role().can(Permission.BATCH_AUTHORISE)).isFalse();
   }
 
   @Test
@@ -165,6 +185,7 @@ class SeparationOfDutiesTest {
     // Otherwise one account is both halves of the two-person rule.
     assertThat(admin.can(Permission.EXCEPTION_RESOLVE)).isFalse();
     assertThat(admin.can(Permission.CYCLE_CLOSE)).isFalse();
+    assertThat(admin.can(Permission.BATCH_AUTHORISE)).isFalse();
   }
 
   @Test
@@ -185,6 +206,45 @@ class SeparationOfDutiesTest {
   void openExceptionsBlockTheCycle() {
     assertThatThrownBy(() -> sponsors.closeCycle(approver, cycleId, sponsorId))
         .hasMessageContaining("need a decision");
+  }
+
+  @Test
+  @DisplayName("a cycle cannot close before the return file has arrived")
+  void closeRequiresTheReturnFile() {
+    var sentCycle =
+        db.sql(
+                """
+                INSERT INTO collection_cycles (sponsor_id, period, state, rail_ref)
+                VALUES (:s, :p, 'sent', 'CSP-114/10') RETURNING id
+                """)
+            .param("s", sponsorId)
+            .param("p", LocalDate.now().withDayOfMonth(1).plusMonths(1))
+            .query(UUID.class)
+            .single();
+
+    // Zero exceptions, freshly sent — the exact cycle the old code would
+    // have closed with nothing behind it.
+    assertThatThrownBy(() -> sponsors.closeCycle(approver, sentCycle, sponsorId))
+        .hasMessageContaining("return file");
+  }
+
+  @Test
+  @DisplayName("a cycle cannot close while its batch is not reconciled")
+  void closeRequiresAReconciledBatch() {
+    var returnedCycle =
+        db.sql(
+                """
+                INSERT INTO collection_cycles (sponsor_id, period, state, rail_ref, returned_at)
+                VALUES (:s, :p, 'reconciling', 'CSP-114/11', now()) RETURNING id
+                """)
+            .param("s", sponsorId)
+            .param("p", LocalDate.now().withDayOfMonth(1).plusMonths(2))
+            .query(UUID.class)
+            .single();
+
+    // The return arrived, but no deduction batch was reconciled for it.
+    assertThatThrownBy(() -> sponsors.closeCycle(approver, returnedCycle, sponsorId))
+        .hasMessageContaining("not been reconciled");
   }
 
   // ── Scope ──────────────────────────────────────────────────────────────────
@@ -395,15 +455,15 @@ class SeparationOfDutiesTest {
         .single();
   }
 
-  // ── Paying a claim ─────────────────────────────────────────────────────────
+  // ── Paying a benefit case ─────────────────────────────────────────────────────────
 
   @Test
-  @DisplayName("a claim that has not been assessed cannot be paid")
-  void unassessedClaimCannotBePaid() {
-    var ref = openApprovableClaim("assessing");
+  @DisplayName("a benefit case that has not been decided cannot be paid")
+  void undecidedCaseCannotBePaid() {
+    var ref = openApprovableCase("verifying");
 
-    assertThatThrownBy(() -> claims.pay(operations, ref, "058", "0123456789"))
-        .hasMessageContaining("Only an approved claim can be paid");
+    assertThatThrownBy(() -> cases.pay(operations, ref, "058", "0123456789"))
+        .hasMessageContaining("Only an approved benefit case can be paid");
 
     // And nothing went out. An instruction that was refused must leave no
     // record of having been sent, or the replay log stops meaning anything.
@@ -411,48 +471,48 @@ class SeparationOfDutiesTest {
   }
 
   @Test
-  @DisplayName("the assessor who approved a claim cannot also send the money")
-  void payerIsNotAssessor() {
-    var ref = openApprovableClaim("approved");
-    db.sql("UPDATE claims SET assessor_user_id = :u WHERE claim_ref = :ref")
+  @DisplayName("the benefit officer who approved a benefit case cannot also send the money")
+  void payerIsNotDecider() {
+    var ref = openApprovableCase("approved");
+    db.sql("UPDATE benefit_cases SET decided_by = :u WHERE case_ref = :ref")
         .param("u", operations.userId()).param("ref", ref)
         .update();
 
-    assertThatThrownBy(() -> claims.pay(operations, ref, "058", "0123456789"))
-        .hasMessageContaining("You assessed this claim");
+    assertThatThrownBy(() -> cases.pay(operations, ref, "058", "0123456789"))
+        .hasMessageContaining("You decided this benefit case");
   }
 
   @Test
-  @DisplayName("the database refuses a paid claim whose payer is its assessor, whatever the service did")
-  void payerIsNotAssessorInTheDatabaseToo() {
-    var ref = openApprovableClaim("approved");
+  @DisplayName("the database refuses a paid case whose payer is its decider, whatever the service did")
+  void payerIsNotDeciderInTheDatabaseToo() {
+    var ref = openApprovableCase("approved");
     assertThatThrownBy(
             () ->
                 db.sql(
                         """
-                        UPDATE claims
-                           SET assessor_user_id = :u, paid_by = :u, paid_at = now(),
+                        UPDATE benefit_cases
+                           SET decided_by = :u, paid_by = :u, paid_at = now(),
                                payout_session_id = 'x', payout_account_number = '0123456789'
-                         WHERE claim_ref = :ref
+                         WHERE case_ref = :ref
                         """)
                     .param("u", operations.userId()).param("ref", ref)
                     .update())
-        .hasMessageContaining("payer_is_not_assessor");
+        .hasMessageContaining("payer_is_not_decider");
   }
 
   @Test
   @DisplayName("paying works, records the bank's name for the account, and cannot be repeated")
   void payingIsIdempotent() {
-    var ref = openApprovableClaim("approved");
+    var ref = openApprovableCase("approved");
 
-    var paid = claims.pay(operations, ref, "058", "0123456789");
-    assertThat(paid.state()).isEqualTo("paid");
+    var paid = cases.pay(operations, ref, "058", "0123456789");
+    assertThat(paid.status()).isEqualTo("paid");
     assertThat(paid.sessionId()).isNotBlank();
     // The name stored is the one the bank returned, not the one supplied —
     // that is what catches a transposed digit.
     assertThat(paid.accountName()).isEqualTo("STUB ACCOUNT HOLDER");
 
-    assertThatThrownBy(() -> claims.pay(operations, ref, "058", "0123456789"))
+    assertThatThrownBy(() -> cases.pay(operations, ref, "058", "0123456789"))
         .hasMessageContaining("already been paid");
 
     // One transfer instruction, not two.
@@ -462,8 +522,8 @@ class SeparationOfDutiesTest {
   @Test
   @DisplayName("the replay log keeps the account's last four and never the whole number")
   void replayLogIsRedacted() {
-    var ref = openApprovableClaim("approved");
-    claims.pay(operations, ref, "058", "0123456789");
+    var ref = openApprovableCase("approved");
+    cases.pay(operations, ref, "058", "0123456789");
 
     var request =
         db.sql(
@@ -478,16 +538,16 @@ class SeparationOfDutiesTest {
     assertThat(request).contains("••••6789").doesNotContain("0123456789");
   }
 
-  private String openApprovableClaim(String state) {
-    // The schema pins the shape of a claim reference — CLM-yyyy-nnnn — so the
+  private String openApprovableCase(String status) {
+    // The schema pins the shape of a case reference — BEN-yyyy-nnnn — so the
     // test has to mint a real one rather than an obviously-fake string.
-    var ref = "CLM-2026-%04d".formatted(nextClaim++);
+    var ref = "BEN-2026-%04d".formatted(nextCase++);
     db.sql(
             """
-            INSERT INTO claims (claim_ref, member_id, type, state, amount_minor)
-            VALUES (:ref, :m, 'death', CAST(:s AS claim_state), 500000000)
+            INSERT INTO benefit_cases (case_ref, member_id, status, amount_minor)
+            VALUES (:ref, :m, CAST(:s AS benefit_case_status), 500000000)
             """)
-        .param("ref", ref).param("m", memberId).param("s", state)
+        .param("ref", ref).param("m", memberId).param("s", status)
         .update();
     return ref;
   }
@@ -584,28 +644,28 @@ class SeparationOfDutiesTest {
   }
 
   @Test
-  @DisplayName("a sponsor sees that a claim exists on their member, and none of what it says")
-  void sponsorSeesTheClaimAndNotItsContents() {
-    var ref = "CLM-2026-7001";
+  @DisplayName("a sponsor sees that a benefit case exists on their member, and none of what it says")
+  void sponsorSeesTheCaseAndNotItsContents() {
+    var ref = "BEN-2026-7001";
     db.sql(
             """
-            INSERT INTO claims (claim_ref, member_id, type, state, amount_minor)
-            VALUES (:ref, :m, 'death', 'assessing', 500000000)
+            INSERT INTO benefit_cases (case_ref, member_id, status, amount_minor)
+            VALUES (:ref, :m, 'verifying', 500000000)
             """)
         .param("ref", ref).param("m", memberId)
         .update();
 
     RlsScope.set(RlsScope.forSponsor(sponsorId));
 
-    var seen = claims.forSponsor(sponsorId);
-    assertThat(seen.claims()).hasSize(1);
-    assertThat(seen.claims().getFirst().ref()).isEqualTo(ref);
-    // The record carries no amount at all — see SponsorClaim. What a family is
-    // paid is between them and the insurer.
+    var seen = cases.forSponsor(sponsorId);
+    assertThat(seen.cases()).hasSize(1);
+    assertThat(seen.cases().getFirst().ref()).isEqualTo(ref);
+    // The record carries no amount at all — see SponsorCase. What a family is
+    // paid is between them and the Benefit Fund.
 
-    // And the claim itself is still closed to them.
+    // And the benefit case itself is still closed to them.
     var rows =
-        db.sql("SELECT count(*)::int FROM claims WHERE claim_ref = :ref")
+        db.sql("SELECT count(*)::int FROM benefit_cases WHERE case_ref = :ref")
             .param("ref", ref)
             .query(Integer.class)
             .single();
@@ -613,16 +673,17 @@ class SeparationOfDutiesTest {
   }
 
   @Test
-  @DisplayName("the projection does not carry another sponsor's claims")
+  @DisplayName("the projection does not carry another sponsor's benefit cases")
   void projectionIsScopedByRail() {
     var otherMember =
         db.sql(
                 """
                 INSERT INTO members
                   (csp_id, sponsor_id, service_no, full_name, display_name, date_of_birth,
-                   msisdn, tier, in_force_since)
+                   msisdn, tier, member_since, status, enrolled_at, mda)
                 VALUES ('CSP-115-00001', :s, '9990001', 'Other Person', 'Other Person',
-                        DATE '1990-01-01', '+2348039990001', 'basic', DATE '2025-08-01')
+                        DATE '1990-01-01', '+2348039990001', 'basic', DATE '2025-08-01',
+                        'enrolled', DATE '2025-08-01', 'Lagos State Head of Service')
                 RETURNING id
                 """)
             .param("s", otherSponsorId)
@@ -631,14 +692,14 @@ class SeparationOfDutiesTest {
 
     db.sql(
             """
-            INSERT INTO claims (claim_ref, member_id, type, state, amount_minor)
-            VALUES ('CLM-2026-7002', :m, 'death', 'assessing', 500000000)
+            INSERT INTO benefit_cases (case_ref, member_id, status, amount_minor)
+            VALUES ('BEN-2026-7002', :m, 'verifying', 500000000)
             """)
         .param("m", otherMember)
         .update();
 
     RlsScope.set(RlsScope.forSponsor(sponsorId));
-    assertThat(claims.forSponsor(otherSponsorId).claims()).isEmpty();
+    assertThat(cases.forSponsor(otherSponsorId).cases()).isEmpty();
   }
 
   private String proposedAction() {

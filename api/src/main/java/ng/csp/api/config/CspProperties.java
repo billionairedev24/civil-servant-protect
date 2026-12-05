@@ -1,5 +1,6 @@
 package ng.csp.api.config;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -22,8 +23,7 @@ public record CspProperties(
     @NotBlank
         @Size(min = 32, message = "csp.jwt-secret must be at least 32 characters")
         String jwtSecret,
-    Duration accessTokenTtl,
-    Duration refreshTokenTtl,
+    Duration verificationSessionTtl,
     List<String> corsOrigins,
     /**
      * Issuer for the tokens this service mints.
@@ -35,17 +35,22 @@ public record CspProperties(
     String tokenIssuer,
     Integrations integrations,
     Evidence evidence,
-    Otp otp) {
+    @Valid Otp otp) {
 
   public CspProperties {
-    accessTokenTtl = accessTokenTtl == null ? Duration.ofMinutes(20) : accessTokenTtl;
-    refreshTokenTtl = refreshTokenTtl == null ? Duration.ofHours(8) : refreshTokenTtl;
+    // A member verification session (Appendix B.1): minutes, bound to one
+    // member, no refresh token. Ten minutes is long enough to read the
+    // consent screen and short enough that a phone left on a desk stops
+    // being a session on its own.
+    verificationSessionTtl =
+        verificationSessionTtl == null ? Duration.ofMinutes(10) : verificationSessionTtl;
     corsOrigins =
         corsOrigins == null || corsOrigins.isEmpty()
             ? List.of("http://localhost:[*]", "http://127.0.0.1:[*]")
             : corsOrigins;
     tokenIssuer = tokenIssuer == null || tokenIssuer.isBlank() ? "https://member-auth.csp.local" : tokenIssuer;
-    integrations = integrations == null ? new Integrations("stub", null, null, null, null) : integrations;
+    integrations =
+        integrations == null ? new Integrations("mock", null, null, null, null, null) : integrations;
     evidence =
         evidence == null
             ? new Evidence("local", null, null, null, null, null, null, null)
@@ -54,17 +59,25 @@ public record CspProperties(
   }
 
   /**
-   * Where the four external systems live, and whether we are really calling them.
+   * Where the external systems live, and whether we are really calling them.
    *
-   * <p>{@code stub} is the default because a working checkout should be a working system: a
-   * developer with Postgres and Redis can enrol, sign in and pay a claim without an account at an
-   * SMS aggregator. It is refused under the {@code prod} profile — see {@link
+   * <p>{@code mock} is the default because a working checkout should be a working system: a
+   * developer with Postgres and Redis can enrol, verify and pay a benefit case without an account at an
+   * SMS aggregator — and the demo runs against the CSV files in {@code demo/fixtures/}, so what
+   * it shows is the demo's own data. {@code stub} answers from rules instead of files, and is
+   * what the tests use. Both are refused under the {@code prod} profile — see {@link
    * ProductionSafetyCheck} — because a production deploy that silently stops sending SMS is a
    * scheme whose members are never told anything.
+   *
+   * @param fixturesDir where the mock adapters read the demo CSV files from. Blank means the
+   *     checkout layout decides — see MockIntegrations.
    */
   public record Integrations(
-      @Pattern(regexp = "stub|http", message = "csp.integrations.mode is 'stub' or 'http'")
+      @Pattern(
+              regexp = "stub|http|mock",
+              message = "csp.integrations.mode is 'stub', 'http' or 'mock'")
           String mode,
+      String fixturesDir,
       String nimcUrl,
       String commsUrl,
       String commsSender,
@@ -77,7 +90,7 @@ public record CspProperties(
   /**
    * Where a death certificate is kept.
    *
-   * <p>{@code local} writes to a directory so the claim path works on a laptop with nothing
+   * <p>{@code local} writes to a directory so the benefit-case path works on a laptop with nothing
    * installed; {@code s3} is any S3-compatible store — MinIO in Abuja, Ceph, a provider's own —
    * because the spec's hosting argument is that this can move, and code written against one vendor's
    * API cannot. {@code local} is refused under the prod profile: see {@link ProductionSafetyCheck}.
@@ -132,9 +145,19 @@ public record CspProperties(
      * six-digit pattern — so the context would not start at all — and if it got
      * past that, `fixedCode != null` would read an unset variable as a pinned
      * code and refuse a perfectly good production deploy.
+     *
+     * <p>The literal string {@code "#{null}"} means unset too: it is what a
+     * {@code ${OTP_FIXED_CODE:#{null}}} placeholder default resolves to, and
+     * it once reached here and was minted as a code no member could ever type
+     * — the outbox read "Your Civil Servant Protect code is #{null}". Treat
+     * it as unset here so a stale default can never do that again, even
+     * though application.yml now defaults to empty.
      */
     public Otp {
-      fixedCode = fixedCode == null || fixedCode.isBlank() ? null : fixedCode;
+      fixedCode =
+          fixedCode == null || fixedCode.isBlank() || "#{null}".equals(fixedCode.trim())
+              ? null
+              : fixedCode;
       store = store == null || store.isBlank() ? "memory" : store;
     }
 

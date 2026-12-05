@@ -6,8 +6,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import ng.csp.api.identity.Role;
+import ng.csp.api.identity.SessionUser;
 import ng.csp.api.config.RlsScope;
-import ng.csp.api.enrolment.EnrolmentService;
+import ng.csp.api.domain.Nin;
+import ng.csp.api.enrolment.api.EnrolmentService;
+import ng.csp.api.enrolment.api.JoiningService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -18,21 +22,27 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 
 /**
- * Putting somebody on the scheme.
+ * Putting somebody on the scheme — on the back of their consent.
  *
- * <p>Back-office work: the sponsor holds these people's details already, so an HR officer enrols
- * them and the member is told by SMS. There is no self-service path and these tests are the record
- * of that — everything here is scoped to a sponsor.
+ * <p>There is no back-office enrolment any more: an officer cannot type a name
+ * and a NIN and produce a member. Joining is an invitation (a roster row),
+ * the five-step flow in {@link JoiningService}, and enrolment on the back of
+ * the consent record that flow produces. These tests are the record of that:
+ * enrolment without a consent record is refused, a consent authorises one
+ * mandate, and the member is enrolled from invited — never created here.
  *
- * <p>The stub NIMC rejects a NIN ending in zero, which is how the "no such person" branch stays
- * reachable without inventing a second stub. An enrolment flow whose failure path has never run is
- * a failure path nobody has seen.
+ * <p>The NIN check lives in the joining flow, not here: the stub NIMC rejects
+ * a NIN ending in zero, which is how the "no such person" branch stays
+ * reachable without inventing a second stub. An enrolment flow whose failure
+ * path has never run is a failure path nobody has seen.
  */
 @SpringBootTest
 @ActiveProfiles("test")
 class EnrolmentTest {
 
   @Autowired EnrolmentService enrolment;
+  @Autowired JoiningService joining;
+  @Autowired Nin nin;
   @Autowired JdbcClient db;
 
   private UUID sponsorId;
@@ -65,7 +75,7 @@ class EnrolmentTest {
   }
 
   @Test
-  @DisplayName("enrolling creates a member, an account to sign in with, and cover from next month")
+  @DisplayName("enrolling creates a mandate on the back of a consent, and cover from next month")
   void enrollingMakesAMember() {
     var enrolled = enrol("22233344455", "Ngozi Chidinma Bello", "+2348031234567");
 
@@ -74,38 +84,137 @@ class EnrolmentTest {
     // Not today. The first deduction comes off the next payroll run, and cover
     // that began before anybody paid for it is a claim window the record cannot
     // account for.
-    assertThat(enrolled.inForceSince()).isEqualTo(LocalDate.now().withDayOfMonth(1).plusMonths(1));
+    assertThat(enrolled.memberSince()).isEqualTo(LocalDate.now().withDayOfMonth(1).plusMonths(1));
 
-    // A member's only credential is their phone number, so the account and the
-    // member row are made together or not at all.
-    var account =
-        db.sql("SELECT count(*)::int FROM users WHERE msisdn = :m AND member_id = :id")
-            .param("m", "+2348031234567")
+    var status =
+        db.sql("SELECT status::text FROM members WHERE id = :id")
             .param("id", enrolled.memberId())
-            .query(Integer.class)
+            .query(String.class)
             .single();
-    assertThat(account).isEqualTo(1);
+    assertThat(status).isEqualTo("enrolled");
+
+    // The mandate is the record of the deduction, and it names the consent
+    // that authorised it — no consent, no mandate, no deduction.
+    var mandate =
+        db.sql(
+                """
+                SELECT tier_id, status::text, authorisation_ref IS NOT NULL
+                  FROM mandates WHERE member_id = :id
+                """)
+            .param("id", enrolled.memberId())
+            .query(
+                (rs, n) ->
+                    new Object[] {rs.getString(1), rs.getString(2), rs.getBoolean(3)})
+            .single();
+    assertThat((String) mandate[0]).isEqualTo("standard");
+    assertThat((String) mandate[1]).isEqualTo("active");
+    assertThat((Boolean) mandate[2]).isTrue();
   }
 
   @Test
-  @DisplayName("the NIN is stored as a hash and a ciphertext, never in the clear")
+  @DisplayName("the NIN is stored as a hash only, never in the clear — and never recoverable")
   void ninIsNeverStoredInTheClear() {
     var enrolled = enrol("22233344455", "Ngozi Chidinma Bello", "+2348031234567");
 
     var row =
         db.sql(
                 """
-                SELECT encode(nin_hmac, 'hex') AS h, length(nin_ciphertext) AS c,
+                SELECT encode(nin_hmac, 'hex') AS h,
                        (nin_hmac::text LIKE '%22233344455%') AS leaked
                   FROM members WHERE id = :id
                 """)
             .param("id", enrolled.memberId())
-            .query((rs, n) -> new Object[] {rs.getString("h"), rs.getInt("c"), rs.getBoolean("leaked")})
+            .query((rs, n) -> new Object[] {rs.getString("h"), rs.getBoolean("leaked")})
             .single();
 
     assertThat((String) row[0]).hasSize(64);
-    assertThat((Integer) row[1]).isGreaterThan(0);
-    assertThat((Boolean) row[2]).isFalse();
+    assertThat((Boolean) row[1]).isFalse();
+  }
+
+  @Test
+  @DisplayName("enrolment without a consent record is refused")
+  void enrolmentNeedsConsent() {
+    var memberId =
+        JoiningFixture.invite(
+            db, nin, "22233344455", "Ngozi Chidinma Bello", LocalDate.of(1990, 4, 12),
+            "+2348031234567", sponsorId, "5512340", "GL 10");
+
+    assertThatThrownBy(
+            () -> enrolment.enrol(memberId, "standard", UUID.randomUUID(), List.of()))
+        .hasMessageContaining("No consent record for this enrolment");
+
+    // Nothing was made: no mandate, and the member is still just invited.
+    assertThat(db.sql("SELECT count(*)::int FROM mandates").query(Integer.class).single())
+        .isZero();
+    assertThat(
+            db.sql("SELECT status::text FROM members WHERE id = :id")
+                .param("id", memberId)
+                .query(String.class)
+                .single())
+        .isEqualTo("invited");
+  }
+
+  @Test
+  @DisplayName("a consent record names one member, and enrols nobody else")
+  void consentMustNameThisMember() {
+    var first =
+        JoiningFixture.invite(
+            db, nin, "22233344455", "Ngozi Chidinma Bello", LocalDate.of(1990, 4, 12),
+            "+2348031234567", sponsorId, "5512340", "GL 10");
+    var second =
+        JoiningFixture.invite(
+            db, nin, "22233344466", "Somebody Else Entirely", LocalDate.of(1990, 4, 12),
+            "+2348039999999", sponsorId, "5512341", "GL 10");
+    var othersConsent =
+        joining.recordConsent(second, "standard", "one_time_code", "test:joining", null);
+
+    assertThatThrownBy(
+            () -> enrolment.enrol(first, "standard", othersConsent, List.of()))
+        .hasMessageContaining("does not authorise a payroll deduction for this member");
+  }
+
+  @Test
+  @DisplayName("a consent authorises one mandate, and a second enrolment on it is refused")
+  void consentAuthorisesOneMandate() {
+    var memberId =
+        JoiningFixture.invite(
+            db, nin, "22233344455", "Ngozi Chidinma Bello", LocalDate.of(1990, 4, 12),
+            "+2348031234567", sponsorId, "5512340", "GL 10");
+    var consentId =
+        joining.recordConsent(memberId, "standard", "one_time_code", "test:joining", null);
+    enrolment.enrol(memberId, "standard", consentId, List.of());
+
+    // Back to invited, so the only thing standing between this call and a
+    // second mandate is the consent check itself. The enrolment date goes
+    // with it: the table insists enrolled and having a date go together.
+    db.sql("UPDATE members SET status = 'invited', enrolled_at = NULL WHERE id = :id")
+        .param("id", memberId)
+        .update();
+
+    assertThatThrownBy(
+            () -> enrolment.enrol(memberId, "standard", consentId, List.of()))
+        .hasMessageContaining("already authorised a mandate")
+        .hasMessageNotContaining("row-level scope");
+
+    // And the scope survived the failure: this thread can still read.
+    assertThat(db.sql("SELECT count(*)::int FROM members").query(Integer.class).single())
+        .isEqualTo(1);
+    assertThat(db.sql("SELECT count(*)::int FROM mandates").query(Integer.class).single())
+        .isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("an enrolled member cannot be enrolled again")
+  void alreadyEnrolledIsRefused() {
+    var enrolled = enrol("22233344455", "Ngozi Chidinma Bello", "+2348031234567");
+    var consentId =
+        joining.recordConsent(
+            enrolled.memberId(), "standard", "one_time_code", "test:joining", null);
+
+    assertThatThrownBy(
+            () -> enrolment.enrol(enrolled.memberId(), "standard", consentId, List.of()))
+        .hasMessageContaining("Only an invited member can be enrolled")
+        .hasMessageContaining("enrolled");
   }
 
   @Test
@@ -113,38 +222,57 @@ class EnrolmentTest {
   void oneNinIsOneMember() {
     enrol("22233344455", "Ngozi Chidinma Bello", "+2348031234567");
 
-    assertThatThrownBy(() -> enrol("22233344455", "Ngozi Chidinma Bello", "+2348039999999"))
+    // The NIN check runs before NIMC is even asked: the unique index would
+    // catch it at the end, but by then a verification has been paid for.
+    assertThatThrownBy(
+            () ->
+                enrolment.verifyIdentity(
+                    "22233344455", "Ngozi Chidinma Bello", LocalDate.of(1990, 4, 12)))
         .hasMessageContaining("already on the scheme");
+
+    // And the joining flow says the same thing: identify finds them enrolled.
+    assertThat(joining.identify("5512340").status()).isEqualTo("enrolled");
   }
 
   @Test
-  @DisplayName("a phone number belongs to one account, because it is the only credential")
-  void onePhoneNumberIsOneAccount() {
-    enrol("22233344455", "Ngozi Chidinma Bello", "+2348031234567");
-
-    assertThatThrownBy(() -> enrol("22233344466", "Somebody Else Entirely", "+2348031234567"))
-        .hasMessageContaining("already on an account");
-  }
-
-  @Test
-  @DisplayName("NIMC not knowing the NIN stops the enrolment, and writes nothing down")
-  void anUnknownNinEnrolsNobody() {
+  @DisplayName("NIMC not knowing the NIN sends the case to review, and enrols nobody")
+  void anUnknownNinGoesToReview() {
     // The stub rejects a NIN ending in zero.
-    assertThatThrownBy(() -> enrol("22233344450", "Ghost Person", "+2348031234567"))
-        .hasMessageContaining("No record at NIMC");
+    var memberId =
+        JoiningFixture.invite(
+            db, nin, "22233344450", "Ghost Person", LocalDate.of(1990, 4, 12),
+            "+2348031234567", sponsorId, "5512340", "GL 10");
 
-    var members = db.sql("SELECT count(*)::int FROM members").query(Integer.class).single();
-    assertThat(members).isZero();
+    var resolved = joining.identify("22233344450");
+
+    assertThat(resolved.needsReview()).isTrue();
+    assertThat(resolved.reviewReason()).isEqualTo("nin_not_found");
+    assertThat(
+            db.sql("SELECT status::text FROM members WHERE id = :id")
+                .param("id", memberId)
+                .query(String.class)
+                .single())
+        .isEqualTo("invited");
+    assertThat(db.sql("SELECT count(*)::int FROM mandates").query(Integer.class).single())
+        .isZero();
   }
 
   @Test
   @DisplayName("beneficiaries named at enrolment must total 100%, and nobody is half-enrolled if not")
   void sharesMustTotalOneHundred() {
+    var memberId =
+        JoiningFixture.invite(
+            db, nin, "22233344455", "Ngozi Chidinma Bello", LocalDate.of(1990, 4, 12),
+            "+2348031234567", sponsorId, "5512340", "GL 10");
+    var consentId =
+        joining.recordConsent(memberId, "standard", "one_time_code", "test:joining", null);
+
     assertThatThrownBy(
             () ->
                 enrolment.enrol(
-                    "22233344455", "Ngozi Chidinma Bello", LocalDate.of(1990, 4, 12),
-                    "+2348031234567", sponsorId, "5512340", "GL 10", "standard",
+                    memberId,
+                    "standard",
+                    consentId,
                     List.of(
                         new EnrolmentService.NewBeneficiary("Chinedu Bello", "Spouse", null, 60),
                         new EnrolmentService.NewBeneficiary("Ada Bello", "Daughter", null, 30))))
@@ -152,8 +280,14 @@ class EnrolmentTest {
 
     // The member is not left half-made. A record with cover and no payees is one
     // somebody reconciles by hand at a claim, which is the worst possible time.
-    var members = db.sql("SELECT count(*)::int FROM members").query(Integer.class).single();
-    assertThat(members).isZero();
+    assertThat(
+            db.sql("SELECT status::text FROM members WHERE id = :id")
+                .param("id", memberId)
+                .query(String.class)
+                .single())
+        .isEqualTo("invited");
+    assertThat(db.sql("SELECT count(*)::int FROM mandates").query(Integer.class).single())
+        .isZero();
   }
 
   @Test
@@ -174,68 +308,130 @@ class EnrolmentTest {
   }
 
   @Test
-  @DisplayName("a service number belongs to one person within an employer")
+  @DisplayName("a service number held by two sponsors resolves to nobody, and goes to review")
   void oneServiceNumberIsOnePerson() {
-    enrol("22233344455", "Ngozi Chidinma Bello", "+2348031234567", "5512340");
+    var otherSponsorId =
+        db.sql(
+                """
+                INSERT INTO sponsors
+                  (type, name, short_name, tag, method, rail_code, rail_label, collection_day)
+                VALUES ('federal', 'Federal Ministry of Works', 'IPPIS', 'FEDERAL',
+                        'payroll', 'CSP-207', 'IPPIS deduction code CSP-207', 26)
+                RETURNING id
+                """)
+            .query(UUID.class)
+            .single();
+    JoiningFixture.invite(
+        db, nin, "22233344455", "Ngozi Chidinma Bello", LocalDate.of(1990, 4, 12),
+        "+2348031234567", sponsorId, "5512340", "GL 10");
+    JoiningFixture.invite(
+        db, nin, "22233344466", "Somebody Else Entirely", LocalDate.of(1990, 4, 12),
+        "+2348039999999", otherSponsorId, "5512340", "GL 10");
 
     /*
-     * The unique index catches this regardless. The check exists so it is caught
-     * with a sentence rather than a duplicate-key violation — and so the failure
-     * reaches an officer as something to take back to the personnel file.
+     * The unique index cannot catch this: the same number on two sponsors is
+     * a payroll problem, not a duplicate row. The check exists so it is caught
+     * with a reason and a queue, rather than a guess at which person this is.
      */
-    assertThatThrownBy(
-            () -> enrol("22233344466", "Somebody Else Entirely", "+2348039999999", "5512340"))
-        .hasMessageContaining("5512340");
+    var resolved = joining.identify("5512340");
+    assertThat(resolved.needsReview()).isTrue();
+    assertThat(resolved.reviewReason()).isEqualTo("no_match_service_no");
   }
 
   @Test
-  @DisplayName("a failed enrolment reports what went wrong, not what went wrong afterwards")
-  void aFailureIsNotMaskedByTidyingUp() {
-    enrol("22233344455", "Ngozi Chidinma Bello", "+2348031234567", "5512340");
+  @DisplayName("a declined member can join at the next enrolment window")
+  void aDeclinedMemberCanRejoin() {
+    var memberId =
+        JoiningFixture.invite(
+            db, nin, "22233344455", "Ngozi Chidinma Bello", LocalDate.of(1990, 4, 12),
+            "+2348031234567", sponsorId, "5512340", "GL 10");
+    db.sql("UPDATE members SET status = 'declined' WHERE id = :id").param("id", memberId).update();
+    var consentId =
+        joining.recordConsent(memberId, "standard", "one_time_code", "test:joining", null);
 
-    /*
-     * Enrolment runs unscoped, so it puts the scope back when it is done. On a
-     * failure it does that on a connection whose transaction has aborted, where
-     * every statement is refused — and that refusal used to replace the real
-     * error on its way out, leaving "Could not apply the row-level scope" for a
-     * duplicate service number.
-     */
-    assertThatThrownBy(
-            () -> enrol("22233344466", "Somebody Else Entirely", "+2348039999999", "5512340"))
-        .hasMessageNotContaining("row-level scope");
+    var enrolled = enrolment.enrol(memberId, "standard", consentId, List.of());
 
-    // And the scope survived it: this thread can still read.
-    assertThat(db.sql("SELECT count(*)::int FROM members").query(Integer.class).single())
-        .isEqualTo(1);
+    assertThat(enrolled.cspId()).matches("CSP-114-\\d{5}");
+    assertThat(
+            db.sql("SELECT status::text FROM members WHERE id = :id")
+                .param("id", memberId)
+                .query(String.class)
+                .single())
+        .isEqualTo("enrolled");
   }
 
   @Test
-  @DisplayName("a list enrols what it can and names what it could not, with row numbers")
-  void aListDoesNotFailWholesale() {
-    var result =
-        enrolment.enrolAll(
-            sponsorId,
-            List.of(
-                candidate("22277700011", "Blessing Uche Umoh", "+2348036660001"),
-                // Ending in zero: NIMC has never heard of them.
-                candidate("22277700010", "Ghost Person", "+2348036660002"),
-                candidate("22277700013", "Yusuf Garba Lawal", "+2348036660003")));
+  @DisplayName("identify, code, verify, consent, enrol — the five steps, end to end")
+  void joiningEndToEnd() {
+    JoiningFixture.invite(
+        db, nin, "22233344455", "Ngozi Chidinma Bello", LocalDate.of(1990, 4, 12),
+        "+2348031234567", sponsorId, "5512340", "GL 10");
 
-    assertThat(result.submitted()).isEqualTo(3);
-    assertThat(result.enrolled()).isEqualTo(2);
-    assertThat(result.rejected()).hasSize(1);
+    var resolved = joining.identify("5512340");
+    assertThat(resolved.needsReview()).isFalse();
+    assertThat(resolved.memberId()).isNotNull();
+    assertThat(resolved.maskedPhone()).isEqualTo("+234 803 •• •• 567");
 
-    /*
-     * The row number an officer sees in their spreadsheet, allowing for the
-     * header. Two good rows out of three should enrol two people and name the
-     * third — not refuse the file, which is what one transaction would do and
-     * what sends somebody back to a spreadsheet to find the problem themselves.
-     */
-    assertThat(result.rejected().getFirst().row()).isEqualTo(3);
-    assertThat(result.rejected().getFirst().name()).isEqualTo("Ghost Person");
+    var challenge = joining.sendCode(resolved.joiningId());
+    // The test profile pins the code and echoes it: the only copy of a real
+    // code is the one in the OTP store, for five minutes.
+    assertThat(challenge.devCode()).isEqualTo("000000");
 
-    var members = db.sql("SELECT count(*)::int FROM members").query(Integer.class).single();
-    assertThat(members).isEqualTo(2);
+    var verified = joining.verifyCode(resolved.joiningId(), challenge.challengeId(), "000000");
+    assertThat(verified.accessToken()).isNotBlank();
+    assertThat(verified.memberId()).isEqualTo(resolved.memberId());
+
+    var session =
+        new SessionUser(verified.memberId(), Role.MEMBER, verified.memberId(), null, null);
+    var preview = joining.consentPreview(resolved.joiningId(), session);
+    assertThat(preview.recommendedTierId()).isEqualTo("standard");
+    assertThat(preview.tiers()).hasSize(4);
+
+    var consented = joining.consent(resolved.joiningId(), session, "standard");
+    assertThat(consented.consentRecordId()).isNotNull();
+    assertThat(consented.tierId()).isEqualTo("standard");
+
+    var enrolled =
+        joining.enrol(
+            resolved.joiningId(), session, "standard", consented.consentRecordId(), List.of());
+    assertThat(enrolled.cspId()).matches("CSP-114-\\d{5}");
+    assertThat(enrolled.mandateId()).isNotNull();
+    assertThat(
+            db.sql("SELECT status::text FROM members WHERE id = :id")
+                .param("id", enrolled.memberId())
+                .query(String.class)
+                .single())
+        .isEqualTo("enrolled");
+  }
+
+  @Test
+  @DisplayName("an enrolled member can verify again for a fresh session — consent still refuses them")
+  void anEnrolledMemberCanVerifyAgain() {
+    var enrolled = enrol("22233344455", "Ngozi Chidinma Bello", "+2348031234567");
+
+    // Identify finds them enrolled, not invited — and that is not a refusal.
+    // The verify step is the general member verification (B.1): a session
+    // lasts minutes, so a member whose session has expired has to be able to
+    // open a fresh one, or the app is unreachable after ten minutes.
+    var resolved = joining.identify("5512340");
+    assertThat(resolved.status()).isEqualTo("enrolled");
+    assertThat(resolved.needsReview()).isFalse();
+
+    var challenge = joining.sendCode(resolved.joiningId());
+    assertThat(challenge.devCode()).isEqualTo("000000");
+
+    var verified = joining.verifyCode(resolved.joiningId(), challenge.challengeId(), "000000");
+    assertThat(verified.accessToken()).isNotBlank();
+    assertThat(verified.memberId()).isEqualTo(enrolled.memberId());
+    assertThat(verified.cspId()).isEqualTo(enrolled.cspId());
+
+    // The joining steps are not general: consent still refuses somebody who
+    // is already a member, so a returning member goes straight in and never
+    // sees the consent screen.
+    var session =
+        new SessionUser(verified.memberId(), Role.MEMBER, verified.memberId(), null, null);
+    assertThatThrownBy(() -> joining.consent(resolved.joiningId(), session, "standard"))
+        .hasMessageContaining("already a member");
   }
 
   @Test
@@ -251,19 +447,14 @@ class EnrolmentTest {
     assertThat(first.cspId()).startsWith("CSP-114-");
   }
 
-  private EnrolmentService.Enrolled enrol(String nin, String name, String msisdn) {
-    return enrol(nin, name, msisdn, "5512340");
+  private EnrolmentService.Enrolled enrol(String ninRaw, String name, String msisdn) {
+    return enrol(ninRaw, name, msisdn, "5512340");
   }
 
   private EnrolmentService.Enrolled enrol(
-      String nin, String name, String msisdn, String serviceNo) {
-    return enrolment.enrol(
-        nin, name, LocalDate.of(1990, 4, 12), msisdn, sponsorId, serviceNo, "GL 10", "standard",
-        List.of());
-  }
-
-  private EnrolmentService.Candidate candidate(String nin, String name, String msisdn) {
-    return new EnrolmentService.Candidate(
-        nin, name, LocalDate.of(1990, 4, 12), msisdn, null, null, "standard", List.of());
+      String ninRaw, String name, String msisdn, String serviceNo) {
+    return JoiningFixture.enrol(
+        db, nin, joining, enrolment, ninRaw, name, LocalDate.of(1990, 4, 12), msisdn, sponsorId,
+        serviceNo, "GL 10", "standard", List.of());
   }
 }

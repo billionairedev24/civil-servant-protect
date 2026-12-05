@@ -36,6 +36,18 @@ csp:
     echo: true
     fixed-code: "000000"
     store: redis
+  auth-server:
+    # Test-only console account for AuthServerTest. The password is a test
+    # fixture, never a real credential; the subject matches the seeded user
+    # the test inserts.
+    console-users:
+      - username: amina
+        password: test-password
+        subject: 11111111-0000-4000-8000-000000000001
+        full-name: Amina Bello
+        email: amina@education.gov.ng
+        role: sponsor_preparer
+        sponsor-ref: CSP-114
 
 logging:
   level:

@@ -5,7 +5,6 @@ SHELL := /bin/bash
 VITE_PORT ?= 5173
 PREVIEW_PORT ?= 4173
 API_PORT ?= 8080
-KEYCLOAK_PORT ?= 8081
 # Avoid collisions if a host Postgres/Redis/Valkey already occupies 5432/6379
 DB_PORT ?= $(shell if lsof -nP -iTCP:5432 -sTCP:LISTEN 2>/dev/null | grep -vqE '^(COMMAND|com\.docke)'; then echo 5433; else echo 5432; fi)
 REDIS_PORT ?= $(shell if lsof -nP -iTCP:6379 -sTCP:LISTEN 2>/dev/null | grep -vqE '^(COMMAND|com\.docke)'; then echo 6380; else echo 6379; fi)
@@ -16,8 +15,9 @@ OIDC_ISSUER ?= $(API_URL)
 OIDC_CLIENT_ID ?= csp-console
 AUTH_SERVER_ENABLED ?= true
 JWT_SECRET ?= local-development-secret-at-least-32-chars
-OTP_ECHO ?= true
-OTP_FIXED_CODE ?= 000000
+# OTP echo / fixed code are opt-in per developer (export OTP_ECHO=true in
+# your own shell when you need them). They are never defaulted here: a
+# fixed code in the repo hands every member account to anyone who reads it.
 
 # Cloudflare settings
 CF_PROJECT ?= civil-servant-protect
@@ -26,7 +26,7 @@ CF_PROJECT ?= civil-servant-protect
 COMPOSE := $(shell if docker compose version >/dev/null 2>&1; then echo "docker compose"; else echo "docker-compose"; fi)
 
 .PHONY: help install dev demo dev-live build preview typecheck bundle run-bundle docker-bundle \
-	test test-csv test-smoke test-rails test-layout test-a11y \
+	test test-csv test-smoke test-phase4 test-layout test-a11y \
 	services-up services-test-up services-s3-up services-down services-reset services-ps services-logs \
 	api-check-java api api-seed test-api \
 	mobile-install mobile-typecheck mobile-start \
@@ -41,10 +41,7 @@ help: ## Show available targets
 install: ## Install frontend npm dependencies
 	npm install
 
-demo: dev ## Alias for `make dev` (fixture demo, no backend needed)
-
-dev: ## Run local frontend in fixture demo mode (no backend/Docker required)
-	VITE_API_URL= npx vite --port $(VITE_PORT) --host
+demo: run-bundle ## Demo the API-backed bundle (SPA + API + Auth Server, port 8080)
 
 dev-live: ## Run local frontend wired to local API + Spring Auth Server
 	VITE_API_URL=$(API_URL) \
@@ -77,8 +74,8 @@ test-csv: ## Run CSV parser unit tests
 test-smoke: build ## Run Playwright route smoke test (48 routes)
 	npm run smoke
 
-test-rails: build ## Run Playwright rail-branching assertions
-	npm run test:rails
+test-phase4: build ## Run Phase 4 assertions (federal-only, payroll-only, consoles, HMAC-only NIN)
+	npm run test:phase4
 
 test-layout: build ## Run Playwright responsive layout checks
 	npm run test:layout
@@ -103,10 +100,10 @@ services-s3-up: ## Start backing services plus MinIO (S3-compatible evidence sto
 		$(COMPOSE) --profile s3 up -d
 
 services-down: ## Stop backing services
-	$(COMPOSE) --profile redis --profile keycloak --profile s3 down
+	$(COMPOSE) --profile redis --profile s3 down
 
 services-reset: ## Stop backing services and wipe volumes (re-runs init-db.sql)
-	$(COMPOSE) --profile redis --profile keycloak --profile s3 down -v
+	$(COMPOSE) --profile redis --profile s3 down -v
 	CSP_DB_PORT=$(DB_PORT) $(COMPOSE) up -d db
 
 services-ps: ## Show Docker Compose service status
@@ -147,8 +144,6 @@ API_ENV = \
 	PORT="$(API_PORT)" \
 	JWT_SECRET="$(JWT_SECRET)" \
 	CSP_OTP_STORE="$${CSP_OTP_STORE:-memory}" \
-	OTP_ECHO="$(OTP_ECHO)" \
-	OTP_FIXED_CODE="$(OTP_FIXED_CODE)" \
 	CSP_AUTH_SERVER_ENABLED="$(AUTH_SERVER_ENABLED)" \
 	CSP_AUTH_SERVER_ISSUER_URI="$(API_URL)" \
 	CSP_OIDC_ISSUER_URI="$(OIDC_ISSUER)"

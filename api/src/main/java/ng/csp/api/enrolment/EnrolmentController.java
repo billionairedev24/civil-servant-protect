@@ -4,16 +4,18 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
-import ng.csp.api.auth.SessionUser;
+import ng.csp.api.identity.SessionUser;
+import ng.csp.api.enrolment.api.EnrolmentService;
+import ng.csp.api.enrolment.api.JoiningService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -28,19 +30,22 @@ import org.springframework.web.bind.annotation.RestController;
  * sponsor is not a parameter of enrolment — it is whose staff these are. The URL says so, the
  * permission is checked against it, and row-level security scopes everything underneath.
  *
- * <p>There is deliberately no public version of any of this. A public enrolment endpoint is an
- * oracle: give it a NIN and it tells you whether that person is on the scheme, or lets somebody
- * attach a phone number they control to a civil servant whose details they have read. Membership is
- * defined by payroll, so self-service enrolment would add an attack surface and nothing else.
+ * <p>What an officer can do here is narrow, on purpose. There is no bulk enrolment and no
+ * enrolment from a typed-in name: a member joins by verifying themselves (the five-step flow in
+ * {@link JoiningController}) or in person at their MDA, where the officer verifies them with
+ * documents and records the consent as assisted. Either way the enrolment names a consent record,
+ * and the service refuses without one.
  */
 @RestController
 @RequestMapping("/v1")
 public class EnrolmentController {
 
   private final EnrolmentService enrolment;
+  private final JoiningService joining;
 
-  public EnrolmentController(EnrolmentService enrolment) {
+  public EnrolmentController(EnrolmentService enrolment, JoiningService joining) {
     this.enrolment = enrolment;
+    this.joining = joining;
   }
 
   public record VerifyIdentity(
@@ -70,82 +75,62 @@ public class EnrolmentController {
       @NotBlank String name,
       @NotBlank String relation,
       String msisdn,
-      @Min(0) @Max(100) int sharePct) {}
+      @Min(1) @Max(100) int sharePct) {}
 
-  public record NewMember(
-      @NotBlank @Pattern(regexp = "\\d{11}", message = "A NIN is eleven digits") String nin,
-      @NotBlank @Size(min = 3) String fullName,
-      @NotNull LocalDate dateOfBirth,
-      /*
-       * The number the SMS goes to, and the only credential this member will
-       * ever have. Wrong here means somebody else is told they have cover and
-       * can sign in as them, which is why it is validated to a shape rather
-       * than accepted as typed.
-       */
-      @NotBlank @Pattern(regexp = "\\+234\\d{10}", message = "A phone number is +234 and ten digits")
-          String msisdn,
+  public record AssistedJoining(
+      String nin,
       String serviceNo,
-      String grade,
       @NotBlank @Pattern(regexp = "basic|standard|enhanced|executive") String tier,
       List<@Valid BeneficiaryBody> beneficiaries) {}
 
-  /** Add one person. The HR desk's common case. */
-  @PostMapping("/sponsors/{sponsorId}/members")
+  /**
+   * Join in person at the MDA (§4.3).
+   *
+   * <p>The officer has verified the worker with documents — that is the whole of this endpoint's
+   * trust. The consent is recorded as assisted, with the officer's identity on it, and the
+   * enrolment runs on the same consent-gated path as self-service. There is no officer-only
+   * enrolment that skips consent, and no list version: every worker is verified in person, one
+   * at a time.
+   */
+  @PostMapping("/sponsors/{sponsorId}/joining/assisted")
   @PreAuthorize("hasAuthority('PERM_MEMBERS_MANAGE')")
   @ResponseStatus(HttpStatus.CREATED)
-  public EnrolmentService.Enrolled add(
-      SessionUser session, @PathVariable UUID sponsorId, @Valid @RequestBody NewMember body) {
+  public EnrolmentService.Enrolled assisted(
+      SessionUser session, @PathVariable UUID sponsorId, @Valid @RequestBody AssistedJoining body) {
     session.assertSponsorScope(sponsorId);
-    return enrolment.enrol(
-        body.nin(),
-        body.fullName(),
-        body.dateOfBirth(),
-        body.msisdn(),
-        sponsorId,
-        body.serviceNo(),
-        body.grade(),
-        body.tier(),
+    return joining.assistedEnrol(
+        sponsorId, session, body.nin(), body.serviceNo(), body.tier(),
         toBeneficiaries(body.beneficiaries()));
   }
 
-  /*
-   * A list of new starters, capped well below the schedule loader's ceiling.
-   *
-   * Enrolment is not a bulk load: every row is a NIMC call over an IPsec tunnel
-   * and a member who will be texted. A thousand at a time keeps the request
-   * honest about how long it takes and keeps a mistyped file from generating
-   * ten thousand SMS messages before anybody notices.
-   */
-  public record NewMembers(@NotEmpty @Size(max = 1_000) List<@Valid NewMember> members) {}
+  /** The manual-review queue for one MDA: the cases waiting for an officer. */
+  @GetMapping("/sponsors/{sponsorId}/joining/reviews")
+  @PreAuthorize("hasAuthority('PERM_MEMBERS_MANAGE')")
+  public List<JoiningService.ReviewItem> reviews(
+      SessionUser session, @PathVariable UUID sponsorId) {
+    session.assertSponsorScope(sponsorId);
+    return joining.listReviews(sponsorId);
+  }
+
+  public record ReviewDecision(
+      @NotBlank @Pattern(regexp = "cleared|rejected") String decision, String note) {}
 
   /**
-   * Add a list of them.
+   * Resolve one review case.
    *
-   * <p>Row by row, and it does not stop at the first failure. A file of two hundred new starters
-   * with three bad NINs should enrol a hundred and ninety-seven people and tell the officer about
-   * the three — not refuse the lot, which is what a single transaction would do and what would send
-   * them back to a spreadsheet to find the problem themselves.
+   * <p>{@code cleared} means the officer verified the worker with documents and the worker can
+   * now identify again and proceed; {@code rejected} turns the case away with the reason in the
+   * note. The decision and the officer behind it are on the audit trail.
    */
-  @PostMapping("/sponsors/{sponsorId}/members/batch")
+  @PostMapping("/sponsors/{sponsorId}/joining/reviews/{profileId}/resolve")
   @PreAuthorize("hasAuthority('PERM_MEMBERS_MANAGE')")
-  public EnrolmentService.BulkResult addAll(
-      SessionUser session, @PathVariable UUID sponsorId, @Valid @RequestBody NewMembers body) {
+  public JoiningService.ReviewItem resolveReview(
+      SessionUser session,
+      @PathVariable UUID sponsorId,
+      @PathVariable UUID profileId,
+      @Valid @RequestBody ReviewDecision body) {
     session.assertSponsorScope(sponsorId);
-    return enrolment.enrolAll(
-        sponsorId,
-        body.members().stream()
-            .map(
-                m ->
-                    new EnrolmentService.Candidate(
-                        m.nin(),
-                        m.fullName(),
-                        m.dateOfBirth(),
-                        m.msisdn(),
-                        m.serviceNo(),
-                        m.grade(),
-                        m.tier(),
-                        toBeneficiaries(m.beneficiaries())))
-            .toList());
+    return joining.resolveReview(sponsorId, session, profileId, body.decision(), body.note());
   }
 
   private static List<EnrolmentService.NewBeneficiary> toBeneficiaries(List<BeneficiaryBody> given) {

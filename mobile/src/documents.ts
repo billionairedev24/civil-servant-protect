@@ -1,6 +1,7 @@
 import { Alert } from 'react-native'
 import { launchCamera, launchImageLibrary, type Asset } from 'react-native-image-picker'
 import type { UploadFile } from '../../src/api/client'
+import type { Strings } from '../../src/i18n'
 
 /** The server's cap, checked here so a bad photograph fails before the upload. */
 const MAX_BYTES = 10 * 1024 * 1024
@@ -13,15 +14,19 @@ const MAX_BYTES = 10 * 1024 * 1024
  * who already photographed it, or was sent it on WhatsApp.
  *
  * Quality is capped rather than maximised. A 12-megapixel photograph of an A4
- * sheet is four megabytes of paper texture; an assessor needs to read the
+ * sheet is four megabytes of paper texture; a benefit officer needs to read the
  * writing, and the member is paying for every byte of it.
  */
-export async function pickDocument(): Promise<UploadFile | null> {
-  const asset = await choose()
+/*
+ * The strings come in as a parameter: this is a module function, not a
+ * component, so there is no useT() to call here. The caller passes its own.
+ */
+export async function pickDocument(t: Strings): Promise<UploadFile | null> {
+  const asset = await choose(t)
   if (!asset?.uri) return null
 
   if ((asset.fileSize ?? 0) > MAX_BYTES) {
-    Alert.alert('That photograph is too large', 'Documents are capped at 10 MB. Try again.')
+    Alert.alert(t.ph_doc_too_large_title, t.ph_doc_too_large_body)
     return null
   }
 
@@ -46,15 +51,15 @@ export async function pickDocument(): Promise<UploadFile | null> {
   }
 }
 
-async function choose(): Promise<Asset | null> {
+async function choose(t: Strings): Promise<Asset | null> {
   const fromCamera = await new Promise<boolean>((resolve) => {
     Alert.alert(
-      'Send this paper',
-      'Photograph it now, or choose a picture you already have.',
+      t.ph_doc_send_title,
+      t.ph_doc_send_body,
       [
-        { text: 'Photograph it', onPress: () => resolve(true) },
-        { text: 'Choose a picture', onPress: () => resolve(false) },
-        { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+        { text: t.ph_doc_camera, onPress: () => resolve(true) },
+        { text: t.ph_doc_library, onPress: () => resolve(false) },
+        { text: t.ph_cancel, style: 'cancel', onPress: () => resolve(false) },
       ],
       { cancelable: true },
     )

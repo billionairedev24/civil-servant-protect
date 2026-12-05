@@ -12,7 +12,14 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import ng.csp.api.auth.SessionUser;
+import ng.csp.api.identity.Role;
+import ng.csp.api.identity.SessionUser;
+import ng.csp.api.integration.OfficerNotifications;
+import ng.csp.api.benefit.api.BenefitCaseService;
+import ng.csp.api.member.api.MemberService;
+import ng.csp.api.sponsor.api.ReportService;
+import ng.csp.api.sponsor.api.SponsorService;
+import ng.csp.api.web.ApiException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -30,20 +37,58 @@ import org.springframework.web.bind.annotation.RestController;
 public class SponsorController {
 
   private final SponsorService sponsors;
-  private final ng.csp.api.claim.ClaimService claims;
+  private final BenefitCaseService benefitCases;
   private final ReportService reports;
+  private final OfficerNotifications notifications;
 
   public SponsorController(
-      SponsorService sponsors, ng.csp.api.claim.ClaimService claims, ReportService reports) {
+      SponsorService sponsors,
+      BenefitCaseService benefitCases,
+      ReportService reports,
+      OfficerNotifications notifications) {
     this.sponsors = sponsors;
-    this.claims = claims;
+    this.benefitCases = benefitCases;
     this.reports = reports;
+    this.notifications = notifications;
+  }
+
+  @GetMapping("/sponsors")
+  @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")
+  public Map<String, List<SponsorService.SponsorSummary>> listSponsors(SessionUser session) {
+    var onlyId = session.isCspBackOffice() ? null : session.requireSponsorId();
+    return Map.of("sponsors", sponsors.listSponsors(onlyId));
   }
 
   @GetMapping("/sponsors/me/dashboard")
   @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")
   public SponsorService.Dashboard dashboard(SessionUser session) {
-    return sponsors.dashboard(session.requireSponsorId());
+    if (session.sponsorId() != null) {
+      return sponsors.dashboard(session.sponsorId());
+    }
+    if (session.isCspBackOffice()) {
+      var first = sponsors.listSponsors(null).stream().findFirst()
+          .orElseThrow(() -> ApiException.notFound("No participating MDA sponsors configured."));
+      return sponsors.dashboard(first.id());
+    }
+    throw ApiException.forbidden(
+        "This is a sponsor-scoped route; your session (%s) has no sponsor.".formatted(session.role().wire()));
+  }
+
+  @GetMapping("/sponsors/{sponsorId}/dashboard")
+  @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")
+  public SponsorService.Dashboard sponsorDashboard(
+      SessionUser session, @PathVariable UUID sponsorId) {
+    session.assertSponsorScope(sponsorId);
+    return sponsors.dashboard(sponsorId);
+  }
+
+  @GetMapping("/operations/dashboard")
+  @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")
+  public SponsorService.SchemeDashboard schemeDashboard(SessionUser session) {
+    if (!session.isCspBackOffice()) {
+      throw ApiException.forbidden("This view is for CSP scheme back-office staff.");
+    }
+    return sponsors.schemeDashboard();
   }
 
   public record ScheduleRowBody(
@@ -92,10 +137,26 @@ public class SponsorController {
   /** Progress, for the console to poll while a load runs. */
   @GetMapping("/sponsors/{sponsorId}/schedules/{batchId}")
   @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")
-  public ng.csp.api.schedule.ScheduleLoader.Batch scheduleStatus(
+  public ng.csp.api.schedule.api.ScheduleLoader.Batch scheduleStatus(
       SessionUser session, @PathVariable UUID sponsorId, @PathVariable UUID batchId) {
     session.assertSponsorScope(sponsorId);
     return sponsors.batchStatus(batchId);
+  }
+
+  /**
+   * Every schedule this sponsor has sent, newest first.
+   *
+   * <p>The shared home for an upload. The upload answers with a batch to watch, but that reference
+   * lived only in the uploader's session, so no other officer — operations included — could open a
+   * schedule somebody else sent. The list is the fix: any role that may read this sponsor opens any
+   * row's load state and signed record from it.
+   */
+  @GetMapping("/sponsors/{sponsorId}/schedules")
+  @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")
+  public Map<String, List<SponsorService.ScheduleLoad>> scheduleLoads(
+      SessionUser session, @PathVariable UUID sponsorId) {
+    session.assertSponsorScope(sponsorId);
+    return Map.of("schedules", sponsors.scheduleLoads(sponsorId));
   }
 
   /**
@@ -110,23 +171,30 @@ public class SponsorController {
   public Map<String, List<SponsorService.Remittance>> remittances(
       SessionUser session,
       @PathVariable UUID sponsorId,
-      @RequestParam(defaultValue = "12") int limit) {
+      @RequestParam(required = false) LocalDate from,
+      @RequestParam(required = false) LocalDate to,
+      @RequestParam(defaultValue = "24") int limit) {
     session.assertSponsorScope(sponsorId);
-    return Map.of("remittances", sponsors.remittances(sponsorId, Math.clamp(limit, 1, 60)));
+    return Map.of("remittances", sponsors.remittances(sponsorId, from, to, Math.clamp(limit, 1, 60)));
   }
 
-  /**
-   * The direct-debit run for the month being collected.
-   *
-   * <p>Answers for a payroll sponsor too. They still run debits — for the people the file missed and
-   * the ones who left service with cover in force — and those members are the ones nobody is
-   * watching, precisely because the main collection looks fine.
-   */
-  @GetMapping("/sponsors/{sponsorId}/collection/direct-debit")
+  @GetMapping("/sponsors/{sponsorId}/exceptions/summary")
   @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")
-  public SponsorService.DebitRun debitRun(SessionUser session, @PathVariable UUID sponsorId) {
+  public SponsorService.ExceptionRangeSummary exceptionsSummary(
+      SessionUser session,
+      @PathVariable UUID sponsorId,
+      @RequestParam(required = false) LocalDate from,
+      @RequestParam(required = false) LocalDate to) {
     session.assertSponsorScope(sponsorId);
-    return sponsors.debitRun(sponsorId);
+    return sponsors.exceptionsSummary(sponsorId, from, to);
+  }
+
+  @GetMapping("/sponsors/{sponsorId}/exchanges")
+  @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")
+  public Map<String, List<SponsorService.DataExchange>> exchanges(
+      SessionUser session, @PathVariable UUID sponsorId) {
+    session.assertSponsorScope(sponsorId);
+    return Map.of("exchanges", sponsors.exchanges(sponsorId));
   }
 
   @GetMapping("/sponsors/{sponsorId}/reconciliation/{cycleId}")
@@ -135,6 +203,19 @@ public class SponsorController {
       SessionUser session, @PathVariable UUID sponsorId, @PathVariable UUID cycleId) {
     session.assertSponsorScope(sponsorId);
     return sponsors.reconciliation(sponsorId, cycleId);
+  }
+
+  /**
+   * One exception, by its own id or by the member CSP id on its closest match —
+   * across every cycle, not just the latest one. The detail page reads here, so
+   * an exception from an earlier cycle no longer reads as no exception at all.
+   */
+  @GetMapping("/sponsors/{sponsorId}/reconciliation/exceptions/{ref}")
+  @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")
+  public SponsorService.ExceptionDetail exceptionDetail(
+      SessionUser session, @PathVariable UUID sponsorId, @PathVariable String ref) {
+    session.assertSponsorScope(sponsorId);
+    return sponsors.exceptionDetail(sponsorId, ref);
   }
 
   public record ProposeBody(
@@ -147,6 +228,9 @@ public class SponsorController {
   public Map<String, Object> propose(
       SessionUser session, @PathVariable UUID id, @Valid @RequestBody ProposeBody body) {
     sponsors.propose(session, id, body.action(), body.note());
+    // Template 3, to the approver: the proposal is the moment this exception starts
+    // needing his decision.
+    notifications.notifyExceptionsAwaitingDecision(id, body.action(), session.userId());
     return Map.of("proposed", body.action(), "awaiting", "approver");
   }
 
@@ -174,25 +258,65 @@ public class SponsorController {
       SessionUser session,
       @PathVariable UUID sponsorId,
       @RequestParam(required = false) String search,
+      @RequestParam(required = false) String filter,
+      @RequestParam(defaultValue = "0") @Min(0) int page,
       @RequestParam(defaultValue = "50") @Min(1) @Max(200) int limit) {
     session.assertSponsorScope(sponsorId);
-    return sponsors.roster(sponsorId, search, limit);
+    return sponsors.roster(sponsorId, search, filter, page, limit);
+  }
+
+  /** The mandate register for the batch panel: who holds an active deduction mandate. */
+  @GetMapping("/sponsors/{sponsorId}/mandates")
+  @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")
+  public SponsorService.MandateRegister mandates(
+      SessionUser session,
+      @PathVariable UUID sponsorId,
+      @RequestParam(required = false) String mda) {
+    session.assertSponsorScope(sponsorId);
+    return sponsors.mandateRegister(sponsorId, mda);
+  }
+
+  /** One member's deduction mandate, for HR — the same shape the member reads for themselves. */
+  @GetMapping("/sponsors/{sponsorId}/members/{memberId}/mandate")
+  @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")
+  public MemberService.MandateView memberMandate(
+      SessionUser session, @PathVariable UUID sponsorId, @PathVariable UUID memberId) {
+    session.assertSponsorScope(sponsorId);
+    return sponsors.memberMandate(sponsorId, memberId);
+  }
+
+  /** One member's full record, for HR: member, latest consent, latest mandate, last six contributions. */
+  @GetMapping("/sponsors/{sponsorId}/members/{memberId}")
+  @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")
+  public SponsorService.MemberDetail memberDetail(
+      SessionUser session, @PathVariable UUID sponsorId, @PathVariable UUID memberId) {
+    session.assertSponsorScope(sponsorId);
+    return sponsors.memberDetail(sponsorId, memberId);
+  }
+
+  /** This sponsor's collection cycles, newest first — the picker for a past month's reconciliation. */
+  @GetMapping("/sponsors/{sponsorId}/cycles")
+  @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")
+  public Map<String, List<SponsorService.CycleRow>> cycles(
+      SessionUser session, @PathVariable UUID sponsorId) {
+    session.assertSponsorScope(sponsorId);
+    return Map.of("cycles", sponsors.cycles(sponsorId));
   }
 
   /**
-   * Claims on this sponsor's members, as a sponsor may see them.
+   * Benefit cases on this sponsor's members, as a sponsor may see them.
    *
-   * <p>Not {@code GET /v1/claims}, which is the assessor's queue across every sponsor and needs
-   * {@code CLAIM_READ_ANY}. A sponsor holds neither that permission nor any business seeing another
-   * MDA's claims, and what comes back here carries no amount, cause or document — see
-   * ClaimService.SponsorClaim.
+   * <p>Not {@code GET /v1/benefit-cases}, which is the benefit officer's queue across every
+   * sponsor and needs {@code BENEFIT_CASE_READ_ANY}. A sponsor holds neither that permission nor
+   * any business seeing another MDA's cases, and what comes back here carries no amount, cause or
+   * document — see BenefitCaseService.SponsorCase.
    */
-  @GetMapping("/sponsors/{sponsorId}/claims")
+  @GetMapping("/sponsors/{sponsorId}/benefit-cases")
   @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")
-  public ng.csp.api.claim.ClaimService.SponsorClaims claims(
+  public BenefitCaseService.SponsorCases benefitCases(
       SessionUser session, @PathVariable UUID sponsorId) {
     session.assertSponsorScope(sponsorId);
-    return claims.forSponsor(sponsorId);
+    return benefitCases.forSponsor(sponsorId);
   }
 
   /**
@@ -204,7 +328,7 @@ public class SponsorController {
    * later.
    *
    * <p>Read-only, so a viewer may take one. What a sponsor may see is already decided by row-level
-   * security and by what the claims projection carries; a report is not a way around either.
+   * security and by what the benefit-case projection carries; a report is not a way around either.
    */
   @GetMapping(value = "/sponsors/{sponsorId}/reports/{kind}", produces = "text/csv")
   @PreAuthorize("hasAuthority('PERM_SPONSOR_READ')")
@@ -212,9 +336,11 @@ public class SponsorController {
       SessionUser session,
       @PathVariable UUID sponsorId,
       @PathVariable String kind,
-      @RequestParam(required = false) LocalDate period) {
+      @RequestParam(required = false) LocalDate period,
+      @RequestParam(required = false) LocalDate from,
+      @RequestParam(required = false) LocalDate to) {
     session.assertSponsorScope(sponsorId);
-    var report = reports.of(sponsorId, kind, period);
+    var report = reports.of(sponsorId, kind, period, from, to);
     return ResponseEntity.ok()
         // Named, because a folder of report.csv, report(1).csv, report(2).csv is
         // how the wrong month gets sent to an auditor.

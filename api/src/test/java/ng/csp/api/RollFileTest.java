@@ -11,12 +11,12 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
-import ng.csp.api.auth.Role;
-import ng.csp.api.auth.SessionUser;
+import ng.csp.api.identity.Role;
+import ng.csp.api.identity.SessionUser;
 import ng.csp.api.config.RlsScope;
 import ng.csp.api.evidence.Evidence;
-import ng.csp.api.rollfile.RollFileService;
-import ng.csp.api.sponsor.SponsorService;
+import ng.csp.api.rollfile.api.RollFileService;
+import ng.csp.api.sponsor.api.SponsorService;
 import org.awaitility.Awaitility;
 import org.bouncycastle.openpgp.PGPPublicKeyRing;
 import org.bouncycastle.openpgp.PGPSignatureList;
@@ -296,14 +296,16 @@ class RollFileTest {
             """
             INSERT INTO members
               (csp_id, sponsor_id, service_no, full_name, display_name, date_of_birth, msisdn,
-               tier, in_force_since)
-            VALUES (:csp, :s, :sn, :n, :n, DATE '1985-01-01', :m, 'standard', DATE '2025-08-01')
+               tier, in_force_since, status, enrolled_at, mda)
+            VALUES (:csp, :s, :sn, :n, :n, DATE '1985-01-01', :m, 'standard', DATE '2025-08-01',
+                    'enrolled', DATE '2025-08-01', :mda)
             """)
         .param("csp", "CSP-114-%05d".formatted(n))
         .param("s", sponsorId)
         .param("sn", serviceNo)
         .param("n", name)
         .param("m", "+23480300000%02d".formatted(n))
+        .param("mda", "Fed. Min. of Education")
         .update();
   }
 

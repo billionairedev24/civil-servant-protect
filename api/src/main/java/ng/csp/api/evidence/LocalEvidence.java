@@ -16,7 +16,7 @@ import org.slf4j.LoggerFactory;
  * Evidence on the local disk, for development.
  *
  * <p>Not object storage: no encryption at rest, no object lock, no retention, and it lives on one
- * machine. It exists so that the claim path — report a death, attach a certificate, have an assessor
+ * machine. It exists so that the benefit-case path — report a death, attach a certificate, have a benefit officer
  * read it — works on a laptop with nothing installed, which is the only way that path gets tested
  * before a bucket exists. The prod profile refuses to start on it.
  *

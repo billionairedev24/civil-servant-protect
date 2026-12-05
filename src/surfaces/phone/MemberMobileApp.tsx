@@ -1,28 +1,29 @@
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { Icon } from '../../components/Icon'
 import type { Lang } from '../../i18n'
-import type { SponsorId } from '../../data/sponsors'
+import type { SponsorId } from '../../api/sponsor'
 import { C } from '../../theme/tokens'
 import { useAuth } from '../../api/auth'
 import { PUBLIC_SCREENS, TABBED, TAB_ICONS, TAB_TARGETS, type PhoneScreen } from './nav'
 import { PhoneStateProvider, usePhone } from './state'
 import {
-  BiometricScreen, OtpScreen, PhoneNumberScreen, SignInScreen, SplashScreen,
-} from './screens/Auth'
+  ConsentScreen, EnrolledScreen, IdentifyScreen, JoinOtpScreen, ResolveScreen, SplashScreen,
+} from './screens/Join'
 import { HomeScreen } from './screens/Home'
 import {
   BeneConfirmScreen, BeneficiariesScreen, BenefitsScreen, FamilyScreen, ProtectionCardScreen,
 } from './screens/Cover'
-import { ContributionsScreen, PayScreen, WhyChangedScreen } from './screens/Pay'
-import { AccidentScreen, ClaimScreen, TrackScreen } from './screens/Claims'
+import { ContributionsScreen, PayScreen } from './screens/Pay'
+import { BenefitCaseScreen, BenefitCaseTrackScreen } from './screens/Claims'
 import { ProfileScreen } from './screens/Other'
 
 const SCREENS: Record<PhoneScreen, () => JSX.Element> = {
   splash: SplashScreen,
-  auth: SignInScreen,
-  phone: PhoneNumberScreen,
-  otp: OtpScreen,
-  biometric: BiometricScreen,
+  auth: IdentifyScreen,
+  resolve: ResolveScreen,
+  otp: JoinOtpScreen,
+  consent: ConsentScreen,
+  enrolled: EnrolledScreen,
   home: HomeScreen,
   pay: PayScreen,
   contrib: ContributionsScreen,
@@ -32,10 +33,8 @@ const SCREENS: Record<PhoneScreen, () => JSX.Element> = {
   family: FamilyScreen,
   more: ProfileScreen,
   beneconf: BeneConfirmScreen,
-  whychanged: WhyChangedScreen,
-  accident: AccidentScreen,
-  claim: ClaimScreen,
-  track: TrackScreen,
+  claim: BenefitCaseScreen,
+  track: BenefitCaseTrackScreen,
 }
 
 /**
@@ -50,13 +49,11 @@ export function MemberMobileApp({
   lang,
   setLang,
   sponsorId,
-  setSponsor,
   demo,
 }: {
   lang: Lang
   setLang: (l: Lang) => void
   sponsorId: SponsorId
-  setSponsor: (id: SponsorId) => void
   demo: { late: boolean; offline: boolean; sun: boolean }
 }) {
   // Every screen is a real URL: /m/home, /m/claim, /m/track. Deep links,
@@ -67,14 +64,14 @@ export function MemberMobileApp({
   const asked = (screen && screen in SCREENS ? screen : 'home') as PhoneScreen
   const navigate = (to: PhoneScreen) => nav({ pathname: `/m/${to}`, search: window.location.search })
 
-  // Live and signed out, a deep link into the app goes to the phone-number
+  // Live and signed out, a deep link into the app goes to the identify
   // screen instead of a home screen whose every request would 401. A redirect
   // rather than a substitution, so the address bar says what is on screen —
-  // otherwise /m/home shows a sign-in form and a reload repeats the detour.
+  // otherwise /m/home shows a join form and a reload repeats the detour.
   // On fixtures `signedIn` is always true, so the demo still opens anywhere.
   const { signedIn } = useAuth()
   if (!signedIn && !PUBLIC_SCREENS.includes(asked)) {
-    return <Navigate to={{ pathname: '/m/phone', search: window.location.search }} replace />
+    return <Navigate to={{ pathname: '/m/auth', search: window.location.search }} replace />
   }
 
   return (
@@ -82,7 +79,6 @@ export function MemberMobileApp({
       lang={lang}
       setLang={setLang}
       sponsorId={sponsorId}
-      setSponsor={setSponsor}
       screen={asked}
       navigate={navigate}
       demo={demo}
@@ -160,7 +156,7 @@ function TabBar() {
   const { t, screen, go } = usePhone()
   return (
     <nav
-      aria-label="Main"
+      aria-label={t.ph_nav_main}
       style={{
         flex: 'none',
         display: 'flex',

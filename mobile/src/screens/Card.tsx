@@ -1,19 +1,18 @@
 import { useEffect } from 'react'
 import { Image, StyleSheet, Text, View } from 'react-native'
-import { MEMBER_SUMMARY, PROTECTION_CARD } from '../../../src/api/fixtures'
 import { useCard, useSummary } from '../../../src/api/queries'
 import { useLive } from '../../../src/api/live'
 import { dayFirst, naira, titleCase } from '../../../src/api/format'
 import { C } from '../../../src/theme/tokens'
 import { useT } from '../../../src/i18n'
 import { rememberQr, rememberedCard, rememberedQr } from '../storage'
-import { Card, Kicker, RecordRow, Screen, Sub, Title } from '../ui'
+import { Loading, Card, Kicker, RecordRow, Screen, Sub, Table, Title } from '../ui'
 
 /**
  * The protection card, which has to work with no network.
  *
  * This is the screen the whole offline story is for. Somebody is at a hospital
- * gate, or in front of an HR officer, and has to show that cover is in force —
+ * gate, or in front of an HR officer, and has to show that membership is in force —
  * on a handset with one bar and no data left. So it renders from what MMKV
  * remembers, synchronously, and the network refreshes it afterwards if there is
  * any.
@@ -31,7 +30,10 @@ import { Card, Kicker, RecordRow, Screen, Sub, Title } from '../ui'
 export function CardScreen() {
   const t = useT()
   const held = rememberedCard()
-  const { data: summary, live, failed } = useLive(useSummary(held ?? MEMBER_SUMMARY), held ?? MEMBER_SUMMARY)
+  // The device's remembered card is the offline stand-in while the network
+  // answers — the member's own last-seen record, never a fixture.
+  const { data: fresh, live, failed } = useLive(useSummary())
+  const summary = fresh ?? held
 
   /*
    * The stored code first, and the fetched one when it arrives.
@@ -41,18 +43,30 @@ export function CardScreen() {
    * spinner where the QR goes is the failure this whole screen exists to avoid.
    */
   const heldQr = rememberedQr()
-  const { data: card, live: cardLive, failed: cardFailed } = useLive(
-    useCard(PROTECTION_CARD),
-    PROTECTION_CARD,
-  )
-  const gotFreshQr = cardLive && !cardFailed
+  const { data: card, failed: cardFailed } = useLive(useCard())
+  const gotFreshQr = !!card && !cardFailed
   useEffect(() => {
-    if (gotFreshQr && card.qrImage) rememberQr(card.qrImage)
-  }, [gotFreshQr, card.qrImage])
+    if (gotFreshQr && card?.qrImage) rememberQr(card.qrImage)
+  }, [gotFreshQr, card?.qrImage])
 
-  const qr = gotFreshQr ? card.qrImage : (heldQr ?? PROTECTION_CARD.qrImage)
+  // The fetched code, else the one the device remembers. No fixture fallback:
+  // a code that was never issued must not be drawn.
+  const qr = gotFreshQr ? card?.qrImage : heldQr
 
   const stale = live && failed && held !== null
+
+  if (!summary) {
+    return (
+      <Screen>
+        <Title>{t.card_title}</Title>
+        {failed ? (
+          <Sub>{t.ph_card_load_failed}</Sub>
+        ) : (
+          <Loading label={t.loading} />
+        )}
+      </Screen>
+    )
+  }
 
   return (
     <Screen>
@@ -67,36 +81,39 @@ export function CardScreen() {
         {/* The thing a gate actually scans. Sized generously: it is read off a
             scratched screen in daylight by a cheap reader. */}
         <View style={s.qrFrame}>
-          <Image source={{ uri: qr }} style={s.qr} resizeMode="contain" fadeDuration={0} />
+          {qr ? (
+            <Image source={{ uri: qr }} style={s.qr} resizeMode="contain" fadeDuration={0} />
+          ) : (
+            <Text style={{ fontSize: 13, color: C.mut }}>{t.ph_card_no_code}</Text>
+          )}
         </View>
 
         <View style={s.divider} />
 
         <View style={s.pair}>
           <View>
-            <Text style={s.smallKey}>COVER</Text>
-            <Text style={s.smallValue}>{naira(summary.cover.sumAssuredMinor)}</Text>
+            <Text style={s.smallKey}>{t.ph_card_family_benefit}</Text>
+            <Text style={s.smallValue}>{naira(summary.benefit.benefitAmountMinor)}</Text>
           </View>
           <View>
-            <Text style={s.smallKey}>IN FORCE SINCE</Text>
-            <Text style={s.smallValue}>{dayFirst(summary.cover.inForceSince)}</Text>
+            <Text style={s.smallKey}>{t.in_force}</Text>
+            <Text style={s.smallValue}>{dayFirst(summary.benefit.memberSince)}</Text>
           </View>
         </View>
       </View>
 
-      <Kicker>THE DETAIL</Kicker>
-      <Card style={{ paddingVertical: 2 }}>
-        <RecordRow k="Plan" v={titleCase(summary.cover.tier)} />
-        <RecordRow k="Employer" v={summary.sponsor.shortName} />
-        <RecordRow k="Collected by" v={summary.sponsor.rail} />
-        <RecordRow k="Monthly" v={naira(summary.cover.premiumMinor)} last />
-      </Card>
+      <Kicker>{t.ph_card_detail_kicker}</Kicker>
+      <Table>
+        <RecordRow k={t.ph_card_row_plan} v={titleCase(summary.benefit.tier)} />
+        <RecordRow k={t.ph_card_row_employer} v={summary.sponsor.shortName} />
+        <RecordRow k={t.ph_card_row_collected} v={summary.sponsor.rail} />
+        <RecordRow k={t.ph_card_row_monthly} v={naira(summary.benefit.contributionMinor)} last />
+      </Table>
 
       {stale && (
         <Card tone="ochre" style={{ marginTop: 14 }}>
           <Text style={{ color: C.ochreInk, fontSize: 13.5, lineHeight: 20 }}>
-            No connection, so this is what your phone last saw. Your cover has not changed because
-            this screen could not reach us.
+            {t.ph_card_stale}
           </Text>
         </Card>
       )}

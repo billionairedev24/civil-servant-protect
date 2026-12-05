@@ -48,7 +48,7 @@ export function dayFirst(iso: string | null | undefined): string {
  * Intl's "short" month for en-NG is "Sept" — four letters for one month out of
  * twelve — which put "AUG 2025" and "SEPT 2026" at either end of the same axis.
  * It is also an ICU-version detail, so the same build could render differently
- * on a different machine, and these strings are asserted in the rail tests.
+ * on a different machine, and these strings are asserted in the phase-4 tests.
  */
 const SHORT_MONTHS = [
   'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC',
@@ -63,27 +63,18 @@ export const LONG_MONTHS = [
  * Where each benefit the API sells sits in the translated label list.
  *
  * The API is the source of truth for the figures and for which benefits exist —
- * six of them — and `t.sched` is a positional list of seven written when the
- * design sold a slightly different product. Rather than invent a Hausa, Yorùbá,
- * Igbo and Pidgin label for a benefit whose name changed, each key points at the
- * label that already says the same thing in every language:
- *
- *   hospital_cash → index 4, which reads "accident hospital money" in four of
- *   the five languages. The English string says "Accident medical bills"; the
- *   translations agree with the key, and the English is the one to revisit with
- *   whoever owns the wording.
+ * one of them, the family benefit — and `t.sched` is a positional list written
+ * when the design sold a slightly different product. Rather than invent a Hausa,
+ * Yorùbá, Igbo and Pidgin label for a benefit whose name changed, the key points
+ * at the label that already says the same thing in every language.
  *
  * Index 6, "Children's education", has no key: the API does not sell it. It
  * stays in the table rather than being deleted, because removing a string from
  * five languages to add it back later is how a translation gets lost.
  */
 export const BENEFIT_LABEL_INDEX: Record<string, number> = {
-  death: 0,
-  accident_extra: 1,
-  disability: 2,
-  weekly_income: 3,
-  hospital_cash: 4,
-  funeral_advance: 5,
+  // One benefit: the family benefit. `sched[0]` is its label.
+  family_benefit: 0,
 }
 
 /**
@@ -131,4 +122,28 @@ export function monthName(iso: string | null | undefined): string {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return 'This'
   return LONG_MONTHS[date.getUTCMonth()]
+}
+
+/** Initials for an avatar circle: first and last name, upper-case. */
+export function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return ''
+  const first = parts[0][0]
+  const last = parts.length > 1 ? parts[parts.length - 1][0] : ''
+  return (first + last).toUpperCase()
+}
+
+/**
+ * A Nigerian mobile number, however it was typed, as E.164.
+ *
+ * People write their own number the way they say it — 0803 0000 214 — and a
+ * field labelled "+234" invites both that and the bare 803 0000 214. Pasting
+ * either into the API would ask about the wrong number.
+ */
+export function toE164(entry: string): string {
+  let digits = entry.replace(/\D/g, '')
+  if (digits.startsWith('234')) digits = digits.slice(3)
+  // The trunk prefix used for domestic dialling. It is not part of the number.
+  if (digits.startsWith('0')) digits = digits.slice(1)
+  return `+234${digits}`
 }

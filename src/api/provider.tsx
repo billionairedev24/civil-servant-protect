@@ -6,14 +6,10 @@ import { configuredApiUrl } from './env'
 /**
  * Where the data comes from.
  *
- * The apps have always read fixtures and they still can. Pointing them at the
- * API is configuration rather than a rewrite: set `VITE_API_URL` and the screens
- * read live data; leave it unset and the demo runs exactly as before, on a
- * laptop with nothing installed.
- *
- * That matters beyond convenience — the fixtures are how the design gets
- * reviewed and how the rail-branching tests run, and neither should need
- * Postgres.
+ * The API, and only the API. Set `VITE_API_URL` and the screens read live
+ * data; leave it unset and the apps have no API to call — screens show a
+ * loading or error state rather than data. There is no fixture mode: a
+ * screen that shows a figure got it from the server.
  */
 const API_URL = configuredApiUrl()
 
@@ -22,13 +18,13 @@ export const LIVE = API_URL !== ''
 /**
  * Where this surface keeps its tokens.
  *
- * The console and the member app hold sessions of different value to an
- * attacker and are used in different rooms, so they should not store them the
- * same way. A finance officer's token unlocks a whole payroll's roster on a
- * shared secretariat PC — that one lives in memory and dies with the tab, and
- * the spec's twenty-minute idle timeout says the same thing. A member's token
- * unlocks their own record on their own handset, and the spec gives them a
- * device-bound refresh token so they are not re-sent an SMS code for scrolling.
+ * A member's verification session lasts minutes and has no refresh token
+ * (Appendix B.1), so it is kept in memory and in this tab's sessionStorage:
+ * a reload or Back keeps the member signed in, closing the tab ends it, and
+ * the server's ten-minute expiry still governs. A finance officer's token
+ * unlocks a whole payroll's roster on a shared secretariat PC, so it lives
+ * in memory only and dies with the tab, and the spec's twenty-minute idle
+ * timeout says the same thing.
  *
  * In production these are separate deployments on separate hosts; they share a
  * bundle only here, so the path is what tells them apart. It is read once, at
@@ -43,7 +39,7 @@ function tokenStoreForSurface() {
 }
 
 interface ApiContext {
-  /** Null when running on fixtures. */
+  /** Null when no API is configured. */
   api: CspApi | null
   live: boolean
   /**
@@ -116,8 +112,10 @@ function makeQueryClient(): QueryClient {
  *     Native has no `import.meta.env`, and a phone cannot reach `localhost`
  *     anyway — it needs the machine's address on the wifi.
  * @param tokens where that host keeps a session. The browser has two answers
- *     already (see {@link tokenStoreForSurface}); the phone's is MMKV, which is
- *     a native module this bundle must not import.
+ *     already (see {@link tokenStoreForSurface}); the phone's is passed in
+ *     from the native storage module — the token is held in memory only,
+ *     MMKV keeps the card and the joining, never the session — which is a
+ *     native module this bundle must not import.
  */
 export function ApiProvider({
   children,

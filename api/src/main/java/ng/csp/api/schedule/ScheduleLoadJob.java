@@ -2,6 +2,7 @@ package ng.csp.api.schedule;
 
 import java.time.LocalDate;
 import java.util.UUID;
+import ng.csp.api.rollfile.api.RollFileService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.batch.core.job.Job;
@@ -65,11 +66,11 @@ public class ScheduleLoadJob {
   private final int chunk;
 
   private final JdbcClient db;
-  private final ng.csp.api.rollfile.RollFileService rollFiles;
+  private final RollFileService rollFiles;
 
   public ScheduleLoadJob(
       JdbcClient db,
-      ng.csp.api.rollfile.RollFileService rollFiles,
+      RollFileService rollFiles,
       @Value("${csp.schedule.chunk-size:10000}") int chunk) {
     this.db = db;
     this.rollFiles = rollFiles;
@@ -249,6 +250,14 @@ public class ScheduleLoadJob {
                * file claimed. A file saying it holds a million rows and a load
                * that made 900,000 contributions disagree, and the number worth
                * having is the one backed by rows.
+               *
+               * Never a closed cycle: a load whose cycle closed between the
+               * upload and this step must not rewrite the settled totals or
+               * reopen the month to 'sent'. The batch still completes — the
+               * rows it loaded stay visible on it — but the closed record
+               * stands. (The upload endpoint refuses a file for a closed
+               * cycle outright; this is the same guard for the half of the
+               * load that runs after the upload returns.)
                */
               db.sql(
                       """
@@ -258,7 +267,7 @@ public class ScheduleLoadJob {
                         FROM (SELECT count(*)::int AS n, COALESCE(sum(amount_minor), 0) AS total
                                 FROM schedule_rows
                                WHERE batch_id = :batch AND state = 'loaded') t
-                       WHERE c.id = :cycle
+                       WHERE c.id = :cycle AND c.state <> 'closed'
                       """)
                   .param("batch", batchId)
                   .param("cycle", cycleId)

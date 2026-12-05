@@ -1,5 +1,5 @@
 /**
- * Smoke test: visit every route in all three applications and fail on any
+ * Smoke test: visit every route in all four applications and fail on any
  * runtime error.
  *
  * This is deliberately not a unit test suite. The app is almost entirely
@@ -15,7 +15,7 @@
  * a click path — which also proves deep links and refresh work.
  */
 import {
-  CONSOLE_ROUTES, LANGS, PHONE_ROUTES, RAIL_IDS, WEB_ROUTES,
+  ADMIN_ROUTES, CONSOLE_ROUTES, LANGS, PHONE_ROUTES, WEB_ROUTES,
   launchBrowser, startPreview, withParams,
 } from './harness.mjs'
 
@@ -61,16 +61,18 @@ try {
   console.log(`  member app (web)      ${WEB_ROUTES.length} routes`)
 
   for (const r of CONSOLE_ROUTES) await visit(r.url, {}, 'console')
-  console.log(`  sponsor console       ${CONSOLE_ROUTES.length} routes`)
+  console.log(`  HR console            ${CONSOLE_ROUTES.length} routes`)
 
-  // The rail keys most of the copy, so every rail gets the money screens.
-  for (const rail of RAIL_IDS) {
-    await visit('/m/pay', { rail }, 'phone')
-    await visit('/m/contrib', { rail }, 'phone')
-    await visit('/contributions', { rail }, 'web')
-    await visit('/console/reconciliation', { rail }, 'console')
-  }
-  console.log(`  rails                 ${RAIL_IDS.length} × 4 money screens`)
+  for (const r of ADMIN_ROUTES) await visit(r.url, {}, 'admin')
+  console.log(`  scheme admin console  ${ADMIN_ROUTES.length} routes`)
+
+  // The money screens, once each: one sponsor, one collection method, so no
+  // rail parameter rides along.
+  for (const [url, label] of [
+    ['/m/pay', 'phone'], ['/m/contrib', 'phone'],
+    ['/contributions', 'web'], ['/console/reconciliation', 'console'],
+  ]) await visit(url, {}, label)
+  console.log('  money screens         4')
 
   // Five languages on the densest screen, where a long translation breaks
   // layout first.

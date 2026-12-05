@@ -22,8 +22,6 @@ public interface KeyVault {
   enum Purpose {
     /** Deterministic, for matching one NIN to one member. Never reversible without the key. */
     NIN_HMAC("nin-hmac"),
-    /** AES-GCM, for the rare path that must re-transmit a NIN to NIMC. */
-    NIN_ENCRYPTION("nin-enc"),
     /** The member tokens this service mints. See {@link #signingSecret}. */
     TOKEN_SIGNING("token-signing");
 

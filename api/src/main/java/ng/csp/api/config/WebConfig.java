@@ -1,7 +1,7 @@
 package ng.csp.api.config;
 
 import java.util.List;
-import ng.csp.api.auth.CurrentUser;
+import ng.csp.api.identity.CurrentUser;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;

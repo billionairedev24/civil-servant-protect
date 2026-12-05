@@ -19,7 +19,7 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
 /**
- * Claim evidence in S3-compatible object storage.
+ * Benefit-case evidence in S3-compatible object storage.
  *
  * <p>S3-compatible rather than a vendor SDK, because the spec's whole hosting argument is that this
  * runs on MinIO in Abuja, on Ceph, or on a provider's own store without a rewrite. Sovereignty means

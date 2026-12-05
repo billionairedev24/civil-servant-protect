@@ -1,3 +1,5 @@
+import type { StrKey } from '../../i18n/strings'
+
 export type WebScreen =
   | 'signin' | 'kin'
   | 'home' | 'benefits' | 'card' | 'family'
@@ -5,25 +7,31 @@ export type WebScreen =
   | 'claim' | 'track'
   | 'profile'
 
+/** Nav-group heading, resolved through useT() where it renders. */
+export type WebNavGroup =
+  | 'mw_group_access' | 'mw_group_scheme' | 'mw_group_money' | 'mw_group_people'
+  | 'mw_group_benefits' | 'mw_group_admin'
+
 export interface WebNavItem {
   id: WebScreen
-  label: string
-  group: string
+  /** String-table key, resolved through useT() where it renders — never raw English. */
+  labelKey: StrKey
+  group: WebNavGroup
   icon: string
 }
 
 export const WNAV: readonly WebNavItem[] = [
-  { id: 'signin', label: 'Sign in', group: 'ACCESS', icon: 'ph ph-sign-in' },
-  { id: 'kin', label: 'Claim for someone who died', group: 'ACCESS', icon: 'ph ph-hand-heart' },
-  { id: 'home', label: 'Dashboard', group: 'COVER', icon: 'ph ph-squares-four' },
-  { id: 'benefits', label: 'Cover detail', group: 'COVER', icon: 'ph ph-shield-check' },
-  { id: 'card', label: 'Protection card', group: 'COVER', icon: 'ph ph-identification-card' },
-  { id: 'family', label: 'Family cover', group: 'COVER', icon: 'ph ph-house-line' },
-  { id: 'contrib', label: 'Contributions', group: 'MONEY', icon: 'ph ph-receipt' },
-  { id: 'benes', label: 'Beneficiaries', group: 'PEOPLE', icon: 'ph ph-users-three' },
-  { id: 'claim', label: 'Make a claim', group: 'CLAIMS', icon: 'ph ph-first-aid-kit' },
-  { id: 'track', label: 'Track claim', group: 'CLAIMS', icon: 'ph ph-git-commit' },
-  { id: 'profile', label: 'Profile + settings', group: 'ADMIN', icon: 'ph ph-user-gear' },
+  { id: 'signin', labelKey: 'mw_nav_join', group: 'mw_group_access', icon: 'ph ph-sign-in' },
+  { id: 'kin', labelKey: 'mw_nav_kin', group: 'mw_group_access', icon: 'ph ph-hand-heart' },
+  { id: 'home', labelKey: 'mw_nav_dashboard', group: 'mw_group_scheme', icon: 'ph ph-squares-four' },
+  { id: 'benefits', labelKey: 'mw_nav_benefits', group: 'mw_group_scheme', icon: 'ph ph-shield-check' },
+  { id: 'card', labelKey: 'mw_nav_card', group: 'mw_group_scheme', icon: 'ph ph-identification-card' },
+  { id: 'family', labelKey: 'fam_title', group: 'mw_group_scheme', icon: 'ph ph-house-line' },
+  { id: 'contrib', labelKey: 'mw_nav_contrib', group: 'mw_group_money', icon: 'ph ph-receipt' },
+  { id: 'benes', labelKey: 'mw_nav_benes', group: 'mw_group_people', icon: 'ph ph-users-three' },
+  { id: 'claim', labelKey: 'make_claim', group: 'mw_group_benefits', icon: 'ph ph-first-aid-kit' },
+  { id: 'track', labelKey: 'mw_nav_track', group: 'mw_group_benefits', icon: 'ph ph-git-commit' },
+  { id: 'profile', labelKey: 'mw_nav_profile', group: 'mw_group_admin', icon: 'ph ph-user-gear' },
 ]
 
 /** Screens that render inside the signed-in app shell. The rest are public
@@ -32,7 +40,9 @@ export const APP_SCREENS: readonly WebScreen[] = [
   'home', 'benefits', 'card', 'family', 'contrib', 'benes', 'claim', 'track', 'profile',
 ]
 
-export const APP_GROUPS = ['COVER', 'MONEY', 'PEOPLE', 'CLAIMS', 'ADMIN'] as const
+export const APP_GROUPS: readonly WebNavGroup[] = [
+  'mw_group_scheme', 'mw_group_money', 'mw_group_people', 'mw_group_benefits', 'mw_group_admin',
+]
 
 /** The route each screen owns. */
 export const URLS: Record<WebScreen, string> = {
@@ -44,19 +54,18 @@ export const URLS: Record<WebScreen, string> = {
   family: '/family',
   contrib: '/contributions',
   benes: '/beneficiaries',
-  claim: '/claims/new',
-  track: '/claims/CLM-2026-0091',
+  claim: '/benefit-cases/new',
+  track: '/benefit-cases/BEN-2026-0091',
   profile: '/settings',
 }
 
 /**
- * Pages reachable without a session — which is signing in, and nothing else.
+ * Pages reachable without a session — which is joining, and nothing else.
  *
- * There is no enrolment here. A member is enrolled by whoever employs them,
- * from the console, against a staff record that already exists; the app then
- * invites them to sign in. A self-service "choose your cover" page would be
- * asking somebody to create an insurance policy for themselves against a
- * payroll they cannot prove they are on.
+ * A member joins here: identify by NIN or service number, confirm the record,
+ * verify the code, consent, enrol — and the same identify → resolve → verify
+ * opens a fresh short-lived session for a member who is already enrolled.
+ * There is no sign-in, because a member never has an account.
  *
  * The next-of-kin door is public for a different reason: the person using it
  * never had an account and the member who could have given them one has died.
@@ -76,14 +85,14 @@ export const PUBLIC_WEB_SCREENS: readonly WebScreen[] = ['signin', 'kin']
 
 /**
  * Which screen a URL resolves to. Exact first, then the two paths that carry a
- * record id — a claim reference is part of the address, so `/claims/<anything>`
+ * record id — a case reference is part of the address, so `/benefit-cases/<anything>`
  * has to land on the tracker rather than 404 onto the dashboard.
  */
 export function webScreenForPath(pathname: string): WebScreen {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname
   const exact = (Object.keys(URLS) as WebScreen[]).find((id) => URLS[id] === path)
   if (exact) return exact
-  if (path.startsWith('/claims/')) return 'track'
+  if (path.startsWith('/benefit-cases/')) return 'track'
   return 'home'
 }
 

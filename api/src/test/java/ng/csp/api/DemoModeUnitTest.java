@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import java.util.Map;
-import ng.csp.api.auth.OtpStore;
+import ng.csp.api.identity.OtpStore;
 import ng.csp.api.config.CspProperties;
 import ng.csp.api.config.DatabaseUrlEnvironmentPostProcessor;
 import org.junit.jupiter.api.DisplayName;
@@ -25,7 +25,6 @@ class DemoModeUnitTest {
     var props =
         new CspProperties(
             "secret-that-is-at-least-thirty-two-chars",
-            null,
             null,
             null,
             null,

@@ -1,10 +1,14 @@
 import type { ReactNode } from 'react'
 import {
-  ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View,
-  type StyleProp, type TextStyle, type ViewStyle,
+  ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  type StyleProp, type TextInputProps, type TextStyle, type ViewStyle,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { C } from '../../src/theme/tokens'
+import { LANGS, type Lang } from '../../src/i18n'
+
+/** The hairline between table rows — one value, not a literal per screen. */
+const ROW_LINE = '#EFEEE8'
 
 /**
  * The same palette the web uses, in React Native's idiom.
@@ -58,8 +62,8 @@ export function Sub({ children, style }: { children: ReactNode; style?: StylePro
   return <Text style={[s.sub, style]}>{children}</Text>
 }
 
-export function Kicker({ children }: { children: ReactNode }) {
-  return <Text style={s.kicker}>{children}</Text>
+export function Kicker({ children, style }: { children: ReactNode; style?: StyleProp<TextStyle> }) {
+  return <Text style={[s.kicker, style]}>{children}</Text>
 }
 
 export function Card({
@@ -79,6 +83,68 @@ const TONES: Record<string, ViewStyle> = {
   green: { backgroundColor: C.gTint, borderColor: C.gBorder },
   ochre: { backgroundColor: C.ochreBg, borderColor: C.ochreBorder },
   clay: { backgroundColor: C.clayBg, borderColor: C.clay },
+}
+
+/**
+ * The one table container: a Card with the vertical padding pulled in, so a
+ * table's first and last rows sit the same distance from its edges on every
+ * screen. Cover, Card, Contributions and Track each wrote
+ * `Card style={{ paddingVertical: 2 }}` (Contributions and Track: 4) inline.
+ */
+export function Table({
+  children,
+  style,
+}: {
+  children: ReactNode
+  style?: StyleProp<ViewStyle>
+}) {
+  return <Card style={[{ paddingVertical: 2 }, style]}>{children}</Card>
+}
+
+/**
+ * One shared row chrome for table rows that are not a key/value pair — ledger
+ * months, papers, people. The same padding, gap and hairline as RecordRow,
+ * so a table reads as one grid rather than a stack of boxes each drawing its
+ * own dividers at its own spacing.
+ */
+export function TableRow({ children, last }: { children: ReactNode; last?: boolean }) {
+  return <View style={[s.tableRow, last && { borderBottomWidth: 0 }]}>{children}</View>
+}
+
+/** The header row of a table: column names, small capitals, muted. */
+export function TableHeader({ left, right }: { left: string; right?: string }) {
+  return (
+    <View style={s.tableHead}>
+      <Text style={[s.tableHeadLabel, { flex: 1 }]}>{left}</Text>
+      {right ? <Text style={[s.tableHeadLabel, { textAlign: 'right' }]}>{right}</Text> : null}
+    </View>
+  )
+}
+
+/**
+ * The one input style on the phone.
+ *
+ * Three screens each wrote their own — Beneficiaries (border 1 / line3 /
+ * radius 9 / surface, 44 tall), BenefitCase (border 1.5 / line / radius 10 /
+ * white) and Join (border 1 / line3 / radius 9 / surface, 52 tall) — the
+ * native half of the web's missing `.field` class: the same box drawn three
+ * ways. This is the box now; what differs per field is the text in it, passed
+ * through `style` — the code field's wide letterspacing, the share field's
+ * centred bold figures.
+ */
+export function Input(props: TextInputProps) {
+  return <TextInput {...props} style={[s.input, props.style]} />
+}
+
+/** The label over a field — one size, one weight, one colour. */
+export function FieldLabel({
+  children,
+  style,
+}: {
+  children: ReactNode
+  style?: StyleProp<TextStyle>
+}) {
+  return <Text style={[s.fieldLabel, style]}>{children}</Text>
 }
 
 export function Button({
@@ -106,7 +172,9 @@ export function Button({
         s.button,
         kind === 'primary' && { backgroundColor: C.g },
         kind === 'secondary' && { backgroundColor: C.white, borderWidth: 1, borderColor: C.line3 },
-        kind === 'quiet' && { backgroundColor: 'transparent' },
+        // Quiet is a text action, not a button: centred on its own line rather
+        // than a full-width transparent row under the primary.
+        kind === 'quiet' && { backgroundColor: 'transparent', alignSelf: 'center' },
         off && { opacity: 0.55 },
         pressed && !off && { opacity: 0.85 },
         style,
@@ -122,6 +190,22 @@ export function Button({
         {label}
       </Text>
     </Pressable>
+  )
+}
+
+/**
+ * Spinner plus the "Loading…" line, for a screen whose data has not arrived
+ * yet — the native half of the web's `LoadingLine` in
+ * `src/components/Spinner.tsx`. Same idea, platform idiom: the
+ * ActivityIndicator is the spinner here, so no second loader is invented
+ * per screen.
+ */
+export function Loading({ label }: { label: string }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
+      <ActivityIndicator color={C.g} />
+      <Text style={{ fontSize: 14.5, lineHeight: 21, color: C.mut }}>{label}</Text>
+    </View>
   )
 }
 
@@ -163,18 +247,28 @@ export function RecordRow({ k, v, last }: { k: string; v: string; last?: boolean
 }
 
 /**
- * The standing mark when the app is running on fixtures.
+ * The language picker, written once.
  *
- * The same decision as the web's badge: a build with no API configured shows
- * invented figures, and nothing on the screen used to say so. Somebody read the
- * product for an hour and concluded the backend was not connected — they were
- * right about what they were looking at.
+ * Join and More each carried an identical copy — same row, same pill, same
+ * selected state. One copy now; both screens render it.
  */
-export function FixtureBadge({ live }: { live: boolean }) {
-  if (live) return null
+export function LangPicker({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void }) {
   return (
-    <View style={s.badge}>
-      <Text style={s.badgeText}>Demo data · no API configured</Text>
+    <View style={s.langs}>
+      {LANGS.map(([code, name]) => {
+        const on = lang === code
+        return (
+          <Text
+            key={code}
+            accessibilityRole="button"
+            accessibilityState={{ selected: on }}
+            onPress={() => setLang(code as Lang)}
+            style={[s.lang, on && { borderColor: C.g, backgroundColor: C.gTint, color: C.gd }]}
+          >
+            {name}
+          </Text>
+        )
+      })}
     </View>
   )
 }
@@ -193,15 +287,44 @@ const s = StyleSheet.create({
   pickSub: { fontSize: 13, lineHeight: 19, color: C.mut, marginTop: 2 },
   button: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9,
-    minHeight: 52, borderRadius: 11, paddingHorizontal: 20,
+    // The primary size: 48px, matching the web's btn-lg. Compact actions
+    // (secondary "Remove", "Add a paper") override this to 44px at the call
+    // site — the same 48 / 44 split as the web scale. Full-width by default:
+    // on a phone a single primary action spans the screen, which is the one
+    // place the web scale allows a full-width button.
+    minHeight: 48, borderRadius: 11, paddingHorizontal: 20,
   },
-  buttonLabel: { fontSize: 16.5, fontWeight: '600' },
+  buttonLabel: { fontSize: 16, fontWeight: '600' },
   recordRow: {
     flexDirection: 'row', justifyContent: 'space-between', gap: 14,
-    paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: '#EFEEE8',
+    paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: ROW_LINE,
   },
   recordKey: { fontSize: 13.5, color: C.mut, flexShrink: 1 },
   recordValue: { fontSize: 14.5, fontWeight: '600', color: C.ink, textAlign: 'right', flexShrink: 1 },
+  tableRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: ROW_LINE,
+  },
+  tableHead: {
+    flexDirection: 'row', gap: 12, paddingTop: 10, paddingBottom: 8,
+    borderBottomWidth: 1, borderBottomColor: ROW_LINE,
+  },
+  tableHeadLabel: {
+    fontSize: 10, fontWeight: '700', letterSpacing: 1.2, color: C.faint,
+    textTransform: 'uppercase',
+  },
+  input: {
+    borderWidth: 1, borderColor: C.line3, borderRadius: 9, backgroundColor: C.surface,
+    minHeight: 52, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16, color: C.ink,
+  },
+  fieldLabel: { fontSize: 13, fontWeight: '600', color: C.mut, marginBottom: 6 },
+  langs: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  lang: {
+    minHeight: 44, paddingHorizontal: 16, paddingVertical: 11,
+    borderWidth: 1.5, borderColor: C.line3, borderRadius: 10,
+    backgroundColor: C.white, color: C.ink, fontSize: 15, fontWeight: '600',
+    overflow: 'hidden',
+  },
   badge: {
     position: 'absolute', bottom: 12, alignSelf: 'center', zIndex: 50,
     backgroundColor: C.ochreBg, borderWidth: 1, borderColor: C.ochreBorder,

@@ -13,7 +13,7 @@ import org.springframework.context.annotation.Configuration;
  * The adapters, as stubs.
  *
  * <p>Active unless {@code csp.integrations.mode} says otherwise, which means a developer with
- * Postgres and Redis running has a working system: enrolment verifies, sign-in sends a code, a claim
+ * Postgres and Redis running has a working system: enrolment verifies, sign-in sends a code, a benefit case
  * pays out. None of it leaves the machine.
  *
  * <p>These are not mocks in the test sense. They go through the same replay log and the same circuit
@@ -43,7 +43,9 @@ public class StubIntegrations {
             ReplayLog.Call.once("comms", "send_otp", subject, "otp:" + subject),
             Redacted.of("channel", "sms").msisdn("to", msisdn).withheld("code").build(),
             () -> {
-              log.info("SMS (stub) to {}: your code is {}", Redacted.maskMsisdn(msisdn), code);
+              // The code itself is never logged: it lives only in the OTP store,
+              // for five minutes, and that is the only copy.
+              log.info("SMS (stub) to {}: one-time code sent", Redacted.maskMsisdn(msisdn));
               return new Accepted("stub-" + UUID.randomUUID(), "accepted");
             });
       }
@@ -95,6 +97,42 @@ public class StubIntegrations {
   }
 
   @Bean
+  IppisDeduction stubIppisDeduction() {
+    return new IppisDeduction() {
+      @Override
+      public void submit(DeductionInstruction instruction, String subject) {
+        // The deduction happens on the payroll run; submitting validates, it
+        // does not apply. A stub answers from rules, like the other stubs: a
+        // line with no service number or no positive amount is refused, and
+        // anything else is accepted — the ledger is posted from the
+        // remittance, never from this call, so accepting here proves nothing
+        // about the money.
+        for (var line : instruction.lines()) {
+          if (line.serviceNo() == null || line.serviceNo().isBlank()) {
+            throw new IntegrationException.Refused(
+                "ippis", "INVALID_SERVICE_NO", "A deduction line needs a service number.");
+          }
+          if (line.amountMinor() <= 0) {
+            throw new IntegrationException.Refused(
+                "ippis", "INVALID_AMOUNT", "A deduction line must be a positive amount.");
+          }
+        }
+        log.info(
+            "IPPIS (stub): deduction instruction {} for {} accepted: {} lines",
+            instruction.batchId(), instruction.mda(), instruction.lines().size());
+      }
+
+      @Override
+      public Remittance readRemittance(String batchId, String subject) {
+        // No file yet is the file-overdue state, not an error: an empty
+        // remittance, and the ledger posts nothing until the file arrives.
+        log.info("IPPIS (stub): no remittance file yet for batch {}", batchId);
+        return new Remittance(batchId, List.of());
+      }
+    };
+  }
+
+  @Bean
   Payout stubPayout(ReplayLog replay) {
     return new Payout() {
       @Override
@@ -112,19 +150,19 @@ public class StubIntegrations {
       }
 
       @Override
-      public Transferred transfer(Account to, long amountMinor, String narration, String claimRef) {
+      public Transferred transfer(Account to, long amountMinor, String narration, String caseRef) {
         return replay.around(
-            // The claim reference is the idempotency key, so a second
-            // instruction for the same claim is refused by the index rather
+            // The case reference is the idempotency key, so a second
+            // instruction for the same case is refused by the index rather
             // than by anyone remembering to check.
-            ReplayLog.Call.once("payout", "transfer", claimRef, "transfer:" + claimRef),
+            ReplayLog.Call.once("payout", "transfer", caseRef, "transfer:" + caseRef),
             Redacted.of("bank", to.bankCode())
                 .account("account", to.accountNumber())
                 .plain("amountMinor", amountMinor)
                 .plain("narration", narration)
                 .build(),
             () -> {
-              log.info("NIBSS (stub): {} kobo to {} for {}", amountMinor, Redacted.lastFour(to.accountNumber()), claimRef);
+              log.info("NIBSS (stub): {} kobo to {} for {}", amountMinor, Redacted.lastFour(to.accountNumber()), caseRef);
               return new Transferred("stub-" + UUID.randomUUID(), "successful", amountMinor);
             });
       }

@@ -1,6 +1,7 @@
 import { createMMKV } from 'react-native-mmkv'
+import { LANGS, type Lang } from '../../src/i18n'
 import type { TokenStore } from '../../src/api/client'
-import type { MemberSummary } from '../../src/api/types'
+import type { JoiningResolved, MemberSummary } from '../../src/api/types'
 
 /**
  * What survives the app being closed.
@@ -14,18 +15,83 @@ import type { MemberSummary } from '../../src/api/types'
  */
 const store = createMMKV({ id: 'csp' })
 
-const REFRESH_KEY = 'session.refresh'
 const CARD_KEY = 'card.summary'
 const QR_KEY = 'card.qr'
+const JOINING_KEY = 'joining'
+const LANG_KEY = 'lang'
 
 /**
- * The session, as the spec describes it: device-bound refresh token kept, access
- * token not.
+ * The member's language, kept across cold starts.
  *
- * The access token lives in memory and dies with the process. The refresh token
- * is what saves a member an SMS every time they open the app, and is bound to
- * this device server-side — stolen off a handset it is worth nothing on another
- * one.
+ * Read synchronously on the first render, like the card — a language that
+ * arrives after the first paint is a screen that flashes English first. An
+ * unknown stored value is treated as no stored value, never trusted.
+ */
+export function readStoredLang(): Lang | null {
+  try {
+    const held = store.getString(LANG_KEY)
+    if (!held) return null
+    return LANGS.some(([code]) => code === held) ? (held as Lang) : null
+  } catch {
+    return null
+  }
+}
+
+export function rememberLang(lang: Lang): void {
+  try {
+    store.set(LANG_KEY, lang)
+  } catch {
+    // A full disk is not a reason to fail the screen that just loaded fine.
+  }
+}
+
+/**
+ * A joining in flight, held across the app being closed.
+ *
+ * The joining id is the bearer for resuming — the status read takes nothing
+ * else — and the matched record is what the worker confirms on the resolve
+ * step. Neither is a session: the token still lives in memory only, and
+ * closing the app still ends the session. The record held here is the same
+ * one identify showed on screen (name, MDA, grade, masked phone), and
+ * nothing more.
+ */
+export function rememberJoining(joiningId: string, resolved: JoiningResolved): void {
+  try {
+    store.set(JOINING_KEY, JSON.stringify({ joiningId, resolved }))
+  } catch {
+    // A full disk is not a reason to fail the screen that just loaded fine.
+  }
+}
+
+export function readJoining(): { joiningId: string; resolved: JoiningResolved } | null {
+  try {
+    const held = store.getString(JOINING_KEY)
+    if (!held) return null
+    const parsed = JSON.parse(held) as { joiningId: string; resolved: JoiningResolved }
+    if (!parsed?.joiningId || !parsed?.resolved) return null
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+export function forgetJoining(): void {
+  try {
+    store.remove(JOINING_KEY)
+  } catch {
+    // Already gone is gone.
+  }
+}
+
+/**
+ * The session, as the spec describes it: a verification session, in memory
+ * only.
+ *
+ * There is no refresh token to keep — a session lasts minutes, is bound to
+ * one member, and then expires (Appendix B.1). Closing the app ends it, and
+ * opening it again means identifying and verifying again, which is the
+ * design rather than a session lost by accident. What survives the app being
+ * closed is the protection card below, not the session.
  *
  * Not encrypted here. MMKV can encrypt with a key, but a key held beside the
  * data protects against nothing; the right answer is the Android keystore, and
@@ -34,17 +100,12 @@ const QR_KEY = 'card.qr'
 export function deviceTokenStore(): TokenStore {
   let access = ''
   return {
-    read: () => {
-      const refresh = store.getString(REFRESH_KEY) ?? ''
-      return access || refresh ? { accessToken: access, refreshToken: refresh } : null
-    },
+    read: () => (access ? { accessToken: access } : null),
     write: (tokens) => {
       access = tokens.accessToken
-      store.set(REFRESH_KEY, tokens.refreshToken)
     },
     clear: () => {
       access = ''
-      store.remove(REFRESH_KEY)
     },
   }
 }
@@ -53,7 +114,7 @@ export function deviceTokenStore(): TokenStore {
  * The card, kept for when there is no network.
  *
  * Only what the card shows: the name, the CSP-ID, the cover and who it pays.
- * Not the ledger, not the claim — a stale contribution figure is a wrong
+ * Not the ledger, not the benefit case — a stale contribution figure is a wrong
  * figure, and this is a cache rather than a copy of the record.
  */
 export function rememberCard(summary: MemberSummary): void {
@@ -102,7 +163,7 @@ export function rememberedQr(): string | null {
 
 /** Signing out takes the card with it. The next person on this handset is not them. */
 export function forgetEverything(): void {
-  store.remove(REFRESH_KEY)
   store.remove(CARD_KEY)
   store.remove(QR_KEY)
+  store.remove(JOINING_KEY)
 }

@@ -1,285 +1,74 @@
+import { useMemo, useRef, useState } from 'react'
+import type { ColumnDef } from '@tanstack/react-table'
 import { Icon } from '../../../components/Icon'
+import { LoadingLine, Spinner } from '../../../components/Spinner'
+import { DataTable } from '../../../components/DataTable'
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
 import { C } from '../../../theme/tokens'
 import { tone } from '../data'
 import { useConsole } from '../state'
-import { DEBIT_RUN, REMITTANCES, SPONSOR_DASHBOARD } from '../../../api/fixtures'
-import { useDebitRun, useRemittances, useSponsorDashboard } from '../../../api/queries'
-import { NotLive, dayFirst, naira, periodLabel, titleCase, useLive } from '../../../api/live'
-
-/**
- * The direct-debit run. On a payroll rail this only covers the people the file
- * missed; on self-pay it is the whole collection — and the only rail that
- * answers the same day.
- */
-/**
- * What each failure means, and whether anybody here can do something about it.
- *
- * The distinction is the reason this screen is worth opening. An empty account
- * on the 28th is often a full one on the 4th, so that one is retried and needs
- * nobody. A revoked mandate is the bank being told to stop — only the member can
- * tell it otherwise, and a screen that offers "retry" for that teaches an
- * officer to press a button for a fortnight.
- */
-const DEBIT_FAILURES: Record<string, { title: string; sub: string }> = {
-  no_funds: {
-    title: 'Insufficient funds',
-    sub: 'Most clear on the second attempt, after salaries land',
-  },
-  mandate_revoked: {
-    title: 'Mandate revoked at the bank',
-    sub: 'The member must re-authorise — we cannot do it for them',
-  },
-  card_expired: {
-    title: 'Card expired',
-    sub: 'In-app prompt and an SMS; nothing happens until they replace it',
-  },
-}
-
-export function ConsoleDebit() {
-  const { payroll: demoPayroll, profile, go } = useConsole()
-  const { data: dash } = useLive(useSponsorDashboard(SPONSOR_DASHBOARD), SPONSOR_DASHBOARD)
-  const { data: run, failed, live } = useLive(useDebitRun(dash.sponsor.id, DEBIT_RUN), DEBIT_RUN)
-
-  /*
-   * Which rail this sponsor is on, from the server when there is one.
-   *
-   * `payroll` in the console's own state is the demo rail switcher — the thing
-   * that re-renders every screen as a different sponsor so four collection
-   * rails can be reviewed without four backends. Live, it is not the officer's
-   * sponsor, and this screen told a self-paying sponsor that they collect
-   * through payroll.
-   */
-  const payroll = live ? run.method === 'payroll' : demoPayroll
-
-  const counts = run.counts
-  const needMember = run.failures.filter((f) => f.memberMustAct).reduce((n, f) => n + f.count, 0)
-  const retryable = run.failures.filter((f) => !f.memberMustAct).reduce((n, f) => n + f.count, 0)
-
-  const stats = [
-    { v: counts.presented, k: 'Presented', t: 'neutral' as const },
-    { v: counts.settled, k: payroll ? 'Settled' : 'Settled same day', t: 'green' as const },
-    { v: retryable, k: 'Insufficient funds', t: 'ochre' as const },
-    { v: needMember, k: 'Revoked or expired', t: 'clay' as const },
-  ]
-
-  /*
-   * The ladder, weighted by what is actually left at each rung rather than by a
-   * fixed set of widths. A bar that always looks the same is decoration.
-   */
-  const retryBar = [
-    { flex: Math.max(1, counts.settled), bg: C.g },
-    { flex: Math.max(1, retryable), bg: C.ochreBorder },
-    { flex: Math.max(1, needMember), bg: C.clayBorder2 },
-  ]
-
-  const steps: [string, string][] = [
-    ['First attempt', run.timeline.presented],
-    ['Second attempt', run.timeline.retried],
-    ['Card fallback', run.timeline.cardFallback],
-    ['Grace ends', run.timeline.graceEnds],
-  ]
-
-  return (
-    <>
-      <PageTitle>Direct-debit run</PageTitle>
-      <PageSub style={{ lineHeight: 1.55, maxWidth: 660 }}>
-        The only rail that answers the same day. Mandates are presented through NIBSS with the card on file as fallback,
-        so you know who paid within hours rather than weeks.
-      </PageSub>
-
-      {payroll && (
-        <div
-          style={{
-            display: 'flex', gap: 11, alignItems: 'flex-start', marginTop: 18, padding: '14px 15px',
-            border: `1.5px solid ${C.ochreBorder}`, borderRadius: 12, background: C.ochreBg,
-          }}
-        >
-          <Icon name="ph-fill ph-info" size={19} color={C.ochre} />
-          <div>
-            <div style={{ fontSize: 13.5, fontWeight: 700, color: C.ochreInk }}>This sponsor collects through payroll</div>
-            <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.ochre, marginTop: 3 }}>
-              Debits here only cover members who left service or were missed by the file —{' '}
-              {counts.presented.toLocaleString('en-NG')} this month. The main collection is the{' '}
-              <button
-                type="button"
-                onClick={() => go('upload')}
-                style={{ border: 0, background: 'transparent', padding: 0, color: C.g, font: 'inherit', fontWeight: 600, cursor: 'pointer', textDecoration: 'underline' }}
-              >
-                monthly schedule
-              </button>
-              .
-            </div>
-          </div>
-        </div>
-      )}
-
-      <Panel pad={18} style={{ marginTop: 20 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 14, flexWrap: 'wrap' }}>
-          <div>
-            <Kicker size={9.5}>
-              {periodLabel(run.period)} · PRESENTED {dayFirst(run.timeline.presented)}
-            </Kicker>
-            <div style={{ fontSize: 19, fontWeight: 700, letterSpacing: '-.02em', marginTop: 5 }}>
-              {counts.settled.toLocaleString('en-NG')} settled of{' '}
-              {counts.presented.toLocaleString('en-NG')} presented
-            </div>
-          </div>
-          {/* Only the ones a retry can help. Offering it for a revoked mandate
-              is offering to press a button that cannot work. */}
-          <button
-            type="button"
-            className="btn btn-sm btn-primary"
-            style={{ height: 44, padding: '0 18px', gap: 7 }}
-            disabled={retryable === 0}
-          >
-            <Icon name="ph ph-arrows-clockwise" size={16} />
-            {retryable === 0 ? 'Nothing to retry' : `Retry ${retryable.toLocaleString('en-NG')} now`}
-          </button>
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(132px,1fr))', gap: 10, marginTop: 16 }}>
-          {stats.map((s) => {
-            const skin = tone(s.t)
-            return (
-              <div key={s.k} style={{ padding: '13px 14px', border: `1px solid ${skin.bc}`, borderRadius: 11, background: skin.bg }}>
-                <div style={{ fontSize: 22, fontWeight: 700, letterSpacing: '-.025em', color: s.t === 'neutral' ? C.ink : skin.fg }}>
-                  {s.v.toLocaleString('en-NG')}
-                </div>
-                <div style={{ fontSize: 12, lineHeight: 1.35, color: C.mut, marginTop: 2 }}>{s.k}</div>
-              </div>
-            )
-          })}
-        </div>
-      </Panel>
-
-      {failed && <NotLive what="This run" />}
-
-      <Kicker size={9.5} style={{ marginTop: 24 }}>
-        {run.failures.length > 0 ? 'WHY DEBITS FAILED' : 'NOTHING FAILED THIS RUN'}
-      </Kicker>
-      <div style={{ marginTop: 9, display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {run.failures.map((f) => {
-          const skin = tone(f.memberMustAct ? 'clay' : 'ochre')
-          const known = DEBIT_FAILURES[f.kind]
-          return (
-            <div
-              key={f.kind}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 13, padding: '14px 15px',
-                border: `1px solid ${skin.bc}`, borderRadius: 11, background: C.white, flexWrap: 'wrap',
-              }}
-            >
-              <Mono size={17} weight={500} color={skin.ic} style={{ minWidth: 34 }}>
-                {f.count.toLocaleString('en-NG')}
-              </Mono>
-              <span style={{ flex: 1, minWidth: 180 }}>
-                {/* A kind the server knows and this screen does not is shown as
-                    itself rather than dropped — a failure nobody can see is
-                    worse than one with an ugly name. */}
-                <span style={{ display: 'block', fontSize: 14, fontWeight: 600 }}>
-                  {known?.title ?? titleCase(f.kind.replace(/_/g, ' '))}
-                </span>
-                {known && (
-                  <span style={{ display: 'block', fontSize: 12.5, lineHeight: 1.4, color: C.mut, marginTop: 2 }}>
-                    {known.sub}
-                  </span>
-                )}
-              </span>
-              <span
-                style={{
-                  flex: 'none', fontSize: 12.5, fontWeight: 600, color: skin.ic, background: skin.bg,
-                  border: `1px solid ${skin.bc}`, borderRadius: 99, padding: '4px 11px',
-                }}
-              >
-                {f.memberMustAct ? 'Member must act' : `Retry ${dayFirst(run.timeline.retried)}`}
-              </span>
-            </div>
-          )
-        })}
-      </div>
-
-      {/* The list this screen exists for on a payroll rail. These members left
-          the schedule with cover in force, and the only thing keeping it in
-          force is a mandate somebody has to ask them to set up — while the main
-          collection reports that everything is fine. */}
-      {run.grace.length > 0 && (
-        <>
-          <Kicker size={9.5} style={{ marginTop: 24 }}>ON GRACE, NOT YET PAYING</Kicker>
-          <div style={{ marginTop: 9, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {run.grace.map((g) => {
-              const skin = tone(g.daysLeft <= 14 ? 'clay' : 'ochre')
-              return (
-                <div
-                  key={g.cspId}
-                  style={{
-                    display: 'flex', alignItems: 'center', gap: 13, padding: '13px 15px',
-                    border: `1px solid ${C.line}`, borderRadius: 11, background: C.white, flexWrap: 'wrap',
-                  }}
-                >
-                  <span style={{ flex: 1, minWidth: 170 }}>
-                    <span style={{ display: 'block', fontSize: 14, fontWeight: 600 }}>{g.name}</span>
-                    <Mono size={11.5} color={C.faint} style={{ display: 'block', marginTop: 2 }}>
-                      {g.cspId}
-                    </Mono>
-                  </span>
-                  <span
-                    style={{
-                      flex: 'none', fontSize: 12.5, fontWeight: 600, color: skin.ic, background: skin.bg,
-                      border: `1px solid ${skin.bc}`, borderRadius: 99, padding: '4px 11px',
-                    }}
-                  >
-                    {g.daysLeft} days · cover to {dayFirst(g.graceUntil)}
-                  </span>
-                </div>
-              )
-            })}
-          </div>
-        </>
-      )}
-
-      {/* Cover only lapses when the grace period runs out — not on a failed debit. */}
-      <Kicker size={9.5} style={{ marginTop: 24 }}>RETRY LADDER</Kicker>
-      <Panel pad={17} style={{ marginTop: 9 }}>
-        <div style={{ display: 'flex', gap: 4, height: 12, borderRadius: 6, overflow: 'hidden', background: C.line7 }}>
-          {retryBar.map((r, i) => (
-            <div key={i} style={{ flex: r.flex, background: r.bg, borderRadius: 3 }} />
-          ))}
-        </div>
-        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 11 }}>
-          {steps.map(([label, on]) => (
-            <div key={label} style={{ flex: 1, minWidth: 118 }}>
-              <div style={{ fontSize: 12.5, fontWeight: 600 }}>{label}</div>
-              <Mono size={11} color={C.faint} style={{ display: 'block', marginTop: 2 }}>
-                {dayFirst(on)}
-              </Mono>
-            </div>
-          ))}
-        </div>
-        <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.mut, marginTop: 13 }}>
-          After the second retry the member is on the 60-day grace clock and gets an SMS with a USSD string, so they can
-          pay without a smartphone. Cover only lapses when the grace period runs out.
-        </div>
-      </Panel>
-
-      <div style={{ marginTop: 14, fontSize: 12, color: C.faint }}>
-        Mandate reference on this rail: <Mono size={12}>{profile.code}</Mono>
-      </div>
-    </>
-  )
-}
+import { useAuth } from '../../../api/auth'
+import { useApi } from '../../../api/provider'
+import { friendly } from '../../../api/problems'
+import {
+  useIngestRemittance, usePayrollBatches, useReceiveExchangeReturn,
+  useRemittances, useSponsorDashboard,
+} from '../../../api/queries'
+import { NotLive, dayFirst, naira, periodLabel, useLive } from '../../../api/live'
+import type { IngestResult, Remittance } from '../../../api/types'
+import { ingestResultBanner } from './Schedule'
+import { fill, useT } from '../../../i18n'
 
 /**
  * Remittances. One transfer covers thousands of members, so the credit alone
- * tells you nothing — it only becomes cover once matched to the return file.
+ * tells you nothing — it only becomes membership once matched to the return file.
  */
 export function ConsoleRemit() {
-  const { payroll, profile } = useConsole()
-  const { data: dash } = useLive(useSponsorDashboard(SPONSOR_DASHBOARD), SPONSOR_DASHBOARD)
-  const { data: paid, failed } = useLive(useRemittances(dash.sponsor.id, REMITTANCES), REMITTANCES)
+  const t = useT()
+  const { profile, activeSponsorId } = useConsole()
+  const { data: dash } = useLive(useSponsorDashboard(activeSponsorId || undefined))
+  const { data: paid, failed } = useLive(useRemittances(dash?.sponsor.id ?? '', { limit: 24 }))
+  const { can } = useAuth()
+  const { api } = useApi()
+  /*
+   * The return file's upload lives here too, not only on the Schedule
+   * page's Step 5: the batch waiting for a return is the latest submitted
+   * deduction batch for this sponsor (a reversal batch takes no remittance,
+   * hence the type filter). The list read is gated on the upload
+   * permission, so a role that cannot upload never fires it — the same
+   * pattern as the dashboard's drafts read. The ingest itself reuses the
+   * Schedule Step 5 hooks and endpoints; nothing about the ingest is
+   * re-implemented here.
+   */
+  const mayUpload = can('BATCH_BUILD')
+  const sponsorId = dash?.sponsor.id ?? ''
+  const { data: submitted } = useLive(usePayrollBatches(sponsorId, { status: 'submitted', type: 'deduction' }, mayUpload))
+  const ingest = useIngestRemittance(sponsorId)
+  const exchangeReturn = useReceiveExchangeReturn(sponsorId)
+  const returnFile = useRef<HTMLInputElement>(null)
+  const [returnFileName, setReturnFileName] = useState('')
+  const [ingestResult, setIngestResult] = useState<IngestResult | null>(null)
+  const [uploadProblem, setUploadProblem] = useState<string | null>(null)
+  const awaitingBatch = submitted?.batches[0] ?? null
+  if (!paid) {
+    return (
+      <>
+        <PageTitle>{t.con_mon_title}</PageTitle>
+        {failed ? <NotLive what={t.sh_notlive_what_payments} /> : <PageSub><LoadingLine /></PageSub>}
+      </>
+    )
+  }
 
-  const [latest, ...earlier] = paid.remittances
+  /*
+   * Only months a return actually arrived for: the endpoint lists one row
+   * per cycle, including cycles whose file has not come back yet, and a
+   * row with nothing received is not a payment — "Received ₦0 · 0.0%
+   * allocated · ₦148,500 still unallocated" reads as money that arrived
+   * and was never allocated, when nothing arrived at all.
+   */
+  const returned = paid.remittances.filter((r) => r.valueDate != null)
+  const [latest, ...earlier] = returned
   const allocated =
     latest && latest.scheduledMinor > 0
       ? (latest.receivedMinor / latest.scheduledMinor) * 100
@@ -287,11 +76,11 @@ export function ConsoleRemit() {
 
   const stats = latest
     ? [
-        { v: naira(latest.receivedMinor), k: `Received for ${periodLabel(latest.period)}`, green: false },
-        { v: `${allocated.toFixed(1)}%`, k: 'Allocated to members', green: true },
+        { v: naira(latest.receivedMinor), k: fill(t.con_mon_received_for, { period: periodLabel(latest.period) }), green: false },
+        { v: `${allocated.toFixed(1)}%`, k: t.con_mon_allocated, green: true },
         {
           v: naira(Math.abs(latest.varianceMinor)),
-          k: latest.varianceMinor === 0 ? 'Nothing unallocated' : 'Still unallocated',
+          k: latest.varianceMinor === 0 ? t.con_mon_nothing_unalloc : t.con_mon_still_unalloc,
           alert: latest.varianceMinor !== 0,
         },
       ]
@@ -299,30 +88,121 @@ export function ConsoleRemit() {
 
   const detail = latest
     ? [
-        { k: 'Value date', v: latest.valueDate ? dayFirst(latest.valueDate) : 'Not yet' },
-        { k: 'Bank reference', v: latest.railRef ?? '—' },
-        { k: 'From', v: payroll ? profile.dest : `${latest.creditedCount.toLocaleString('en-NG')} member banks` },
-        { k: 'Scheduled', v: naira(latest.scheduledMinor) },
+        { k: t.con_mon_value_date, v: latest.valueDate ? dayFirst(latest.valueDate) : t.con_mon_not_yet },
+        { k: t.con_mon_bank_ref, v: latest.railRef ?? '—' },
+        { k: t.con_adm_from, v: profile.dest },
+        { k: t.con_mon_scheduled, v: naira(latest.scheduledMinor) },
         {
-          k: 'Variance',
+          k: t.con_mon_variance,
           v: latest.varianceMinor === 0 ? '—' : `−${naira(Math.abs(latest.varianceMinor))}`,
         },
-        { k: 'Members credited', v: latest.creditedCount.toLocaleString('en-NG') },
+        { k: t.con_mon_members_credited, v: latest.creditedCount.toLocaleString('en-NG') },
       ]
     : []
 
+  /* The inbound half of Step 5, repeated here so the return file can be
+     received where the money is read: same hooks, same endpoint, same
+     gating — the upload is shown only to a role that may ingest, and the
+     buttons are disabled with the reason when no batch is waiting. */
+  const receiveFromExchange = () => {
+    if (!awaitingBatch || exchangeReturn.isPending) return
+    setUploadProblem(null)
+    setIngestResult(null)
+    exchangeReturn.mutate(awaitingBatch.batchId, {
+      onSuccess: (res) => setIngestResult(res),
+      onError: (e) => setUploadProblem(friendly(e, t.con_sched_pull_fail)),
+    })
+  }
+
+  const chooseReturnFile = async (chosen: File) => {
+    if (!awaitingBatch) return
+    setUploadProblem(null)
+    setIngestResult(null)
+    setReturnFileName(chosen.name)
+    try {
+      const csv = await chosen.text()
+      ingest.mutate(
+        { batchId: awaitingBatch.batchId, csv },
+        {
+          onSuccess: (result) => setIngestResult(result),
+          onError: (e) => setUploadProblem(friendly(e, t.con_mon_refused)),
+        },
+      )
+    } catch (e) {
+      setUploadProblem(friendly(e, t.con_mon_unreadable))
+    }
+  }
+
+  const downloadSampleReturn = async () => {
+    if (!awaitingBatch || !api) return
+    setUploadProblem(null)
+    try {
+      const csv = await api.sampleRemittanceCsv(sponsorId, awaitingBatch.batchId)
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `ippis-return-${awaitingBatch.payrollMonth.slice(0, 7)}.csv`
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 0)
+    } catch (e) {
+      setUploadProblem(friendly(e, t.con_mon_template_fail))
+    }
+  }
+
+  /* Earlier payments as the shared DataTable: no row opens anything — the
+     rows are read-only — so the table's own search, sort and pagination
+     fit with nothing lost. The latest payment above stays a Panel: it is
+     one record, not a list. */
+  const columns = useMemo<ColumnDef<Remittance, unknown>[]>(() => [
+    {
+      id: 'month',
+      accessorFn: (r) => r.period,
+      header: t.mw_month_header,
+      cell: ({ row }) => <Mono size={12} color={C.faint}>{periodLabel(row.original.period)}</Mono>,
+    },
+    {
+      id: 'received',
+      accessorFn: (r) => r.receivedMinor,
+      header: t.mw_amount_header,
+      meta: { align: 'right' },
+      cell: ({ row }) => <Mono size={14} weight={500}>{naira(row.original.receivedMinor)}</Mono>,
+    },
+    {
+      id: 'reference',
+      accessorFn: (r) => r.railRef ?? '',
+      header: t.mw_reference_header,
+      cell: ({ row }) => <Mono size={11.5} color={C.faint}>{row.original.railRef ?? '—'}</Mono>,
+    },
+    {
+      id: 'status',
+      accessorFn: (r) => (r.varianceMinor !== 0 ? 1 : 0),
+      header: t.mw_status_header,
+      cell: ({ row }) => {
+        const r = row.original
+        const short = r.varianceMinor !== 0
+        const skin = tone(short ? 'ochre' : 'green')
+        return (
+          <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <Icon name={short ? 'ph ph-scales' : 'ph-fill ph-check-circle'} size={14} color={skin.ic} />
+            <span style={{ fontSize: 12.5, fontWeight: 500, color: skin.ic }}>
+              {short ? fill(t.con_mon_short, { amount: naira(Math.abs(r.varianceMinor)) }) : t.con_mon_fully_alloc}
+            </span>
+          </span>
+        )
+      },
+    },
+  ], [t])
+
   return (
     <>
-      <PageTitle>Remittances and receipts</PageTitle>
+      <PageTitle>{t.con_mon_title}</PageTitle>
       <PageSub style={{ lineHeight: 1.55, maxWidth: 660 }}>
-        {payroll
-          ? 'One transfer covers thousands of members, so the credit alone tells you nothing. It only becomes real cover once it is matched to the return file, member by member.'
-          : 'Every debit settles against a named member, so allocation is automatic. Receipts are issued the same day.'}
+        {t.con_mon_sub}
       </PageSub>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 10, marginTop: 20 }}>
         {stats.map((s) => (
-          <Panel key={s.k} pad={16} style={{ padding: '15px 16px' }}>
+          <Panel key={s.k} pad={16}>
             <div
               style={{
                 fontSize: 24, fontWeight: 700, letterSpacing: '-.03em',
@@ -336,10 +216,19 @@ export function ConsoleRemit() {
         ))}
       </div>
 
-      {failed && <NotLive what="These payments" />}
+      {failed && <NotLive what={t.sh_notlive_what_payments} />}
+
+      {!latest && !failed && (
+        <Panel pad={18} style={{ marginTop: 20 }}>
+          <Kicker size={9.5}>{t.con_mon_no_remit}</Kicker>
+          <div style={{ fontSize: 13.5, lineHeight: 1.55, color: C.mut, marginTop: 8 }}>
+            {t.con_mon_no_remit_body}
+          </div>
+        </Panel>
+      )}
 
       {latest && (
-      <div style={{ marginTop: 22, padding: 18, border: `1.5px solid ${C.gBorder}`, borderRadius: 12, background: C.white }}>
+      <Panel pad={18} style={{ marginTop: 22, border: `1.5px solid ${C.gBorder}` }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 14, flexWrap: 'wrap' }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
@@ -356,7 +245,7 @@ export function ConsoleRemit() {
                 color={latest.varianceMinor === 0 ? C.g : C.ochre}
                 style={{ letterSpacing: '.12em' }}
               >
-                {latest.varianceMinor === 0 ? 'FULLY ALLOCATED' : 'VARIANCE OPEN'} ·{' '}
+                {latest.varianceMinor === 0 ? t.con_mon_fully : t.con_mon_variance_open} ·{' '}
                 {periodLabel(latest.period)}
               </Mono>
             </div>
@@ -364,14 +253,14 @@ export function ConsoleRemit() {
               {naira(latest.receivedMinor)}
             </div>
             <div style={{ fontSize: 13, color: C.mut, marginTop: 2 }}>
-              {latest.valueDate ? `Credited ${dayFirst(latest.valueDate)}` : 'Not yet credited'} ·
-              allocated to {latest.creditedCount.toLocaleString('en-NG')} members
+              {/* One string, not text either side of an expression: this line read
+                  "allocated to0members" live, and a single string leaves no room
+                  for JSX whitespace handling to eat the spaces. */}
+              {latest.valueDate
+                ? fill(t.con_mon_credited, { date: dayFirst(latest.valueDate), n: latest.creditedCount.toLocaleString('en-NG') })
+                : fill(t.con_mon_not_credited, { n: latest.creditedCount.toLocaleString('en-NG') })}
             </div>
           </div>
-          <button type="button" className="btn btn-sm btn-outline" style={{ height: 44, padding: '0 18px', gap: 7 }}>
-            <Icon name="ph ph-file-pdf" size={16} />
-            Receipt
-          </button>
         </div>
 
         <div
@@ -388,51 +277,134 @@ export function ConsoleRemit() {
           ))}
         </div>
         <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 12 }}>
-          The credit and the return file are reconciled separately.{' '}
+          {t.con_mon_foot_a}
           {latest.openExceptions > 0
-            ? `${naira(Math.abs(latest.varianceMinor))} stays unallocated until the ${latest.openExceptions} open row(s) are cleared.`
-            : 'Every row on this file has been accounted for.'}
+            ? fill(t.con_mon_foot_open, { amount: naira(Math.abs(latest.varianceMinor)), n: String(latest.openExceptions) })
+            : t.con_mon_foot_clear}
         </div>
-      </div>
+      </Panel>
       )}
 
-      <Kicker size={9.5} style={{ marginTop: 24 }}>EARLIER PAYMENTS</Kicker>
-      <div style={{ marginTop: 9, display: 'flex', flexDirection: 'column', gap: 7 }}>
-        {earlier.map((r) => {
-          const short = r.varianceMinor !== 0
-          const skin = tone(short ? 'ochre' : 'green')
-          return (
-            <div
-              key={r.cycleId}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 13, padding: '13px 15px',
-                border: `1px solid ${C.line}`, borderRadius: 11, background: C.white, flexWrap: 'wrap',
-              }}
+      {mayUpload && submitted !== undefined && (
+      <Panel pad={18} style={{ marginTop: 14 }}>
+        <Kicker size={9.5}>{t.con_mon_return_upload}</Kicker>
+        <div style={{ fontSize: 16, fontWeight: 700, marginTop: 8 }}>{t.con_mon_upload_title}</div>
+        <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 6, maxWidth: 640 }}>
+          {awaitingBatch
+            ? fill(t.con_mon_upload_body, { period: periodLabel(awaitingBatch.payrollMonth), mda: awaitingBatch.mda })
+            : t.con_mon_upload_none}
+        </div>
+        {awaitingBatch && (
+          <Mono size={11.5} color={C.mut} style={{ display: 'block', marginTop: 6, wordBreak: 'break-all' }}>
+            {fill(t.con_mon_batch_uuid, { id: awaitingBatch.batchId })}
+          </Mono>
+        )}
+        <input
+          ref={returnFile}
+          type="file"
+          accept=".csv,text/csv"
+          aria-label={t.con_mon_choose_file}
+          onChange={(e) => {
+            const chosen = e.target.files?.[0]
+            if (chosen) void chooseReturnFile(chosen)
+          }}
+          style={{ display: 'none' }}
+        />
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            style={{ height: 44, fontSize: 13.5, gap: 8 }}
+            disabled={!awaitingBatch || exchangeReturn.isPending}
+            title={
+              !awaitingBatch
+                ? t.con_mon_title_none
+                : undefined
+            }
+            onClick={receiveFromExchange}
+          >
+            <Icon name="ph ph-arrows-left-right" size={16} />
+            {exchangeReturn.isPending && <Spinner size={15} color={C.surface} />}{exchangeReturn.isPending ? t.loading : t.con_sched_load_return}
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            style={{ height: 44, fontSize: 13.5, gap: 8 }}
+            disabled={!awaitingBatch || ingest.isPending}
+            title={
+              !awaitingBatch
+                ? t.con_mon_title_none2
+                : undefined
+            }
+            onClick={() => returnFile.current?.click()}
+          >
+            <Icon name="ph ph-upload-simple" size={16} />
+            {ingest.isPending && <Spinner size={15} />}{ingest.isPending ? t.con_mon_ingesting : returnFileName || t.con_mon_upload_csv}
+          </button>
+          {awaitingBatch && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ height: 44, fontSize: 13.5, gap: 8 }}
+              onClick={() => void downloadSampleReturn()}
             >
-              <Mono size={12} color={C.faint} style={{ minWidth: 62 }}>{periodLabel(r.period)}</Mono>
-              <Mono size={14} weight={500} style={{ minWidth: 104 }}>{naira(r.receivedMinor)}</Mono>
-              <Mono size={11.5} color={C.faint} style={{ flex: 1, minWidth: 130 }}>{r.railRef ?? '—'}</Mono>
-              <span style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 6, minWidth: 126 }}>
-                <Icon name={short ? 'ph ph-scales' : 'ph-fill ph-check-circle'} size={14} color={skin.ic} />
-                <span style={{ fontSize: 12.5, fontWeight: 500, color: skin.ic }}>
-                  {short ? `${naira(Math.abs(r.varianceMinor))} short` : 'Fully allocated'}
-                </span>
-              </span>
-              <button
-                type="button"
-                aria-label={`Download ${periodLabel(r.period)} receipt`}
-                style={{
-                  flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  width: 32, height: 32, border: `1px solid ${C.line}`, borderRadius: '50%',
-                  background: C.white, color: C.faint, cursor: 'pointer',
-                }}
-              >
-                <Icon name="ph ph-download-simple" size={15} />
-              </button>
+              <Icon name="ph ph-download-simple" size={16} />
+              {t.con_mon_sample}
+            </button>
+          )}
+        </div>
+        {ingestResult !== null && (
+          <div
+            role="status"
+            style={{ marginTop: 12, padding: '12px 13px', borderRadius: 10, border: `1px solid ${C.gBorder}`, background: C.gTint }}
+          >
+            <div style={{ fontSize: 13.5, fontWeight: 600, color: C.gd }}>
+              {ingestResultBanner(ingestResult, t)}
             </div>
-          )
-        })}
-      </div>
+            <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.mut, marginTop: 4 }}>
+              {t.con_sched_matched_note}
+            </div>
+          </div>
+        )}
+        {uploadProblem && (
+          <div
+            role="alert"
+            style={{
+              display: 'flex', alignItems: 'flex-start', gap: 9, marginTop: 12, padding: '11px 12px',
+              border: `1px solid ${C.clayBorder2}`, borderRadius: 10, background: C.clayBg,
+            }}
+          >
+            <Icon name="ph-fill ph-warning-circle" size={16} color={C.clay} />
+            <span style={{ fontSize: 12.5, lineHeight: 1.45, color: C.clayInk }}>{uploadProblem}</span>
+          </div>
+        )}
+      </Panel>
+      )}
+
+      {earlier.length > 0 && (
+      <>
+      <Kicker size={9.5} style={{ marginTop: 24 }}>{t.con_mon_earlier}</Kicker>
+      <DataTable
+        columns={columns}
+        data={earlier}
+        getRowId={(r) => r.cycleId}
+        getSearchText={(r) => [periodLabel(r.period), naira(r.receivedMinor), r.railRef ?? ''].join(' ')}
+        searchPlaceholder={t.con_audit_dt_search}
+        searchAriaLabel={t.con_audit_dt_search_aria}
+        columnsLabel={t.con_sched_table_columns}
+        columnsAriaLabel={t.con_sched_table_columns_aria}
+        noMatchLabel={t.con_audit_dt_no_match}
+        clearFiltersLabel={t.con_sched_table_clear_filters}
+        sortByTemplate={t.con_sched_table_sort_by}
+        sortedAscLabel={t.con_sched_table_sorted_asc}
+        sortedDescLabel={t.con_sched_table_sorted_desc}
+        defaultPageSize={8}
+        pageSizeOptions={[8, 16, 24]}
+        noun="payments"
+        initialSorting={[{ id: 'month', desc: true }]}
+      />
+      </>
+      )}
     </>
   )
 }

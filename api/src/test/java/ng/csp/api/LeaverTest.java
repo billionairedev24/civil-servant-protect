@@ -7,9 +7,11 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import ng.csp.api.config.RlsScope;
-import ng.csp.api.enrolment.EnrolmentService;
-import ng.csp.api.enrolment.LeaverService;
-import ng.csp.api.sponsor.SponsorService;
+import ng.csp.api.domain.Nin;
+import ng.csp.api.enrolment.api.EnrolmentService;
+import ng.csp.api.enrolment.api.JoiningService;
+import ng.csp.api.enrolment.api.LeaverService;
+import ng.csp.api.sponsor.api.SponsorService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -33,6 +35,8 @@ class LeaverTest {
 
   @Autowired LeaverService leavers;
   @Autowired EnrolmentService enrolment;
+  @Autowired JoiningService joining;
+  @Autowired Nin nin;
   @Autowired SponsorService sponsors;
   @Autowired JdbcClient db;
 
@@ -62,9 +66,10 @@ class LeaverTest {
             .single();
 
     var enrolled =
-        enrolment.enrol(
-            "22233344455", "Chinedu Obi Eze", LocalDate.of(1966, 3, 4), "+2348031234567",
-            sponsorId, "5512340", "GL 14", "standard", List.of());
+        JoiningFixture.enrol(
+            db, nin, joining, enrolment, "22233344455", "Chinedu Obi Eze",
+            LocalDate.of(1966, 3, 4), "+2348031234567", sponsorId, "5512340", "GL 14",
+            "standard", List.of());
     memberId = enrolled.memberId();
     cspId = enrolled.cspId();
   }
@@ -115,10 +120,10 @@ class LeaverTest {
   }
 
   @Test
-  @DisplayName("a death is a claim, and this screen refuses to be the place it is recorded")
+  @DisplayName("a death is a benefit case, and this screen refuses to be the place it is recorded")
   void aDeathIsNotARemoval() {
     assertThatThrownBy(() -> leavers.leave(sponsorId, memberId, "deceased", LocalDate.now()))
-        .hasMessageContaining("claim");
+        .hasMessageContaining("benefit case");
 
     var stillOnTheSchedule =
         db.sql("SELECT count(*)::int FROM members WHERE id = :id AND left_payroll_on IS NULL")
@@ -185,8 +190,8 @@ class LeaverTest {
                 """
                 INSERT INTO sponsors
                   (type, name, short_name, tag, method, rail_code, rail_label, collection_day)
-                VALUES ('state', 'Lagos State Head of Service', 'LASG', 'STATE', 'payroll',
-                        'CSP-LA-07', 'Lagos payroll code', 25)
+                VALUES ('federal', 'Federal Ministry of Works', 'IPPIS', 'FEDERAL', 'payroll',
+                        'CSP-207', 'IPPIS deduction code CSP-207', 25)
                 RETURNING id
                 """)
             .query(UUID.class)
@@ -210,9 +215,10 @@ class LeaverTest {
   @DisplayName("the leavers list is who to chase, soonest grace last")
   void theListIsOrderedByGrace() {
     var second =
-        enrolment.enrol(
-            "22233344466", "Blessing Uche Umoh", LocalDate.of(1988, 7, 2), "+2348039990000",
-            sponsorId, "5512341", "GL 09", "basic", List.of());
+        JoiningFixture.enrol(
+            db, nin, joining, enrolment, "22233344466", "Blessing Uche Umoh",
+            LocalDate.of(1988, 7, 2), "+2348039990000", sponsorId, "5512341", "GL 09",
+            "basic", List.of());
 
     leavers.leave(sponsorId, memberId, "retired", LocalDate.now().minusDays(30));
     leavers.leave(sponsorId, second.memberId(), "transferred", LocalDate.now());

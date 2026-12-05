@@ -1,15 +1,17 @@
 package ng.csp.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
-import ng.csp.api.auth.Role;
-import ng.csp.api.auth.SessionUser;
+import ng.csp.api.identity.Role;
+import ng.csp.api.identity.SessionUser;
 import ng.csp.api.config.RlsScope;
-import ng.csp.api.sponsor.SponsorService;
+import ng.csp.api.sponsor.api.SponsorService;
+import ng.csp.api.web.ApiException;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -65,8 +67,9 @@ class ScheduleLoadTest {
               """
               INSERT INTO members
                 (csp_id, sponsor_id, service_no, full_name, display_name, date_of_birth, msisdn,
-                 tier, in_force_since)
-              VALUES (:csp, :s, :sn, :n, :n, DATE '1985-01-01', :m, 'standard', DATE '2025-08-01')
+                 tier, in_force_since, status, enrolled_at, mda)
+              VALUES (:csp, :s, :sn, :n, :n, DATE '1985-01-01', :m, 'standard', DATE '2025-08-01',
+                      'enrolled', DATE '2025-08-01', 'Fed. Min. of Education')
               """)
           .param("csp", "CSP-114-%05d".formatted(i))
           .param("s", sponsorId)
@@ -182,6 +185,112 @@ class ScheduleLoadTest {
             .single();
 
     assertThat(rejected).isEqualTo("2: No member with service number 8812441");
+  }
+
+  @Test
+  @DisplayName("a closed month refuses a new schedule file and stays closed")
+  void aClosedMonthRefusesANewScheduleFile() {
+    var result =
+        sponsors.uploadSchedule(
+            preparer,
+            sponsorId,
+            LocalDate.of(2026, 10, 1),
+            "test.csv",
+            List.of(row("0001"), row("0002")));
+
+    awaitComplete(result.batchId());
+
+    // The month as the close step leaves it: settled. Staged here directly —
+    // the guard reads the state, not how it got there, and the full close
+    // flow (return, reconcile, close) is covered by the payroll tests.
+    db.sql(
+            """
+            UPDATE collection_cycles
+               SET state = 'closed', returned_at = now(), closed_at = now()
+             WHERE id = :c
+            """)
+        .param("c", result.cycleId())
+        .update();
+
+    assertThatThrownBy(
+            () ->
+                sponsors.uploadSchedule(
+                    preparer,
+                    sponsorId,
+                    LocalDate.of(2026, 10, 1),
+                    "again.csv",
+                    List.of(row("0001"))))
+        .isInstanceOf(ApiException.class)
+        .satisfies(e -> assertThat(((ApiException) e).code()).isEqualTo("cycle_closed"))
+        .hasMessageContaining("October 2026")
+        .hasMessageContaining("reversal");
+
+    // Nothing was staged for the refused file, and the settled month is
+    // untouched: same batch, same totals, same contributions.
+    assertThat(
+            db.sql("SELECT count(*)::int FROM schedule_batches WHERE cycle_id = :c")
+                .param("c", result.cycleId())
+                .query(Integer.class)
+                .single())
+        .isEqualTo(1);
+    var cycle =
+        db.sql(
+                """
+                SELECT state::text, scheduled_count, scheduled_minor FROM collection_cycles
+                 WHERE id = :c
+                """)
+            .param("c", result.cycleId())
+            .query(
+                (rs, n) ->
+                    new String[] {
+                      rs.getString(1),
+                      String.valueOf(rs.getInt(2)),
+                      String.valueOf(rs.getLong(3))
+                    })
+            .single();
+    assertThat(cycle[0]).isEqualTo("closed");
+    assertThat(cycle[1]).isEqualTo("2");
+    assertThat(cycle[2]).isEqualTo("500000");
+    assertThat(
+            db.sql("SELECT count(*)::int FROM contributions WHERE cycle_id = :c")
+                .param("c", result.cycleId())
+                .query(Integer.class)
+                .single())
+        .isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("a month still in flight still accepts a corrected schedule file")
+  void anInFlightMonthStillAcceptsAReUpload() {
+    var first =
+        sponsors.uploadSchedule(
+            preparer,
+            sponsorId,
+            LocalDate.of(2026, 10, 1),
+            "test.csv",
+            List.of(row("0001"), row("0002")));
+
+    awaitComplete(first.batchId());
+
+    var second =
+        sponsors.uploadSchedule(
+            preparer,
+            sponsorId,
+            LocalDate.of(2026, 10, 1),
+            "corrected.csv",
+            List.of(row("0001"), row("0002"), row("0003")));
+
+    assertThat(second.batchId()).isNotEqualTo(first.batchId());
+    assertThat(second.cycleId()).isEqualTo(first.cycleId());
+
+    awaitComplete(second.batchId());
+
+    var state =
+        db.sql("SELECT state::text FROM collection_cycles WHERE id = :c")
+            .param("c", first.cycleId())
+            .query(String.class)
+            .single();
+    assertThat(state).isEqualTo("sent");
   }
 
   private SponsorService.ScheduleRow row(String serviceNo) {

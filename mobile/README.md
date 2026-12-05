@@ -33,7 +33,7 @@ says so on screen, in the same words.
 
 | | |
 |---|---|
-| **Session** | MMKV. The refresh token survives the app being closed and is bound to this device server-side; the access token is memory-only. A member on ₦100 of airtime should not be sent an SMS for opening the app. |
+| **Session** | In memory only. There is no refresh token: a verification session lasts minutes, is bound to one member, and closing the app ends it — signing out clears it, and a relaunch never restores it. MMKV keeps the protection card and the joining in flight, never the session. |
 | **The card** | Read from MMKV synchronously on first render. The moment it is most needed is a hospital gate with no signal, and an async read there means a spinner. |
 | **The lock** | `react-native-biometrics`, asked once on open. It is a lock on a handset that gets passed around, not a second authentication — the server was already satisfied by the token. A phone with no sensor is let through, because most ₦40,000 handsets have none. |
 | **Documents** | The camera, not a file input. `pickDocument` reads the photograph into a blob because the upload is a presigned PUT of raw bytes rather than a form. |

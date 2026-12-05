@@ -86,6 +86,22 @@ button:focus-visible,
   }
 }
 
+/*
+ * The one loading motion in the app. A spinner is the `ph-circle-notch`
+ * glyph turning on this keyframe — see `src/components/Spinner.tsx`, the
+ * only place a loading indicator is built — never a second animation, so a
+ * wait reads the same on every surface.
+ */
+@keyframes csp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.csp-spin {
+  animation: csp-spin 0.9s linear infinite;
+}
+
 @keyframes rise {
   from {
     opacity: 0;
@@ -156,12 +172,27 @@ button:focus-visible,
 }
 
 /* ── The button system ──────────────────────────────────────────────────────
-   Four fixed heights, one pill geometry. The prototype went through three
-   rounds of fixes to land here, and two of them matter enough to keep as
-   comments:
+   One scale, three sizes. The prototype went through three rounds of fixes
+   to land here, and two of them matter enough to keep as comments:
      · flex-shrink:0 on every tier. Without it, scroll-heavy screens squeeze the
-       54px pills flat.
-     · pill radius (999px) so an action never reads as a card or an input. */
+       pills flat.
+     · pill radius (999px) so an action never reads as a card or an input.
+
+   The scale (Dec 2026, deploy blocker 9 — Sam: "I see cases where button is
+   just crazy big and long"):
+     · PRIMARY — btn-lg, 48px. The one thing the screen is for. Full-width
+       only as a single action on a narrow phone screen; on web it sizes to
+       its label. A bare `btn` with no size class is also the primary.
+     · SECONDARY — btn-md, 44px. The alternative next to a primary, or a
+       standalone supporting action. In a row with a primary it matches the
+       primary's 48px (btn-lg btn-secondary) so the row reads as one line.
+     · COMPACT — btn-sm, 40px. Row actions, card footers, "add another".
+     · DENSE — btn-xs, 36px. Only where a row is already crowded.
+     · INLINE — btn-inline / btn-link. Text actions inside a header or row;
+       never a pill.
+   btn-xl is retired: it was 54px and every member screen used it full-width.
+   It stays defined at the primary size so nothing breaks if a reference was
+   missed — do not use it for new buttons. */
 
 .btn {
   display: flex;
@@ -169,7 +200,10 @@ button:focus-visible,
   justify-content: center;
   gap: 9px;
   flex-shrink: 0;
+  height: 48px;
+  padding: 0 24px;
   border-radius: 999px;
+  font-size: 15.5px;
   font-weight: 600;
   letter-spacing: -0.005em;
   cursor: pointer;
@@ -181,30 +215,33 @@ button:focus-visible,
   white-space: nowrap;
 }
 
+/* Retired — was 54px full-width on every phone wizard. Kept at the primary
+   size so a missed reference still renders correctly; do not use for new
+   buttons, use btn-lg. */
 .btn-xl {
-  height: 54px;
-  padding: 0 20px;
-  font-size: 16px;
+  height: 48px;
+  padding: 0 24px;
+  font-size: 15.5px;
 }
 .btn-lg {
-  height: 52px;
-  padding: 0 20px;
-  font-size: 15px;
+  height: 48px;
+  padding: 0 24px;
+  font-size: 15.5px;
 }
 .btn-md {
-  height: 50px;
+  height: 44px;
   padding: 0 18px;
-  font-size: 15px;
+  font-size: 14.5px;
 }
 .btn-sm {
-  height: 44px;
+  height: 40px;
   padding: 0 16px;
   font-size: 14px;
 }
 .btn-xs {
-  height: 40px;
-  padding: 0 16px;
-  font-size: 13.5px;
+  height: 36px;
+  padding: 0 14px;
+  font-size: 13px;
 }
 
 .btn-primary {
@@ -286,6 +323,7 @@ button:focus-visible,
    — "Something is wrong — tell HR" was the screen that forced this. */
 .btn-link {
   display: inline-block;
+  height: auto;
   padding: 0;
   border: 0;
   background: transparent;
@@ -306,6 +344,7 @@ button:focus-visible,
    floor — and the matching negative margin keeps the text optically exactly
    where the design put it. */
 .btn-inline {
+  height: auto;
   padding: 6px 5px;
   margin: -6px -5px;
   border: 0;
@@ -326,6 +365,7 @@ button:focus-visible,
   display: flex;
   align-items: center;
   gap: 6px;
+  height: auto;
   padding: 8px 0;
   border: 0;
   background: transparent;
@@ -378,8 +418,21 @@ button:focus-visible,
   background: var(--hover-2, #f1f0ea);
 }
 
-.nav-item:hover {
-  background: #e3e1d8;
+/* ── Inputs ─────────────────────────────────────────────────────────────────
+   The one shared input style. `className="field"` was used by inputs in
+   Assessing and both Claims wizards while no `.field` class existed anywhere,
+   so they rendered as bare browser-default boxes. This is the style the
+   Settings redesign (7020444) standardised on for its password inputs
+   (`pwdInput` in Admin.tsx) — same padding, border, radius and size — so
+   every text input in the app now reads as one control. */
+
+.field {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 11px 12px;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  font-size: 15px;
 }
 
 .mono {

@@ -1,10 +1,12 @@
 import ReactNativeBiometrics, { BiometryTypes } from 'react-native-biometrics'
+import type { Strings } from '../../src/i18n'
 
 /**
  * The lock on the front door, and what it is actually for.
  *
  * It does not authenticate anybody to the server — the session already did
- * that, and the refresh token in MMKV is what keeps it. This is a lock on the
+ * that, and the session is held in memory only, so closing the app ends it.
+ * There is no refresh token to keep (see storage.ts). This is a lock on the
  * app on a handset that gets passed around, which is the normal case for the
  * people this is for: one phone, several people who borrow it, and a screen
  * that names a member's beneficiaries and what their family is owed.
@@ -24,16 +26,16 @@ export type Lock = 'fingerprint' | 'face' | 'passcode' | 'none'
  * do something their phone cannot do, and this app runs on both. The device
  * decides the word.
  */
-export function lockName(lock: Lock): string {
+export function lockName(t: Strings, lock: Lock): string {
   switch (lock) {
     case 'face':
-      return 'Face ID'
+      return t.ph_lock_face
     case 'fingerprint':
-      return 'your fingerprint'
+      return t.ph_lock_fingerprint
     case 'passcode':
-      return 'your passcode'
+      return t.ph_lock_passcode
     default:
-      return 'a screen lock'
+      return t.ph_lock_screen
   }
 }
 

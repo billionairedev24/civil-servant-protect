@@ -11,6 +11,8 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -90,6 +92,24 @@ public class ApiExceptionHandler {
     }
     var newline = message.indexOf('\n');
     return newline > 0 ? message.substring(0, newline) : message;
+  }
+
+  /**
+   * A missing static resource — /favicon.ico, a stale hashed asset, a mistyped path — is a
+   * routine client 404, not an unhandled server error. Answer 404 and stay quiet: no error log,
+   * no stack trace. (NoHandlerFoundException is the same case for an unmatched route; it only
+   * fires if throw-exception-if-no-handler-found is ever enabled.)
+   */
+  @ExceptionHandler(NoResourceFoundException.class)
+  ResponseEntity<ErrorBody> handle(NoResourceFoundException ex) {
+    return ResponseEntity.status(HttpStatus.NOT_FOUND)
+        .body(new ErrorBody("not_found", "That page or file does not exist.", null));
+  }
+
+  @ExceptionHandler(NoHandlerFoundException.class)
+  ResponseEntity<ErrorBody> handle(NoHandlerFoundException ex) {
+    return ResponseEntity.status(HttpStatus.NOT_FOUND)
+        .body(new ErrorBody("not_found", "That page or file does not exist.", null));
   }
 
   @ExceptionHandler(Exception.class)

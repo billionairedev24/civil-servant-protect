@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Civil Servant Protect \u2014 the member app, the member web app and the sponsor console.",
+  "description": "Civil Servant Protect — the member app, the member web app and the sponsor console.",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
@@ -11,8 +11,8 @@
     "typecheck": "tsc -b --noEmit",
     "smoke": "node tests/smoke.mjs",
     "a11y": "node tests/a11y.mjs",
-    "test:rails": "node tests/rails.mjs",
-    "test": "npm run test:csv && npm run smoke && npm run test:rails && npm run test:layout && npm run a11y",
+    "test:phase4": "node tests/phase4.mjs",
+    "test": "npm run test:csv && npm run test:phase4 && npm run smoke && npm run test:layout && npm run a11y",
     "test:csv": "node --experimental-strip-types --no-warnings tests/csv.mjs",
     "test:layout": "node tests/layout.mjs"
   },
@@ -22,6 +22,7 @@
     "@phosphor-icons/web": "^2.1.1",
     "@tanstack/react-query": "^5.103.1",
     "@tanstack/react-query-devtools": "^5.103.1",
+    "@tanstack/react-table": "^8.21.3",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.30.6"

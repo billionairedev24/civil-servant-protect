@@ -5,7 +5,7 @@ package ng.csp.api.integration;
  *
  * <p>This is the adapter the sign-in path was missing: it logged "otp issued" and nothing left the
  * building. Everything a member is told outside the app goes through here — the sign-in code, the
- * "your deduction cleared" message, the beneficiary-confirmation nudge, the claim updates a
+ * "your deduction cleared" message, the beneficiary-confirmation nudge, the benefit-case updates a
  * bereaved family gets while they are not looking at a phone app.
  *
  * <p>Delivery is not confirmed by the return of these methods. The gateway accepts a message and

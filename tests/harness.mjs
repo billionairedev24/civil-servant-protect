@@ -1,6 +1,6 @@
 /**
  * Shared plumbing for the browser tests: start a preview server, open Chromium,
- * and know every route the three applications answer on.
+ * and know every route the four applications answer on.
  *
  * The routes are the test surface now. Screens used to be reachable only by
  * clicking through an index rail; each one is an address, so a test visits it
@@ -22,7 +22,7 @@ export const HOST = '127.0.0.1'
 export const PHONE_ROUTES = [
   'splash', 'auth', 'phone', 'otp', 'biometric',
   'home', 'pay', 'contrib', 'id', 'benefits', 'benes', 'family', 'more',
-  'beneconf', 'whychanged', 'accident', 'claim', 'track',
+  'beneconf', 'claim', 'track',
 ].map((id) => ({ id, url: `/m/${id}` }))
 
 /** Member app — web. Mirrors URLS in src/surfaces/web/nav.ts. */
@@ -35,29 +35,40 @@ export const WEB_ROUTES = [
   { id: 'family', url: '/family' },
   { id: 'contrib', url: '/contributions' },
   { id: 'benes', url: '/beneficiaries' },
-  { id: 'claim', url: '/claims/new' },
-  { id: 'track', url: '/claims/CLM-2026-0091' },
+  { id: 'claim', url: '/benefit-cases/new' },
+  { id: 'track', url: '/benefit-cases/BEN-2026-0091' },
   { id: 'profile', url: '/settings' },
 ]
 
-/** Sponsor console. Mirrors CONSOLE_URLS in src/surfaces/console/nav.ts. */
+/** HR console (§8.7). Mirrors CONSOLE_URLS in src/surfaces/console/nav.ts. */
 export const CONSOLE_ROUTES = [
   { id: 'dash', url: '/console' },
   { id: 'upload', url: '/console/schedule' },
   { id: 'recon', url: '/console/reconciliation' },
   { id: 'exception', url: '/console/reconciliation/exceptions/CSP-114-88214' },
-  { id: 'debit', url: '/console/direct-debit' },
   { id: 'remit', url: '/console/remittances' },
   { id: 'roster', url: '/console/members' },
   { id: 'members', url: '/console/members/add' },
   { id: 'claims', url: '/console/claims' },
-  { id: 'assessing', url: '/console/assessing' },
-  { id: 'settings', url: '/console/settings' },
   { id: 'reports', url: '/console/reports' },
 ]
 
+/** Scheme admin console (§8.8). Mirrors ADMIN_URLS in src/surfaces/admin/nav.ts. */
+export const ADMIN_ROUTES = [
+  { id: 'dash', url: '/admin' },
+  { id: 'upload', url: '/admin/schedule' },
+  { id: 'recon', url: '/admin/reconciliation' },
+  { id: 'exception', url: '/admin/reconciliation/exceptions/CSP-114-88214' },
+  { id: 'remit', url: '/admin/remittances' },
+  { id: 'roster', url: '/admin/members' },
+  { id: 'members', url: '/admin/members/add' },
+  { id: 'claims', url: '/admin/claims' },
+  { id: 'assessing', url: '/admin/assessing' },
+  { id: 'settings', url: '/admin/settings' },
+  { id: 'reports', url: '/admin/reports' },
+]
+
 export const LANGS = ['en', 'ha', 'yo', 'ig', 'pcm']
-export const RAIL_IDS = ['federal', 'state', 'employer', 'self']
 
 /**
  * Readiness is a raw TCP connect rather than a fetch: an HTTP proxy in the
@@ -144,7 +155,7 @@ export function launchBrowser() {
   return chromium.launch(executablePath ? { executablePath } : {})
 }
 
-/** Build a URL with the demo's query string: rail, language, scenario flags. */
+/** Build a URL with the demo's query string: language, scenario flags. */
 export function withParams(base, url, params = {}) {
   const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v))
   return `${base}${url}${q.toString() ? `?${q}` : ''}`
