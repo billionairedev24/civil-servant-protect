@@ -1548,13 +1548,23 @@ export interface Strings {
   adm_select_mda: string
   adm_more_screens: string
   adm_more_joining: string
-  /** Benefit-amounts editor (benefit-kinds round, Dec 2026). Non-English lines are best-effort, for native-speaker review. */
+  /** Benefit-amounts editor (benefit-kinds round, Dec 2026). Non-English lines are best-effort, for native-speaker review. Settings-redesign round (Dec 2026) added the table/flats keys; the four tier names stay English in every locale — they are the product's tier names. */
   adm_ben2_title: string
   adm_ben2_sub: string
   adm_ben2_flat: string
   adm_ben2_education_label: string
   adm_ben2_weekly_label: string
   adm_ben2_max_weeks_label: string
+  adm_ben2_tier_basic: string
+  adm_ben2_tier_standard: string
+  adm_ben2_tier_enhanced: string
+  adm_ben2_tier_executive: string
+  adm_ben2_flats_title: string
+  adm_ben2_flats_sub: string
+  adm_ben2_funeral_label: string
+  adm_ben2_education_short: string
+  adm_ben2_weekly_short: string
+  adm_ben2_max_weeks_short: string
   adm_ben2_tier: string
   adm_ben2_save: string
   adm_ben2_saved: string
@@ -3081,6 +3091,16 @@ export const STRINGS: Record<Lang, Strings> = {
     adm_ben2_education_label: "Education support (flat)",
     adm_ben2_weekly_label: "Temporary disability — weekly amount",
     adm_ben2_max_weeks_label: "Temporary disability — maximum weeks",
+    adm_ben2_tier_basic: "Basic",
+    adm_ben2_tier_standard: "Standard",
+    adm_ben2_tier_enhanced: "Enhanced",
+    adm_ben2_tier_executive: "Executive",
+    adm_ben2_flats_title: "Flat amounts",
+    adm_ben2_flats_sub: "One figure each, not one per tier — the temporary disability pays by the week, up to the maximum.",
+    adm_ben2_funeral_label: "Funeral advance",
+    adm_ben2_education_short: "Education support",
+    adm_ben2_weekly_short: "Temporary disability — weekly",
+    adm_ben2_max_weeks_short: "Temporary disability — max weeks",
     adm_ben2_tier: "{contribution} a month",
     adm_ben2_save: "Save amounts",
     adm_ben2_saved: "Amounts saved — members and officers see the new figures on next load.",
@@ -4603,6 +4623,16 @@ export const STRINGS: Record<Lang, Strings> = {
     adm_ben2_education_label: "Tallafin ilimi (ɗaya)",
     adm_ben2_weekly_label: "Nakasa ta wucin gadi — adadin mako-mako",
     adm_ben2_max_weeks_label: "Nakasa ta wucin gadi — iyakar makonni",
+    adm_ben2_tier_basic: "Basic",
+    adm_ben2_tier_standard: "Standard",
+    adm_ben2_tier_enhanced: "Enhanced",
+    adm_ben2_tier_executive: "Executive",
+    adm_ben2_flats_title: "Adadi ɗaya",
+    adm_ben2_flats_sub: "Adadi ɗaya kowanne, ba ɗaya ga kowane mataki ba — nakasa ta wucin gadi tana biya a kowane mako, har zuwa iyakar.",
+    adm_ben2_funeral_label: "Kuɗin binnewa a gaba",
+    adm_ben2_education_short: "Tallafin ilimi",
+    adm_ben2_weekly_short: "Nakasa ta wucin gadi — mako-mako",
+    adm_ben2_max_weeks_short: "Nakasa ta wucin gadi — iyakar makonni",
     adm_ben2_tier: "{contribution} a wata",
     adm_ben2_save: "Ajiye adadin",
     adm_ben2_saved: "An ajiye adadin — membobi da jami'ai za su ga sabbin adadi a karo na gaba.",
@@ -6125,6 +6155,16 @@ export const STRINGS: Record<Lang, Strings> = {
     adm_ben2_education_label: "Ìrànlọ́wọ́ ẹ̀kọ́ (kan ṣoṣo)",
     adm_ben2_weekly_label: "Àìlera fún ìgbà díẹ̀ — owó ọ̀sẹ̀",
     adm_ben2_max_weeks_label: "Àìlera fún ìgbà díẹ̀ — ọ̀sẹ̀ tó pọ̀ jù",
+    adm_ben2_tier_basic: "Basic",
+    adm_ben2_tier_standard: "Standard",
+    adm_ben2_tier_enhanced: "Enhanced",
+    adm_ben2_tier_executive: "Executive",
+    adm_ben2_flats_title: "Iye kanṣoṣo",
+    adm_ben2_flats_sub: "Iye kanṣoṣo fún ẹ̀yọ kan, kì í ṣe ìye fún ìpele kọ̀ọ̀kan — àìlera ìgbà díẹ̀ ń san ní ọ̀sẹ̀, títí dé òpin ọ̀sẹ̀.",
+    adm_ben2_funeral_label: "Owó ìsìnkú níwájú",
+    adm_ben2_education_short: "Ìrànlọ́wọ́ ẹ̀kọ́",
+    adm_ben2_weekly_short: "Àìlera ìgbà díẹ̀ — ọ̀sẹ̀",
+    adm_ben2_max_weeks_short: "Àìlera ìgbà díẹ̀ — òpin ọ̀sẹ̀",
     adm_ben2_tier: "{contribution} lọ́sù",
     adm_ben2_save: "Fi iye pamọ́",
     adm_ben2_saved: "A ti fi iye pamọ́ — ọmọ ẹgbẹ́ àti ọ̀gá yóò rí àwọn nọ́mbà tuntun nígbà tí wọ́n bá tún wọlé.",
@@ -7647,6 +7687,16 @@ export const STRINGS: Record<Lang, Strings> = {
     adm_ben2_education_label: "Nkwado agụmakwụkwọ (otu)",
     adm_ben2_weekly_label: "Nkwarụ nwa oge — ego izu",
     adm_ben2_max_weeks_label: "Nkwarụ nwa oge — izu kachasị",
+    adm_ben2_tier_basic: "Basic",
+    adm_ben2_tier_standard: "Standard",
+    adm_ben2_tier_enhanced: "Enhanced",
+    adm_ben2_tier_executive: "Executive",
+    adm_ben2_flats_title: "Ọnụọgụgụ otu",
+    adm_ben2_flats_sub: "Ọnụọgụgụ otu maka nke ọ bụla, ọ bụghị otu maka ọkwa ọ bụla — nkwarụ nwa oge na-akwụ kwa izu, ruo oke.",
+    adm_ben2_funeral_label: "Ego olili n'ihu",
+    adm_ben2_education_short: "Nkwado agụmakwụkwọ",
+    adm_ben2_weekly_short: "Nkwarụ nwa oge — kwa izu",
+    adm_ben2_max_weeks_short: "Nkwarụ nwa oge — oke izu",
     adm_ben2_tier: "{contribution} n'ọnwa",
     adm_ben2_save: "Chekwaa ego",
     adm_ben2_saved: "Echekwara ego — ndị otu na ndị ọrụ ga-ahụ ọnụọgụ ọhụrụ na ntinye ọzọ.",
@@ -9169,6 +9219,16 @@ export const STRINGS: Record<Lang, Strings> = {
     adm_ben2_education_label: "Education support (flat)",
     adm_ben2_weekly_label: "Temporary disability — weekly amount",
     adm_ben2_max_weeks_label: "Temporary disability — maximum weeks",
+    adm_ben2_tier_basic: "Basic",
+    adm_ben2_tier_standard: "Standard",
+    adm_ben2_tier_enhanced: "Enhanced",
+    adm_ben2_tier_executive: "Executive",
+    adm_ben2_flats_title: "Flat amounts",
+    adm_ben2_flats_sub: "One amount each, no be one per tier — temporary disability dey pay per week, reach di maximum.",
+    adm_ben2_funeral_label: "Funeral advance",
+    adm_ben2_education_short: "Education support",
+    adm_ben2_weekly_short: "Temporary disability — weekly",
+    adm_ben2_max_weeks_short: "Temporary disability — max weeks",
     adm_ben2_tier: "{contribution} per month",
     adm_ben2_save: "Save amounts",
     adm_ben2_saved: "Amounts don save — members and officers go see the new figures next time dem load.",

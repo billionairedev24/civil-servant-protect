@@ -1,5 +1,5 @@
 import { friendly } from '../../../api/problems'
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { Icon } from '../../../components/Icon'
 import {
   BatchStatusChart,
@@ -101,7 +101,7 @@ export function ConsoleSettings() {
 
       {people && (
         <>
-      <Kicker size={9.5} style={{ marginTop: 22 }}>{t.con_adm_people}</Kicker>
+      <Kicker size={9.5} style={{ marginTop: 26 }}>{t.con_adm_people}</Kicker>
       <div style={{ marginTop: 9, display: 'flex', flexDirection: 'column', gap: 7 }}>
         {people.users.map((u) => {
           /* Green for the two who move money between them, ochre for an
@@ -119,8 +119,8 @@ export function ConsoleSettings() {
             <div
               key={u.id}
               style={{
-                display: 'flex', alignItems: 'center', gap: 13, padding: '13px 15px',
-                border: `1px solid ${C.line}`, borderRadius: 11, background: C.white, flexWrap: 'wrap',
+                display: 'flex', alignItems: 'center', gap: 12, padding: '11px 14px',
+                border: `1px solid ${C.line7}`, borderRadius: 10, background: '#FDFDFB', flexWrap: 'wrap',
               }}
             >
               <div
@@ -185,7 +185,7 @@ export function ConsoleSettings() {
       )}
 
       {/* The control an internal auditor asks about first. */}
-      <div style={{ marginTop: 14, padding: '15px 16px', border: `1px solid ${C.gBorder}`, borderRadius: 12, background: C.white }}>
+      <Panel pad={16} style={{ marginTop: 14, border: `1px solid ${C.gBorder}` }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <Icon name="ph ph-users-three" size={17} color={C.g} />
           <div style={{ fontSize: 13.5, fontWeight: 700 }}>{t.con_adm_two_people}</div>
@@ -193,7 +193,7 @@ export function ConsoleSettings() {
         <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.mut, marginTop: 5 }}>
           {t.con_adm_two_people_body}
         </div>
-      </div>
+      </Panel>
 
       {/* The trail itself, not a promise that one exists.
           "Showing your working" is the whole design of the maker–checker rule,
@@ -243,7 +243,7 @@ export function ConsoleSettings() {
           gap: 12, marginTop: 9, alignItems: 'start',
         }}
       >
-        <Panel pad={16} style={{ padding: '4px 16px' }}>
+        <Panel pad={16}>
           {settings.map((sr, i) => (
             <div
               key={sr.k}
@@ -265,7 +265,7 @@ export function ConsoleSettings() {
           ))}
         </Panel>
 
-        <Panel pad={17}>
+        <Panel pad={16}>
           <div style={{ fontSize: 14, fontWeight: 700 }}>{t.con_adm_chase_title}</div>
           <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.mut, marginTop: 6 }}>{profile.chase}</div>
         </Panel>
@@ -297,6 +297,71 @@ export function ConsoleSettings() {
  * with no redeploy. Every change is written to the change history below and
  * to the audit trail, with who changed it and why.
  */
+/**
+ * The tier a contribution buys, by the proposal's names (§8). An unknown
+ * contribution keeps just the figure — a tier the scheme adds later still
+ * renders, without a name the build has to guess.
+ */
+function tierName(t: Strings, contribution: number): string {
+  switch (contribution) {
+    case 1500: return t.adm_ben2_tier_basic
+    case 2500: return t.adm_ben2_tier_standard
+    case 4000: return t.adm_ben2_tier_enhanced
+    case 6000: return t.adm_ben2_tier_executive
+    default: return ''
+  }
+}
+
+/**
+ * One amount in the benefit-amounts table.
+ *
+ * The figures are whole naira, so the field shows them grouped (₦3,000,000)
+ * when it is not being edited and plain digits while it is — typing a comma
+ * is not the officer's job. The ₦ sits inside the field, not in the label,
+ * so the label stays one line; a count (maximum weeks) has no ₦. The field
+ * is styled exactly like the password fields on this page — one input style
+ * on the settings page — because the `field` class it used to carry has no
+ * definition anywhere in the app, and the amounts were rendering as bare
+ * browser-default boxes. Read-only officers see the same grouped figure in
+ * a disabled field.
+ */
+function AmountInput({ value, onChange, disabled, money }: {
+  value: number
+  onChange: (n: number) => void
+  disabled: boolean
+  money: boolean
+}) {
+  const [focused, setFocused] = useState(false)
+  const shown = value === 0 ? '' : focused ? String(value) : value.toLocaleString('en-NG')
+  return (
+    <span style={{ position: 'relative', display: 'block' }}>
+      {money && (
+        <span
+          style={{
+            position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)',
+            fontSize: 14, color: C.mut, pointerEvents: 'none',
+          }}
+        >
+          ₦
+        </span>
+      )}
+      <input
+        inputMode="numeric"
+        value={shown}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        onChange={(e) => onChange(Number(e.target.value.replace(/[^\d]/g, '') || '0'))}
+        disabled={disabled}
+        style={{
+          width: '100%', boxSizing: 'border-box', padding: '11px 12px',
+          paddingLeft: money ? 27 : 12,
+          border: `1.5px solid ${C.line}`, borderRadius: 10, fontSize: 14, background: C.white,
+        }}
+      />
+    </span>
+  )
+}
+
 function BenefitAmountsPanel() {
   const t = useT()
   const { can } = useAuth()
@@ -346,8 +411,7 @@ function BenefitAmountsPanel() {
     !(draft.temporary_disability.max_weeks >= 1)
   const dirty = JSON.stringify(draft) !== JSON.stringify(amounts) || note.trim() !== ''
 
-  const setTier = (kind: (typeof tieredKinds)[number], contribution: number, value: string) => {
-    const n = Number(value.replace(/[^\d]/g, '') || '0')
+  const setTier = (kind: (typeof tieredKinds)[number], contribution: number, n: number) => {
     setDraft({ ...draft, [kind]: { ...(draft[kind] ?? {}), [String(contribution)]: n } })
     setSaved(false)
     setSaveError(null)
@@ -393,125 +457,134 @@ function BenefitAmountsPanel() {
       )}
 
       <Panel pad={16} style={{ marginTop: 12 }}>
-        {tieredKinds.map((kind, i) => (
+        {/* One grid for the whole table: the header row and every benefit row
+            share the same columns — a fixed label column and four equal tier
+            columns — so a tier's inputs line up down the page and every row's
+            inputs share a top edge. On a narrow screen the table scrolls
+            sideways rather than restacking: the same answer the Table
+            component gives for five columns. */}
+        <div style={{ overflowX: 'auto' }}>
           <div
-            key={kind}
             style={{
-              padding: '13px 0',
-              borderBottom: `1px solid ${i === tieredKinds.length - 1 ? 'transparent' : C.line7}`,
+              display: 'grid',
+              gridTemplateColumns: 'minmax(148px, 0.9fr) repeat(4, minmax(100px, 1fr))',
+              columnGap: 10, minWidth: 600,
             }}
           >
-            <div style={{ fontSize: 13, fontWeight: 600 }}>{kindLabel(t, kind)}</div>
-            <div style={{ display: 'flex', gap: 10, marginTop: 9, flexWrap: 'wrap' }}>
-              {tiers.map((c) => (
-                <label key={c} style={{ flex: '1 1 120px', minWidth: 0 }}>
-                  <span style={{ display: 'block', fontSize: 11.5, color: C.mut, marginBottom: 4 }}>
-                    {fill(t.adm_ben2_tier, { contribution: String(c) })}
-                  </span>
-                  <input
-                    className="field"
-                    inputMode="numeric"
-                    value={(draft[kind]?.[String(c)] ?? 0) === 0 ? '' : String(draft[kind]?.[String(c)])}
-                    onChange={(e) => setTier(kind, c, e.target.value)}
-                    disabled={!mayEdit}
-                    style={{ width: '100%' }}
-                  />
-                </label>
-              ))}
-            </div>
+            <div />
+            {tiers.map((c) => (
+              <div key={c} style={{ padding: '2px 0 10px' }}>
+                {tierName(t, c) !== '' && (
+                  <div style={{ fontSize: 12.5, fontWeight: 700 }}>{tierName(t, c)}</div>
+                )}
+                <div style={{ fontSize: 11.5, color: C.mut, marginTop: 1 }}>
+                  {fill(t.adm_ben2_tier, { contribution: `₦${c.toLocaleString('en-NG')}` })}
+                </div>
+              </div>
+            ))}
+            {tieredKinds.map((kind) => (
+              <Fragment key={kind}>
+                <div
+                  style={{
+                    alignSelf: 'center', fontSize: 13, fontWeight: 600, padding: '11px 0',
+                    borderTop: `1px solid ${C.line7}`,
+                  }}
+                >
+                  {kindLabel(t, kind)}
+                </div>
+                {tiers.map((c) => (
+                  <div key={c} style={{ padding: '11px 0', borderTop: `1px solid ${C.line7}` }}>
+                    <AmountInput
+                      value={draft[kind]?.[String(c)] ?? 0}
+                      onChange={(n) => setTier(kind, c, n)}
+                      disabled={!mayEdit}
+                      money
+                    />
+                  </div>
+                ))}
+              </Fragment>
+            ))}
           </div>
-        ))}
-        <div style={{ paddingTop: 13 }}>
-          <div style={{ display: 'flex', gap: 10, marginTop: 9, flexWrap: 'wrap' }}>
-            <label style={{ flex: '0 1 180px' }}>
-              <span style={{ display: 'block', fontSize: 11.5, color: C.mut, marginBottom: 4 }}>
-                {t.adm_ben2_flat}
+        </div>
+        {/* The flat amounts: their own group under the table, two columns by
+            two, so every label is one line and every input sits on the same
+            line as its neighbour. The full meaning lives in the heading and
+            the caption, so the cell labels stay short. */}
+        <div style={{ borderTop: `1px solid ${C.line7}`, marginTop: 4, paddingTop: 14 }}>
+          <div style={{ fontSize: 13, fontWeight: 700 }}>{t.adm_ben2_flats_title}</div>
+          <div style={{ fontSize: 12, lineHeight: 1.5, color: C.mut, marginTop: 3, maxWidth: 640 }}>
+            {t.adm_ben2_flats_sub}
+          </div>
+          <div
+            style={{
+              display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+              gap: 10, marginTop: 12,
+            }}
+          >
+            <label style={{ minWidth: 0 }}>
+              <span style={{ display: 'block', fontSize: 11.5, color: C.mut, marginBottom: 4, whiteSpace: 'nowrap' }}>
+                {t.adm_ben2_funeral_label}
               </span>
-              <input
-                className="field"
-                inputMode="numeric"
-                value={draft.funeral_advance === 0 ? '' : String(draft.funeral_advance)}
-                onChange={(e) => {
-                  setFlat({ funeral_advance: Number(e.target.value.replace(/[^\d]/g, '') || '0') })
-                }}
+              <AmountInput
+                value={draft.funeral_advance}
+                onChange={(n) => setFlat({ funeral_advance: n })}
                 disabled={!mayEdit}
-                style={{ width: '100%' }}
+                money
               />
             </label>
-            <label style={{ flex: '0 1 180px' }}>
-              <span style={{ display: 'block', fontSize: 11.5, color: C.mut, marginBottom: 4 }}>
-                {t.adm_ben2_education_label}
+            <label style={{ minWidth: 0 }}>
+              <span style={{ display: 'block', fontSize: 11.5, color: C.mut, marginBottom: 4, whiteSpace: 'nowrap' }}>
+                {t.adm_ben2_education_short}
               </span>
-              <input
-                className="field"
-                inputMode="numeric"
-                value={draft.education_support === 0 ? '' : String(draft.education_support)}
-                onChange={(e) => {
-                  setFlat({ education_support: Number(e.target.value.replace(/[^\d]/g, '') || '0') })
-                }}
+              <AmountInput
+                value={draft.education_support}
+                onChange={(n) => setFlat({ education_support: n })}
                 disabled={!mayEdit}
-                style={{ width: '100%' }}
+                money
               />
             </label>
-            <label style={{ flex: '0 1 180px' }}>
-              <span style={{ display: 'block', fontSize: 11.5, color: C.mut, marginBottom: 4 }}>
-                {t.adm_ben2_weekly_label}
+            <label style={{ minWidth: 0 }}>
+              <span style={{ display: 'block', fontSize: 11.5, color: C.mut, marginBottom: 4, whiteSpace: 'nowrap' }}>
+                {t.adm_ben2_weekly_short}
               </span>
-              <input
-                className="field"
-                inputMode="numeric"
-                value={draft.temporary_disability.weekly === 0 ? '' : String(draft.temporary_disability.weekly)}
-                onChange={(e) => {
-                  setFlat({
-                    temporary_disability: {
-                      ...draft.temporary_disability,
-                      weekly: Number(e.target.value.replace(/[^\d]/g, '') || '0'),
-                    },
-                  })
-                }}
+              <AmountInput
+                value={draft.temporary_disability.weekly}
+                onChange={(n) => setFlat({
+                  temporary_disability: { ...draft.temporary_disability, weekly: n },
+                })}
                 disabled={!mayEdit}
-                style={{ width: '100%' }}
+                money
               />
             </label>
-            <label style={{ flex: '0 1 180px' }}>
-              <span style={{ display: 'block', fontSize: 11.5, color: C.mut, marginBottom: 4 }}>
-                {t.adm_ben2_max_weeks_label}
+            <label style={{ minWidth: 0 }}>
+              <span style={{ display: 'block', fontSize: 11.5, color: C.mut, marginBottom: 4, whiteSpace: 'nowrap' }}>
+                {t.adm_ben2_max_weeks_short}
               </span>
-              <input
-                className="field"
-                inputMode="numeric"
-                value={draft.temporary_disability.max_weeks === 0 ? '' : String(draft.temporary_disability.max_weeks)}
-                onChange={(e) => {
-                  setFlat({
-                    temporary_disability: {
-                      ...draft.temporary_disability,
-                      max_weeks: Number(e.target.value.replace(/[^\d]/g, '') || '0'),
-                    },
-                  })
-                }}
+              <AmountInput
+                value={draft.temporary_disability.max_weeks}
+                onChange={(n) => setFlat({
+                  temporary_disability: { ...draft.temporary_disability, max_weeks: n },
+                })}
                 disabled={!mayEdit}
-                style={{ width: '100%' }}
+                money={false}
               />
             </label>
-            {mayEdit && (
-              <label style={{ flex: '1 1 260px', minWidth: 0 }}>
-                <span style={{ display: 'block', fontSize: 11.5, color: C.mut, marginBottom: 4 }}>
-                  {t.adm_ben2_note_label}
-                </span>
-                <input
-                  className="field"
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  placeholder={t.adm_ben2_note_ph}
-                  style={{ width: '100%' }}
-                />
-              </label>
-            )}
           </div>
         </div>
 
         {mayEdit && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 16, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10, marginTop: 16, flexWrap: 'wrap' }}>
+            <label style={{ flex: '1 1 260px', minWidth: 0 }}>
+              <span style={{ display: 'block', fontSize: 11.5, color: C.mut, marginBottom: 4 }}>
+                {t.adm_ben2_note_label}
+              </span>
+              <input
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder={t.adm_ben2_note_ph}
+                style={{ ...pwdInput }}
+              />
+            </label>
             <button
               type="button"
               className="btn btn-primary"
@@ -522,7 +595,7 @@ function BenefitAmountsPanel() {
               {save.isPending ? t.con_sched_sending : t.adm_ben2_save}
             </button>
             {saved && (
-              <span style={{ fontSize: 12.5, color: C.gd }}>{t.adm_ben2_saved}</span>
+              <span style={{ fontSize: 12.5, color: C.gd, paddingBottom: 12 }}>{t.adm_ben2_saved}</span>
             )}
           </div>
         )}
@@ -634,7 +707,7 @@ function ChangePasswordCard() {
   }
 
   return (
-    <Panel pad={17} style={{ marginTop: 26 }}>
+    <Panel pad={16} style={{ marginTop: 26 }}>
       <div style={{ fontSize: 14, fontWeight: 700 }}>{t.con_pwd_change_title}</div>
       <div style={{ fontSize: 12.5, lineHeight: 1.55, color: C.mut, marginTop: 6 }}>
         {t.con_pwd_change_sub}
@@ -727,7 +800,7 @@ function AdminResetForm({ user, onClose }: { user: ConsoleUser; onClose: () => v
   }
 
   return (
-    <Panel pad={17} style={{ marginTop: 16 }}>
+    <Panel pad={16} style={{ marginTop: 16 }}>
       <div style={{ fontSize: 14, fontWeight: 700 }}>
         {fill(t.adm_pwd_reset_for, { name: user.name })}
       </div>
@@ -811,13 +884,11 @@ function DemoResetPanel() {
     })
   }
 
+  // The reset keeps its clay border — it wipes the demo — but it is a Panel
+  // like every other section on this page now, full width, same padding and
+  // radius, not a narrower box of its own.
   return (
-    <div
-      style={{
-        marginTop: 26, padding: '16px 17px', border: `1px solid ${C.clayBorder2}`,
-        borderRadius: 12, background: C.white, maxWidth: 680,
-      }}
-    >
+    <Panel pad={16} style={{ marginTop: 26, border: `1px solid ${C.clayBorder2}` }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 9, flexWrap: 'wrap' }}>
         <div style={{ fontSize: 14, fontWeight: 700 }}>{t.con_adm_reset}</div>
         <Mono
@@ -940,7 +1011,7 @@ function DemoResetPanel() {
           </div>
         </div>
       )}
-    </div>
+    </Panel>
   )
 }
 
