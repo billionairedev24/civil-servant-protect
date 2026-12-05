@@ -1,4 +1,5 @@
 import { friendly, UserFacingError } from '../../../api/problems'
+import { disabilityPct } from '../../../api/benefit-case'
 import { useState } from 'react'
 import { Icon } from '../../../components/Icon'
 import { Pagination } from '../../../components/Pagination'
@@ -7,14 +8,15 @@ import { BenefitCasesByStatusChart } from '../../../components/charts'
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
 import { docName } from '../../../components/DocumentPicker'
+import { BenefitBreakdown } from '../../../components/BenefitBreakdown'
 import { C } from '../../../theme/tokens'
-import { useBenefitCase, useBenefitCaseQueue, useDecideBenefitCase, usePayBenefitCase } from '../../../api/queries'
+import { useBenefitAmounts, useBenefitCase, useBenefitCaseQueue, useDecideBenefitCase, usePayBenefitCase } from '../../../api/queries'
 import { NotLive, dayFirst, naira, useLive } from '../../../api/live'
 import { useApi } from '../../../api/provider'
 import { useAuth } from '../../../api/auth'
 import type { CspApi } from '../../../api/client'
 import type { BenefitCase, BenefitCaseQueueItem } from '../../../api/types'
-import { fill, useT, type Strings } from '../../../i18n'
+import { disabilitySubtypeName, fill, useT, type Strings } from '../../../i18n'
 
 /** The wording a case's status deserves in front of the person deciding it. */
 function stateLook(t: Strings, status: string): { label: string; tone: 'green' | 'ochre' | 'clay' | 'grey' } {
@@ -44,12 +46,18 @@ const SKIN = {
 /** Which benefit this case is for, in words — never the wire value. */
 export function kindLabel(t: Strings, kind: string | undefined): string {
   switch (kind) {
+    case 'accidental_death':
+      return t.con_ben2_kind_accidental_death
     case 'accident':
       return t.con_ben2_kind_accident
     case 'sickness':
       return t.con_ben2_kind_sickness
     case 'disability':
       return t.con_ben2_kind_disability
+    case 'temporary_disability':
+      return t.con_ben2_kind_temporary_disability
+    case 'education_support':
+      return t.con_ben2_kind_education_support
     case 'funeral_advance':
       return t.con_ben2_kind_funeral_advance
     default:
@@ -59,11 +67,12 @@ export function kindLabel(t: Strings, kind: string | undefined): string {
 
 /**
  * "Late {name}" only when the member has died. A living member on an
- * accident, sickness or disability case is named plainly — calling them
- * late would tell the room something untrue about a living person.
+ * accident, sickness, disability or temporary-disability case is named
+ * plainly — calling them late would tell the room something untrue about a
+ * living person.
  */
 export function caseMemberName(t: Strings, kind: string | undefined, name: string): string {
-  return kind === 'accident' || kind === 'sickness' || kind === 'disability'
+  return kind === 'accident' || kind === 'sickness' || kind === 'disability' || kind === 'temporary_disability'
     ? name
     : fill(t.con_ppl_late, { name })
 }
@@ -281,11 +290,12 @@ function BenefitCaseDetail({
   const noteTooShort = note.trim().length < 4
 
   // What an approval would pay, from the scheme rules: the benefit for
-  // this kind and tier, less any funeral advance already paid to the family.
+  // this kind and tier, in full. A funeral advance already paid to the family
+  // is a separate rapid payment and is never taken off it (proposal §9.1).
+  // The server's computed payable wins when it sends one; otherwise the
+  // case's own amount, then its tier amount.
   const payableMinor =
-    benefitCase.tierAmountMinor != null
-      ? benefitCase.tierAmountMinor - (benefitCase.funeralAdvanceMinor ?? 0)
-      : null
+    benefitCase.payableMinor ?? benefitCase.amountMinor ?? benefitCase.tierAmountMinor
 
   /*
    * A failed read used to vanish: the click handler voided the promise and
@@ -572,17 +582,23 @@ function BenefitCaseDetail({
 /**
  * What this case pays, from the scheme rules.
  *
- * The gross is the benefit for this kind and tier, read from the served
- * configuration — so it moves when the admin moves the amounts. A death case
- * shows the funeral advance already paid coming off it, and the payable the
- * approval would set. Nothing here is typed in: the officer confirms the
- * figure, never sets it.
+ * The benefit for this kind and tier, read from the served configuration —
+ * so it moves when the admin moves the amounts. A death case shows the
+ * component breakdown (life + accidental death where it applies + funeral
+ * assistance + education support, which are additional to the benefit, not
+ * deducted from it), and a funeral advance already paid is shown as a
+ * separate rapid payment already made. A disability case shows the sub-type
+ * and the percentage applied. Nothing here is typed in: the officer confirms
+ * the figure, never sets it.
  */
 function AmountBreakdown({ benefitCase }: { benefitCase: BenefitCase }) {
   const t = useT()
-  const gross = benefitCase.tierAmountMinor
-  if (gross == null || gross <= 0) return null
+  const { data: amounts } = useLive(useBenefitAmounts())
+  const payable = benefitCase.payableMinor ?? benefitCase.amountMinor ?? benefitCase.tierAmountMinor
+  if (payable == null || payable <= 0) return null
   const advance = benefitCase.funeralAdvanceMinor ?? 0
+  const isDisability = benefitCase.kind === 'disability'
+  const pct = isDisability ? disabilityPct(benefitCase.disabilitySubtype) : null
   return (
     <div
       style={{
@@ -594,25 +610,36 @@ function AmountBreakdown({ benefitCase }: { benefitCase: BenefitCase }) {
         <span style={{ color: C.mut }}>
           {kindLabel(t, benefitCase.kind)} · {t.con_ben2_amount}
         </span>
-        <Mono size={12.5} weight={600}>{naira(gross)}</Mono>
+        <span style={{ fontFamily: 'inherit', fontSize: 12.5, fontWeight: 600 }}>{naira(payable)}</span>
       </div>
-      {advance > 0 && (
-        <>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 13, marginTop: 6 }}>
-            <span style={{ color: C.mut }}>{t.con_ben2_less_advance}</span>
-            <Mono size={12.5} weight={600}>−{naira(advance)}</Mono>
-          </div>
-          <div
-            style={{
-              display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 13,
-              marginTop: 8, paddingTop: 8, borderTop: `1px solid ${C.line7}`,
-            }}
-          >
-            <span style={{ fontWeight: 600 }}>{t.con_ben2_payable}</span>
-            <Mono size={12.5} weight={700}>{naira(gross - advance)}</Mono>
-          </div>
-        </>
+      {isDisability && (
+        <div style={{ fontSize: 13, color: C.mut, marginTop: 6 }}>
+          {fill(t.con_ben2_disability_subtype, {
+            subtype: disabilitySubtypeName(t, benefitCase.disabilitySubtype),
+            pct: String(pct),
+          })}
+        </div>
       )}
+      {advance > 0 && (
+        <div style={{ fontSize: 13, lineHeight: 1.5, color: C.mut, marginTop: 6 }}>
+          {fill(t.con_ben2_advance_paid, { amount: naira(advance) })}
+        </div>
+      )}
+      <div
+        style={{
+          display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 13,
+          marginTop: 8, paddingTop: 8, borderTop: `1px solid ${C.line7}`,
+        }}
+      >
+        <span style={{ fontWeight: 600 }}>{t.con_ben2_payable}</span>
+        <span style={{ fontSize: 12.5, fontWeight: 700 }}>{naira(payable)}</span>
+      </div>
+      <BenefitBreakdown
+        kind={benefitCase.kind}
+        amounts={amounts}
+        contributionMinor={benefitCase.contributionMinor}
+        funeralAdvanceMinor={advance}
+      />
       <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 8 }}>
         {t.con_ben2_amount_note}
       </div>

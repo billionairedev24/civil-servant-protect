@@ -22,7 +22,17 @@ public class BenefitAmountsServiceImpl implements BenefitAmountsService {
 
   /** The per-tier kinds, in the order the amounts endpoint serves them. */
   private static final List<String> TIERED_KINDS =
-      List.of("death", "disability", "accident", "sickness");
+      List.of("death", "accidental_death", "disability", "accident", "sickness");
+
+  /** The flat kinds: one figure, not one per tier. */
+  private static final List<String> FLAT_KINDS =
+      List.of("funeral_advance", "education_support");
+
+  /** The week cap when the stored configuration has none (proposal §9.4: 12 weeks). */
+  private static final int DEFAULT_MAX_WEEKS = 12;
+
+  /** A week cap is a scheme rule, not a lifetime: refuse anything absurd, not just anything over 12. */
+  private static final int MAX_WEEKS_LIMIT = 52;
 
   /** No benefit in this scheme is priced above this. A typo with an extra zero is refused, not saved. */
   private static final long MAX_AMOUNT_NAIRA = 100_000_000L;
@@ -48,8 +58,16 @@ public class BenefitAmountsServiceImpl implements BenefitAmountsService {
       }
       out.put(kind, tiers);
     }
-    var flat = rows.stream().filter(r -> r.kind().equals("funeral_advance")).findFirst();
-    out.put("funeral_advance", flat.map(r -> r.amountMinor() / 100).orElse(0L));
+    // Temporary disability is a flat structured entry, not a single
+    // figure: the weekly rate plus the most weeks a case can pay for.
+    var temp = temporaryDisability();
+    out.put(
+        "temporary_disability",
+        Map.of("weekly", temp.weeklyMinor() / 100, "max_weeks", temp.maxWeeks()));
+    for (var kind : FLAT_KINDS) {
+      var flat = rows.stream().filter(r -> r.kind().equals(kind)).findFirst();
+      out.put(kind, flat.map(r -> r.amountMinor() / 100).orElse(0L));
+    }
     return out;
   }
 
@@ -57,7 +75,16 @@ public class BenefitAmountsServiceImpl implements BenefitAmountsService {
   public long amountMinorFor(String kind, String tierCode) {
     var parsed = BenefitKind.fromWire(kind);
     if (parsed.flatAmount()) {
-      return db.sql("SELECT amount_minor FROM benefit_amounts WHERE kind = 'funeral_advance' AND contribution_naira = 0")
+      // A flat kind ignores the tier: the row is the one with
+      // contribution 0. For temporary disability this is the weekly
+      // rate — the case total is weeks times this, capped by
+      // temporaryDisability().
+      return db.sql(
+                  """
+                  SELECT amount_minor FROM benefit_amounts
+                   WHERE kind = :k AND contribution_naira = 0
+                  """)
+          .param("k", parsed.wire())
           .query(Long.class)
           .optional()
           .orElse(0L);
@@ -76,6 +103,37 @@ public class BenefitAmountsServiceImpl implements BenefitAmountsService {
         .query(Long.class)
         .optional()
         .orElse(0L);
+  }
+
+  @Override
+  public TemporaryDisability temporaryDisability() {
+    var row =
+        db.sql(
+                """
+                SELECT amount_minor, meta FROM benefit_amounts
+                 WHERE kind = 'temporary_disability' AND contribution_naira = 0
+                """)
+            .query(
+                (rs, n) ->
+                    new TemporaryDisability(
+                        rs.getLong("amount_minor"), maxWeeksOf(rs.getString("meta"))))
+            .optional()
+            .orElse(null);
+    return row == null ? new TemporaryDisability(0L, DEFAULT_MAX_WEEKS) : row;
+  }
+
+  /** The week cap stored on the row's metadata, or the proposal's 12 when it has none. */
+  private int maxWeeksOf(String metaJson) {
+    if (metaJson == null || metaJson.isBlank()) {
+      return DEFAULT_MAX_WEEKS;
+    }
+    try {
+      var node = json.readTree(metaJson);
+      var weeks = node.path("max_weeks").asInt(DEFAULT_MAX_WEEKS);
+      return weeks <= 0 ? DEFAULT_MAX_WEEKS : weeks;
+    } catch (RuntimeException e) {
+      return DEFAULT_MAX_WEEKS;
+    }
   }
 
   @Override
@@ -111,18 +169,33 @@ public class BenefitAmountsServiceImpl implements BenefitAmountsService {
       throw ApiException.badRequest("Nothing to change — send at least one amount.");
     }
     // The body is the served shape, so it is parsed here rather than bound
-    // to a record: a per-tier kind is a map, the funeral advance is a bare
-    // number, and a record with one field of each shape would need a
-    // Jackson annotation to spell `funeral_advance` — which this codebase
-    // does not use anywhere.
+    // to a record: a per-tier kind is a map, a flat kind is a bare number,
+    // temporary disability is a {"weekly", "max_weeks"} map — and a record
+    // with one field of each shape would need a Jackson annotation to spell
+    // `funeral_advance`, which this codebase does not use anywhere.
     var amountsNaira = new LinkedHashMap<String, Map<String, Long>>();
-    Long funeralAdvanceNaira = null;
+    var flatNaira = new LinkedHashMap<String, Long>();
+    Long tempWeeklyNaira = null;
+    Integer tempMaxWeeks = null;
     String note = null;
     for (var entry : body.entrySet()) {
       switch (entry.getKey()) {
         case "note" -> note = entry.getValue() == null ? null : String.valueOf(entry.getValue());
-        case "funeral_advance" -> funeralAdvanceNaira = readAmount(entry.getValue());
-        case "death", "disability", "accident", "sickness" -> {
+        case "funeral_advance", "education_support" -> flatNaira.put(
+            entry.getKey(), readAmount(entry.getValue()));
+        case "temporary_disability" -> {
+          if (!(entry.getValue() instanceof Map<?, ?> pair)) {
+            throw ApiException.badRequest(
+                "temporary_disability is {\"weekly\": naira, \"max_weeks\": weeks}.");
+          }
+          if (!pair.containsKey("weekly") || !pair.containsKey("max_weeks")) {
+            throw ApiException.badRequest(
+                "temporary_disability needs both a weekly rate and a maximum number of weeks.");
+          }
+          tempWeeklyNaira = readAmount(pair.get("weekly"));
+          tempMaxWeeks = readWeeks(pair.get("max_weeks"));
+        }
+        case "death", "accidental_death", "disability", "accident", "sickness" -> {
           if (!(entry.getValue() instanceof Map<?, ?> tiers)) {
             throw ApiException.badRequest(
                 "%s is a map of monthly contributions to amounts.".formatted(entry.getKey()));
@@ -136,7 +209,7 @@ public class BenefitAmountsServiceImpl implements BenefitAmountsService {
         default -> throw ApiException.badRequest("Unknown benefit kind: " + entry.getKey());
       }
     }
-    if (amountsNaira.isEmpty() && funeralAdvanceNaira == null) {
+    if (amountsNaira.isEmpty() && flatNaira.isEmpty() && tempWeeklyNaira == null) {
       throw ApiException.badRequest("Nothing to change — send at least one amount.");
     }
 
@@ -179,16 +252,28 @@ public class BenefitAmountsServiceImpl implements BenefitAmountsService {
       }
     }
 
-    if (funeralAdvanceNaira != null) {
-      checkAmount(funeralAdvanceNaira);
-      var previous = currentMinor("funeral_advance", 0);
-      if (previous == null || previous.longValue() != Money.naira(funeralAdvanceNaira)) {
-        applyChange(admin, "funeral_advance", 0, previous, Money.naira(funeralAdvanceNaira), note);
+    for (var flat : flatNaira.entrySet()) {
+      applyFlatChange(admin, flat.getKey(), flat.getValue(), note, changes);
+    }
+
+    if (tempWeeklyNaira != null) {
+      checkAmount(tempWeeklyNaira);
+      var previous = currentMinor("temporary_disability", 0);
+      if (previous == null || previous.longValue() != Money.naira(tempWeeklyNaira)) {
+        applyChange(admin, "temporary_disability", 0, previous, Money.naira(tempWeeklyNaira), note);
         changes.add(
-            "funeral_advance flat: %s → ₦%,d"
+            "temporary_disability weekly: %s → ₦%,d"
                 .formatted(
                     previous == null ? "unset" : "₦%,d".formatted(previous / 100),
-                    funeralAdvanceNaira));
+                    tempWeeklyNaira));
+      }
+      // The week cap lives in the row's metadata, not in the amount: a
+      // cap change is recorded in the audit row below, not the amount
+      // history, which tracks amounts.
+      var currentMax = temporaryDisability().maxWeeks();
+      if (tempMaxWeeks != null && tempMaxWeeks.intValue() != currentMax) {
+        storeMaxWeeks(tempMaxWeeks);
+        changes.add("temporary_disability max_weeks: %d → %d".formatted(currentMax, tempMaxWeeks));
       }
     }
 
@@ -225,6 +310,22 @@ public class BenefitAmountsServiceImpl implements BenefitAmountsService {
     throw ApiException.badRequest("A benefit amount is a whole number of naira.");
   }
 
+  /** A whole number of weeks, from a JSON number. A fraction or a string is refused, not rounded. */
+  private static Integer readWeeks(Object value) {
+    if (value instanceof Number number) {
+      var asInt = number.intValue();
+      if (number.doubleValue() != asInt) {
+        throw ApiException.badRequest("The maximum weeks is a whole number of weeks.");
+      }
+      if (asInt < 1 || asInt > MAX_WEEKS_LIMIT) {
+        throw ApiException.badRequest(
+            "The maximum weeks is between 1 and %d.".formatted(MAX_WEEKS_LIMIT));
+      }
+      return asInt;
+    }
+    throw ApiException.badRequest("The maximum weeks is a whole number of weeks.");
+  }
+
   /** The monthly contributions the live tiers price, in naira. */
   private List<Integer> activeContributions() {
     return db.sql(
@@ -247,6 +348,31 @@ public class BenefitAmountsServiceImpl implements BenefitAmountsService {
         .query(Long.class)
         .optional()
         .orElse(null);
+  }
+
+  /** One flat figure, changed the same way a tiered value is: history row + audit row. */
+  private void applyFlatChange(
+      SessionUser admin, String kind, long naira, String note, List<String> changes) {
+    checkAmount(naira);
+    var previous = currentMinor(kind, 0);
+    if (previous != null && previous.longValue() == Money.naira(naira)) {
+      return;
+    }
+    applyChange(admin, kind, 0, previous, Money.naira(naira), note);
+    changes.add(
+        "%s flat: %s → ₦%,d"
+            .formatted(kind, previous == null ? "unset" : "₦%,d".formatted(previous / 100), naira));
+  }
+
+  /** Persist the temporary-disability week cap on the flat row's metadata. */
+  private void storeMaxWeeks(int maxWeeks) {
+    db.sql(
+            """
+            UPDATE benefit_amounts SET meta = CAST(:m AS jsonb), updated_at = now()
+             WHERE kind = 'temporary_disability' AND contribution_naira = 0
+            """)
+        .param("m", json.writeValueAsString(Map.of("max_weeks", maxWeeks)))
+        .update();
   }
 
   private void applyChange(
@@ -287,14 +413,18 @@ public class BenefitAmountsServiceImpl implements BenefitAmountsService {
     }
   }
 
-  private record AmountRow(String kind, int contributionNaira, long amountMinor) {}
+  private record AmountRow(String kind, int contributionNaira, long amountMinor, String meta) {}
 
   private List<AmountRow> allRows() {
-    return db.sql("SELECT kind, contribution_naira, amount_minor FROM benefit_amounts ORDER BY kind, contribution_naira")
+    return db.sql(
+            "SELECT kind, contribution_naira, amount_minor, meta FROM benefit_amounts ORDER BY kind, contribution_naira")
         .query(
             (rs, n) ->
                 new AmountRow(
-                    rs.getString("kind"), rs.getInt("contribution_naira"), rs.getLong("amount_minor")))
+                    rs.getString("kind"),
+                    rs.getInt("contribution_naira"),
+                    rs.getLong("amount_minor"),
+                    rs.getString("meta")))
         .list();
   }
 }

@@ -328,6 +328,28 @@ class BenefitCaseTest {
     assertThat(disability.requiredDocs())
         .containsExactlyInAnyOrder("disability_report", "claimant_id", "member_id_card");
 
+    var tempDisability =
+        asMember(() -> cases.open(reporter, "self", null, Map.of("weeks", 4), "temporary_disability"));
+    assertThat(tempDisability.requiredDocs())
+        .containsExactlyInAnyOrder(
+            "medical_report", "incapacity_certificate", "claimant_id", "member_id_card");
+
+    var accidentalDeath = asMember(() -> cases.open(reporter, "spouse", null, Map.of(), "accidental_death"));
+    assertThat(accidentalDeath.requiredDocs())
+        .containsExactlyInAnyOrder(
+            "death_certificate", "claimant_id", "member_id_card", "burial_permit");
+
+    var roadDeath =
+        asMember(
+            () -> cases.open(reporter, "spouse", null, Map.of("road_accident", true), "accidental_death"));
+    assertThat(roadDeath.requiredDocs())
+        .containsExactlyInAnyOrder(
+            "death_certificate", "police_report", "claimant_id", "member_id_card");
+
+    var education = asMember(() -> cases.open(reporter, "spouse", null, Map.of(), "education_support"));
+    assertThat(education.requiredDocs())
+        .containsExactlyInAnyOrder("death_notification", "claimant_id", "member_id_card");
+
     var advance = asMember(() -> cases.open(reporter, "spouse", null, Map.of(), "funeral_advance"));
     assertThat(advance.requiredDocs())
         .containsExactlyInAnyOrder("death_notification", "claimant_id", "member_id_card");
@@ -346,16 +368,143 @@ class BenefitCaseTest {
 
     var detail = asBenefitOfficer(() -> cases.byRef(benefitOfficer, opened.caseRef()));
     assertThat(detail.kind()).isEqualTo("accident");
-    // The accident lump sum for the standard tier: ₦500,000 — not the
-    // ₦5,000,000 family benefit.
-    assertThat(detail.tierAmountMinor()).isEqualTo(50_000_000L);
-    assertThat(detail.amountMinor()).isEqualTo(50_000_000L);
+    // The accident medical limit for the standard tier: ₦250,000 — not the
+    // ₦5,000,000 family benefit. No bills were captured on this case, so
+    // it pays the tier limit.
+    assertThat(detail.tierAmountMinor()).isEqualTo(25_000_000L);
+    assertThat(detail.amountMinor()).isEqualTo(25_000_000L);
     assertThat(detail.funeralAdvanceMinor()).isZero();
   }
 
   @Test
-  @DisplayName("a death approval deducts a funeral advance already paid to the family")
-  void aDeathApprovalDeductsAPaidFuneralAdvance() {
+  @DisplayName("an accident approval reimburses the bills, up to the tier limit")
+  void anAccidentApprovalReimbursesTheBills() {
+    var smallBills =
+        asMember(() -> cases.open(reporter, "self", null, Map.of("medical_bills", 100_000), "accident"));
+    completeDocs(smallBills.caseRef());
+    asBenefitOfficer(
+        () -> cases.decide(benefitOfficer, smallBills.caseRef(), "approve", "Bills checked", null));
+    var small = asBenefitOfficer(() -> cases.byRef(benefitOfficer, smallBills.caseRef()));
+    // ₦100,000 of bills, below the ₦250,000 standard-tier limit.
+    assertThat(small.medicalBillsMinor()).isEqualTo(10_000_000L);
+    assertThat(small.amountMinor()).isEqualTo(10_000_000L);
+
+    var bigBills =
+        asMember(() -> cases.open(reporter, "self", null, Map.of("medical_bills", 400_000), "accident"));
+    completeDocs(bigBills.caseRef());
+    asBenefitOfficer(
+        () -> cases.decide(benefitOfficer, bigBills.caseRef(), "approve", "Bills checked", null));
+    var big = asBenefitOfficer(() -> cases.byRef(benefitOfficer, bigBills.caseRef()));
+    // ₦400,000 of bills, capped at the ₦250,000 standard-tier limit.
+    assertThat(big.medicalBillsMinor()).isEqualTo(40_000_000L);
+    assertThat(big.amountMinor()).isEqualTo(25_000_000L);
+  }
+
+  @Test
+  @DisplayName("an accidental-death approval pays life plus the additional benefit")
+  void anAccidentalDeathApprovalPaysLifePlusTheAdditionalBenefit() {
+    var opened = asMember(() -> cases.open(reporter, "spouse", null, Map.of(), "accidental_death"));
+    completeDocs(opened.caseRef());
+
+    var status =
+        asBenefitOfficer(
+            () -> cases.decide(benefitOfficer, opened.caseRef(), "approve", "Certificate checked", null));
+    assertThat(status).isEqualTo("approved");
+
+    var detail = asBenefitOfficer(() -> cases.byRef(benefitOfficer, opened.caseRef()));
+    assertThat(detail.kind()).isEqualTo("accidental_death");
+    // Standard tier: ₦5,000,000 life + ₦5,000,000 accidental death.
+    assertThat(detail.tierAmountMinor()).isEqualTo(1_000_000_000L);
+    assertThat(detail.amountMinor()).isEqualTo(1_000_000_000L);
+    assertThat(detail.components())
+        .containsEntry("death", 500_000_000L)
+        .containsEntry("accidental_death", 500_000_000L);
+  }
+
+  @Test
+  @DisplayName("a disability approval pays the tier sum times the assessment percentage")
+  void aDisabilityApprovalPaysTheAssessedPercentage() {
+    var oneLimb =
+        asMember(
+            () -> cases.open(reporter, "self", null, Map.of("disability_subtype", "one_limb"), "disability"));
+    completeDocs(oneLimb.caseRef());
+    asBenefitOfficer(
+        () -> cases.decide(benefitOfficer, oneLimb.caseRef(), "approve", "Medical report checked", null));
+    var half = asBenefitOfficer(() -> cases.byRef(benefitOfficer, oneLimb.caseRef()));
+    // One limb is 50% of the ₦5,000,000 standard-tier disability sum.
+    assertThat(half.disabilitySubtype()).isEqualTo("one_limb");
+    assertThat(half.amountMinor()).isEqualTo(250_000_000L);
+
+    var total =
+        asMember(
+            () ->
+                cases.open(
+                    reporter, "self", null, Map.of("disability_subtype", "permanent_total"), "disability"));
+    completeDocs(total.caseRef());
+    asBenefitOfficer(
+        () -> cases.decide(benefitOfficer, total.caseRef(), "approve", "Medical report checked", null));
+    var full = asBenefitOfficer(() -> cases.byRef(benefitOfficer, total.caseRef()));
+    assertThat(full.disabilitySubtype()).isEqualTo("permanent_total");
+    assertThat(full.amountMinor()).isEqualTo(500_000_000L);
+
+    var unassessed = asMember(() -> cases.open(reporter, "self", null, Map.of(), "disability"));
+    completeDocs(unassessed.caseRef());
+    asBenefitOfficer(
+        () -> cases.decide(benefitOfficer, unassessed.caseRef(), "approve", "Medical report checked", null));
+    var fallback = asBenefitOfficer(() -> cases.byRef(benefitOfficer, unassessed.caseRef()));
+    // No sub-type sent means permanent total, as before sub-types existed.
+    assertThat(fallback.disabilitySubtype()).isEqualTo("permanent_total");
+    assertThat(fallback.amountMinor()).isEqualTo(500_000_000L);
+  }
+
+  @Test
+  @DisplayName("a temporary-disability approval pays weeks times the weekly rate")
+  void aTemporaryDisabilityApprovalPaysWeeksTimesTheRate() {
+    var opened =
+        asMember(() -> cases.open(reporter, "self", null, Map.of("weeks", 6), "temporary_disability"));
+    completeDocs(opened.caseRef());
+
+    var status =
+        asBenefitOfficer(
+            () -> cases.decide(benefitOfficer, opened.caseRef(), "approve", "Medical report checked", null));
+    assertThat(status).isEqualTo("approved");
+
+    var detail = asBenefitOfficer(() -> cases.byRef(benefitOfficer, opened.caseRef()));
+    assertThat(detail.kind()).isEqualTo("temporary_disability");
+    assertThat(detail.weeks()).isEqualTo(6);
+    // 6 weeks at ₦50,000 a week.
+    assertThat(detail.amountMinor()).isEqualTo(30_000_000L);
+  }
+
+  @Test
+  @DisplayName("a temporary-disability request without weeks in 1–12 is refused at open")
+  void aTemporaryDisabilityRequestNeedsWeeks() {
+    assertThatThrownBy(() -> asMember(() -> cases.open(reporter, "self", null, Map.of(), "temporary_disability")))
+        .hasMessageContaining("how many weeks");
+    assertThatThrownBy(
+            () -> asMember(() -> cases.open(reporter, "self", null, Map.of("weeks", 13), "temporary_disability")))
+        .hasMessageContaining("1 to 12");
+  }
+
+  @Test
+  @DisplayName("an education-support approval pays the flat ₦250,000")
+  void anEducationSupportApprovalPaysTheFlatAmount() {
+    var opened = asMember(() -> cases.open(reporter, "spouse", null, Map.of(), "education_support"));
+    completeDocs(opened.caseRef());
+
+    var status =
+        asBenefitOfficer(
+            () -> cases.decide(benefitOfficer, opened.caseRef(), "approve", "Notification verified", null));
+    assertThat(status).isEqualTo("approved");
+
+    var detail = asBenefitOfficer(() -> cases.byRef(benefitOfficer, opened.caseRef()));
+    assertThat(detail.kind()).isEqualTo("education_support");
+    assertThat(detail.amountMinor()).isEqualTo(25_000_000L);
+  }
+
+  @Test
+  @DisplayName("a death approval pays the full family benefit beside a funeral advance already paid")
+  void aDeathApprovalPaysInFullBesideAPaidFuneralAdvance() {
     var advance = asMember(() -> cases.open(reporter, "spouse", null, Map.of(), "funeral_advance"));
     completeDocs(advance.caseRef());
     asBenefitOfficer(
@@ -364,15 +513,17 @@ class BenefitCaseTest {
     // The flat funeral advance, whatever the tier.
     assertThat(paid.amountMinor()).isEqualTo(25_000_000L);
 
-    // The death case from the fixture is the same member's: ₦5,000,000
-    // family benefit less the ₦250,000 already paid.
+    // The death case from the fixture is the same member's — the same pair
+    // the seed plants as BEN-…-0090 and BEN-…-0091. The advance is
+    // additional, never deducted: the death case pays the full ₦5,000,000
+    // family benefit, and the ₦250,000 already paid is recorded beside it.
     var status =
         asBenefitOfficer(() -> cases.decide(benefitOfficer, ref, "approve", "Certificate checked", null));
     assertThat(status).isEqualTo("approved");
     var detail = asBenefitOfficer(() -> cases.byRef(benefitOfficer, ref));
     assertThat(detail.tierAmountMinor()).isEqualTo(500_000_000L);
     assertThat(detail.funeralAdvanceMinor()).isEqualTo(25_000_000L);
-    assertThat(detail.amountMinor()).isEqualTo(475_000_000L);
+    assertThat(detail.amountMinor()).isEqualTo(500_000_000L);
   }
 
   @Test

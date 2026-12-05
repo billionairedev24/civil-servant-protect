@@ -311,9 +311,18 @@ function BenefitAmountsPanel() {
   const [saveError, setSaveError] = useState<unknown>(null)
 
   // Seeded from the served figures the first time they arrive — and only
-  // then, so typing is never overwritten by a refetch.
+  // then, so typing is never overwritten by a refetch. A served configuration
+  // from before the new kinds existed leaves their fields empty rather than
+  // guessed: the admin fills them in and saves.
   useEffect(() => {
-    if (amounts && draft === null) setDraft(amounts)
+    if (amounts && draft === null) {
+      setDraft({
+        ...amounts,
+        accidental_death: amounts.accidental_death ?? {},
+        education_support: amounts.education_support ?? 0,
+        temporary_disability: amounts.temporary_disability ?? { weekly: 0, max_weeks: 0 },
+      })
+    }
   }, [amounts, draft])
 
   if (!amounts || !draft) {
@@ -327,16 +336,25 @@ function BenefitAmountsPanel() {
     )
   }
 
-  const tieredKinds = ['death', 'disability', 'accident', 'sickness'] as const
+  const tieredKinds = ['death', 'accidental_death', 'disability', 'accident', 'sickness'] as const
   const tiers = Object.keys(draft.death).map(Number).sort((a, b) => a - b)
   const invalid =
-    tieredKinds.some((k) => tiers.some((c) => !(draft[k][String(c)] > 0))) ||
-    !(draft.funeral_advance > 0)
+    tieredKinds.some((k) => tiers.some((c) => !(draft[k]?.[String(c)] > 0))) ||
+    !(draft.funeral_advance > 0) ||
+    !(draft.education_support > 0) ||
+    !(draft.temporary_disability.weekly > 0) ||
+    !(draft.temporary_disability.max_weeks >= 1)
   const dirty = JSON.stringify(draft) !== JSON.stringify(amounts) || note.trim() !== ''
 
   const setTier = (kind: (typeof tieredKinds)[number], contribution: number, value: string) => {
     const n = Number(value.replace(/[^\d]/g, '') || '0')
-    setDraft({ ...draft, [kind]: { ...draft[kind], [String(contribution)]: n } })
+    setDraft({ ...draft, [kind]: { ...(draft[kind] ?? {}), [String(contribution)]: n } })
+    setSaved(false)
+    setSaveError(null)
+  }
+
+  const setFlat = (patch: Partial<BenefitAmounts>) => {
+    setDraft({ ...draft, ...patch })
     setSaved(false)
     setSaveError(null)
   }
@@ -348,7 +366,12 @@ function BenefitAmountsPanel() {
       { ...draft, note: note.trim() || undefined },
       {
         onSuccess: (next) => {
-          setDraft(next)
+          setDraft({
+            ...next,
+            accidental_death: next.accidental_death ?? {},
+            education_support: next.education_support ?? 0,
+            temporary_disability: next.temporary_disability ?? { weekly: 0, max_weeks: 0 },
+          })
           setNote('')
           setSaved(true)
         },
@@ -388,7 +411,7 @@ function BenefitAmountsPanel() {
                   <input
                     className="field"
                     inputMode="numeric"
-                    value={draft[kind][String(c)] === 0 ? '' : String(draft[kind][String(c)])}
+                    value={(draft[kind]?.[String(c)] ?? 0) === 0 ? '' : String(draft[kind]?.[String(c)])}
                     onChange={(e) => setTier(kind, c, e.target.value)}
                     disabled={!mayEdit}
                     style={{ width: '100%' }}
@@ -409,9 +432,62 @@ function BenefitAmountsPanel() {
                 inputMode="numeric"
                 value={draft.funeral_advance === 0 ? '' : String(draft.funeral_advance)}
                 onChange={(e) => {
-                  setDraft({ ...draft, funeral_advance: Number(e.target.value.replace(/[^\d]/g, '') || '0') })
-                  setSaved(false)
-                  setSaveError(null)
+                  setFlat({ funeral_advance: Number(e.target.value.replace(/[^\d]/g, '') || '0') })
+                }}
+                disabled={!mayEdit}
+                style={{ width: '100%' }}
+              />
+            </label>
+            <label style={{ flex: '0 1 180px' }}>
+              <span style={{ display: 'block', fontSize: 11.5, color: C.mut, marginBottom: 4 }}>
+                {t.adm_ben2_education_label}
+              </span>
+              <input
+                className="field"
+                inputMode="numeric"
+                value={draft.education_support === 0 ? '' : String(draft.education_support)}
+                onChange={(e) => {
+                  setFlat({ education_support: Number(e.target.value.replace(/[^\d]/g, '') || '0') })
+                }}
+                disabled={!mayEdit}
+                style={{ width: '100%' }}
+              />
+            </label>
+            <label style={{ flex: '0 1 180px' }}>
+              <span style={{ display: 'block', fontSize: 11.5, color: C.mut, marginBottom: 4 }}>
+                {t.adm_ben2_weekly_label}
+              </span>
+              <input
+                className="field"
+                inputMode="numeric"
+                value={draft.temporary_disability.weekly === 0 ? '' : String(draft.temporary_disability.weekly)}
+                onChange={(e) => {
+                  setFlat({
+                    temporary_disability: {
+                      ...draft.temporary_disability,
+                      weekly: Number(e.target.value.replace(/[^\d]/g, '') || '0'),
+                    },
+                  })
+                }}
+                disabled={!mayEdit}
+                style={{ width: '100%' }}
+              />
+            </label>
+            <label style={{ flex: '0 1 180px' }}>
+              <span style={{ display: 'block', fontSize: 11.5, color: C.mut, marginBottom: 4 }}>
+                {t.adm_ben2_max_weeks_label}
+              </span>
+              <input
+                className="field"
+                inputMode="numeric"
+                value={draft.temporary_disability.max_weeks === 0 ? '' : String(draft.temporary_disability.max_weeks)}
+                onChange={(e) => {
+                  setFlat({
+                    temporary_disability: {
+                      ...draft.temporary_disability,
+                      max_weeks: Number(e.target.value.replace(/[^\d]/g, '') || '0'),
+                    },
+                  })
                 }}
                 disabled={!mayEdit}
                 style={{ width: '100%' }}

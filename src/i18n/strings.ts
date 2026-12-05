@@ -248,6 +248,7 @@ export interface Strings {
   doc_specialist_assessment: string
   doc_admission_records: string
   doc_disability_report: string
+  doc_incapacity_certificate: string
   doc_hospital_report: string
   doc_medical_bills: string
   doc_add: string
@@ -396,7 +397,7 @@ export interface Strings {
   mw_note_officer_none: string
   mw_note_sms: string
   mw_note_paid: string
-  // Benefit requests, five cover types (Dec 2026). Amounts come from the API,
+  // Benefit requests, eight cover types (Dec 2026). Amounts come from the API,
   // never from these strings — the keys below name the type, they never carry
   // a figure. Non-English lines are best-effort, for native-speaker review.
   mw_ben2_kind_death: string
@@ -404,11 +405,17 @@ export interface Strings {
   mw_ben2_kind_sickness: string
   mw_ben2_kind_disability: string
   mw_ben2_kind_funeral_advance: string
+  mw_ben2_kind_accidental_death: string
+  mw_ben2_kind_temporary_disability: string
+  mw_ben2_kind_education_support: string
   mw_ben2_type_death: string
   mw_ben2_type_accident: string
   mw_ben2_type_sickness: string
   mw_ben2_type_disability: string
   mw_ben2_type_funeral_advance: string
+  mw_ben2_type_accidental_death: string
+  mw_ben2_type_temporary_disability: string
+  mw_ben2_type_education_support: string
   mw_ben2_who_sub_self: string
   mw_ben2_who_sub_family: string
   mw_ben2_amount_label: string
@@ -418,6 +425,24 @@ export interface Strings {
   mw_ben2_track_sub: string
   mw_ben2_track_sub_death: string
   mw_ben2_note_docs: string
+  ben2_dis_subtype_label: string
+  ben2_dis_subtype_permanent_total: string
+  ben2_dis_subtype_two_limbs: string
+  ben2_dis_subtype_one_limb: string
+  ben2_dis_subtype_sight_both_eyes: string
+  ben2_dis_subtype_sight_one_eye: string
+  ben2_dis_subtype_other: string
+  ben2_weeks_label: string
+  ben2_bills_label: string
+  ben2_road_label: string
+  ben2_break_title: string
+  ben2_break_life: string
+  ben2_break_accidental: string
+  ben2_break_funeral: string
+  ben2_break_education: string
+  ben2_break_total: string
+  ben2_break_note: string
+  ben2_break_paid: string
   mw_documents: string
   mw_received_badge: string
   mw_waiting_badge: string
@@ -494,10 +519,13 @@ export interface Strings {
   ph_ben2_claim_sub: string
   ph_ben2_funeral_note: string
   ph_ben2_kind_accident: string
+  ph_ben2_kind_accidental_death: string
   ph_ben2_kind_death: string
   ph_ben2_kind_disability: string
+  ph_ben2_kind_education_support: string
   ph_ben2_kind_funeral_advance: string
   ph_ben2_kind_sickness: string
+  ph_ben2_kind_temporary_disability: string
   ph_ben2_track_sub: string
   ph_ben2_who_self_h: string
   ph_contrib_empty: string
@@ -1271,12 +1299,16 @@ export interface Strings {
   /** Benefit kinds and the assessor's amount breakdown (benefit-kinds round, Dec 2026). Non-English lines are best-effort, for native-speaker review. */
   con_ben2_kind_death: string
   con_ben2_kind_accident: string
+  con_ben2_kind_accidental_death: string
   con_ben2_kind_sickness: string
+  con_ben2_kind_temporary_disability: string
   con_ben2_kind_disability: string
+  con_ben2_kind_education_support: string
   con_ben2_kind_funeral_advance: string
   con_ben2_amount: string
-  con_ben2_less_advance: string
   con_ben2_payable: string
+  con_ben2_advance_paid: string
+  con_ben2_disability_subtype: string
   con_ben2_amount_note: string
   con_as_send_money: string
   con_as_approved_note: string
@@ -1520,6 +1552,9 @@ export interface Strings {
   adm_ben2_title: string
   adm_ben2_sub: string
   adm_ben2_flat: string
+  adm_ben2_education_label: string
+  adm_ben2_weekly_label: string
+  adm_ben2_max_weeks_label: string
   adm_ben2_tier: string
   adm_ben2_save: string
   adm_ben2_saved: string
@@ -1745,6 +1780,7 @@ export const STRINGS: Record<Lang, Strings> = {
     doc_specialist_assessment: "Specialist's assessment",
     doc_admission_records: "Admission records",
     doc_disability_report: "Medical report confirming permanent total disability",
+    doc_incapacity_certificate: "Incapacity certificate",
     doc_hospital_report: "Hospital report",
     doc_medical_bills: "Medical bills",
     doc_add: "Add",
@@ -1892,26 +1928,50 @@ export const STRINGS: Record<Lang, Strings> = {
     mw_note_officer_none: "Being read now.",
     mw_note_sms: "You are told by SMS and here, in {lang}.",
     mw_note_paid: "Paid to the account on your record, not to the sponsor.",
-    // Benefit requests, five cover types (Dec 2026) — amounts come from the API, never from these strings.
+    // Benefit requests, eight cover types (Dec 2026) — amounts come from the API, never from these strings.
     mw_ben2_kind_death: "Someone has died",
     mw_ben2_kind_accident: "An accident happened",
     mw_ben2_kind_sickness: "A serious illness",
     mw_ben2_kind_disability: "A permanent disability",
     mw_ben2_kind_funeral_advance: "A funeral advance is needed",
+    mw_ben2_kind_accidental_death: "An accidental death",
+    mw_ben2_kind_temporary_disability: "A temporary disability",
+    mw_ben2_kind_education_support: "Support for children's education",
     mw_ben2_type_death: "Death benefit",
     mw_ben2_type_accident: "Accident benefit",
     mw_ben2_type_sickness: "Sickness benefit",
     mw_ben2_type_disability: "Disability benefit",
     mw_ben2_type_funeral_advance: "Funeral advance",
+    mw_ben2_type_accidental_death: "Accidental death benefit",
+    mw_ben2_type_temporary_disability: "Temporary disability benefit",
+    mw_ben2_type_education_support: "Education support",
     mw_ben2_who_sub_self: "You are reporting for yourself.",
     mw_ben2_who_sub_family: "You can report as their spouse, or as someone they named.",
     mw_ben2_amount_label: "Amount",
     mw_ben2_amount_line: "{type}: {amount} for your plan.",
-    mw_ben2_funeral_note: "Paid fast for the burial, and taken off the family benefit when the death benefit is paid.",
+    mw_ben2_funeral_note: "Paid fast for the burial, in addition to the family benefit.",
     mw_ben2_amounts_error: "We could not load the benefit amounts. Check your connection and try again.",
     mw_ben2_track_sub: "{type} request. Nothing needed from you.",
-    mw_ben2_track_sub_death: "First part of the family benefit, {amount}. Nothing needed from you.",
+    mw_ben2_track_sub_death: "Funeral advance of {amount}, paid fast for the burial. Nothing needed from you.",
     mw_ben2_note_docs: "{type} papers read and accepted.",
+    ben2_dis_subtype_label: "What kind of disability?",
+    ben2_dis_subtype_permanent_total: "Permanent total disability",
+    ben2_dis_subtype_two_limbs: "Loss of two limbs",
+    ben2_dis_subtype_one_limb: "Loss of one limb",
+    ben2_dis_subtype_sight_both_eyes: "Loss of sight in both eyes",
+    ben2_dis_subtype_sight_one_eye: "Loss of sight in one eye",
+    ben2_dis_subtype_other: "Other specified disability",
+    ben2_weeks_label: "Weeks off work (1–12)",
+    ben2_bills_label: "Medical bills so far (₦)",
+    ben2_road_label: "It was a road accident",
+    ben2_break_title: "What this benefit is made of",
+    ben2_break_life: "Life benefit",
+    ben2_break_accidental: "Accidental death benefit",
+    ben2_break_funeral: "Funeral assistance",
+    ben2_break_education: "Children's education support",
+    ben2_break_total: "Potential total",
+    ben2_break_note: "The funeral assistance and education support are additional to the benefit above, and may be payable following an eligible death.",
+    ben2_break_paid: "Already paid",
     mw_documents: "DOCUMENTS",
     mw_received_badge: "RECEIVED",
     mw_waiting_badge: "WAITING",
@@ -1986,12 +2046,15 @@ export const STRINGS: Record<Lang, Strings> = {
     ph_ben2_amount_label: "Benefit for this request",
     ph_ben2_amounts_error: "We could not load the benefit amounts. You can still send the papers — the amount on your case comes from the office.",
     ph_ben2_claim_sub: "For yourself, or for someone you care for",
-    ph_ben2_funeral_note: "Paid fast for the burial. It is deducted from the family benefit when the death benefit settles.",
+    ph_ben2_funeral_note: "Paid fast for the burial, in addition to the family benefit.",
     ph_ben2_kind_accident: "An accident",
+    ph_ben2_kind_accidental_death: "An accidental death",
     ph_ben2_kind_death: "Someone has died",
     ph_ben2_kind_disability: "A permanent disability",
+    ph_ben2_kind_education_support: "Support for children's education",
     ph_ben2_kind_funeral_advance: "A funeral advance",
     ph_ben2_kind_sickness: "A serious illness",
+    ph_ben2_kind_temporary_disability: "A temporary disability",
     ph_ben2_track_sub: "We check it and let you know at each stage.",
     ph_ben2_who_self_h: "This request is for yourself.",
     ph_contrib_empty: "Nothing yet. The first deduction shows here once it arrives.",
@@ -2765,12 +2828,16 @@ export const STRINGS: Record<Lang, Strings> = {
     con_as_ask_more_note: "Asking for more is not available in this demo: the family would not be told, and they would have no new upload prompt for what was asked for. Approve or decline instead, with a reason.",
     con_ben2_kind_death: "Death benefit",
     con_ben2_kind_accident: "Accident benefit",
+    con_ben2_kind_accidental_death: "Accidental death benefit",
     con_ben2_kind_sickness: "Sickness benefit",
+    con_ben2_kind_temporary_disability: "Temporary disability benefit",
     con_ben2_kind_disability: "Disability benefit",
+    con_ben2_kind_education_support: "Education support",
     con_ben2_kind_funeral_advance: "Funeral advance",
     con_ben2_amount: "Benefit amount",
-    con_ben2_less_advance: "Less funeral advance already paid",
     con_ben2_payable: "Payable",
+    con_ben2_advance_paid: "Funeral advance of {amount} already paid — a separate rapid payment, not taken off this benefit.",
+    con_ben2_disability_subtype: "Disability: {subtype} — {pct}% of the tier amount",
     con_ben2_amount_note: "From the scheme rules — the amount is set by the member's tier, not by the officer.",
     con_as_send_money: "SEND THE MONEY",
     con_as_approved_note: "Approved. Operations sends it — and never the person who approved it, which the database holds as well as this screen.",
@@ -3011,6 +3078,9 @@ export const STRINGS: Record<Lang, Strings> = {
     adm_ben2_title: "Benefit amounts",
     adm_ben2_sub: "What each benefit pays, by tier. Change one here and members and officers see the new amount on next load — no redeploy.",
     adm_ben2_flat: "Funeral advance (flat)",
+    adm_ben2_education_label: "Education support (flat)",
+    adm_ben2_weekly_label: "Temporary disability — weekly amount",
+    adm_ben2_max_weeks_label: "Temporary disability — maximum weeks",
     adm_ben2_tier: "{contribution} a month",
     adm_ben2_save: "Save amounts",
     adm_ben2_saved: "Amounts saved — members and officers see the new figures on next load.",
@@ -3232,6 +3302,7 @@ export const STRINGS: Record<Lang, Strings> = {
     doc_specialist_assessment: "Kimanin ƙwararre",
     doc_admission_records: "Bayanan kwanciya a asibiti",
     doc_disability_report: "Rahoton likita da ke tabbatar da nakasa ta dindindin",
+    doc_incapacity_certificate: "Takardar rashin iya aiki",
     doc_hospital_report: "Rahoton asibiti",
     doc_medical_bills: "Kuɗin asibiti",
     doc_add: "Ƙara",
@@ -3379,26 +3450,50 @@ export const STRINGS: Record<Lang, Strings> = {
     mw_note_officer_none: "Ana karanta su yanzu.",
     mw_note_sms: "Za a sanar da kai ta SMS da a nan, a {lang}.",
     mw_note_paid: "Za a biya zuwa asusun da ke rikodinka, ba ga sponsor ba.",
-    // Benefit requests, five cover types (Dec 2026) — amounts come from the API, never from these strings.
+    // Benefit requests, eight cover types (Dec 2026) — amounts come from the API, never from these strings.
     mw_ben2_kind_death: "Wani ya rasu",
     mw_ben2_kind_accident: "Haɗari ya faru",
     mw_ben2_kind_sickness: "Ciwon mai tsanani",
     mw_ben2_kind_disability: "Nakasa ta dindindin",
     mw_ben2_kind_funeral_advance: "Ana buƙatar kuɗin jana'iza",
+    mw_ben2_kind_accidental_death: "Mutuwa ta haɗari",
+    mw_ben2_kind_temporary_disability: "Nakasa ta wucin gadi",
+    mw_ben2_kind_education_support: "Tallafi ga ilimin yara",
     mw_ben2_type_death: "Biyan mutuwa",
     mw_ben2_type_accident: "Biyan haɗari",
     mw_ben2_type_sickness: "Biyan ciwo",
     mw_ben2_type_disability: "Biyan nakasa",
     mw_ben2_type_funeral_advance: "Kuɗin jana'iza",
+    mw_ben2_type_accidental_death: "Biyan mutuwar haɗari",
+    mw_ben2_type_temporary_disability: "Biyan nakasa ta wucin gadi",
+    mw_ben2_type_education_support: "Tallafin ilimi",
     mw_ben2_who_sub_self: "Kana bayar da rahoto wa kanka.",
     mw_ben2_who_sub_family: "Zaka iya bayar da rahoto a matsayin matar/mijinsu, ko a matsayin wanda suka zaɓa.",
     mw_ben2_amount_label: "Adadi",
     mw_ben2_amount_line: "{type}: {amount} ga shirinka.",
-    mw_ben2_funeral_note: "Za a biya da sauri don binnewa, kuma za a cire daga biyan iyali idan an biya biyan mutuwa.",
+    mw_ben2_funeral_note: "Za a biya da sauri don binnewa, ƙari a kan biyan iyali.",
     mw_ben2_amounts_error: "Ba mu iya loda adadin biyan ba. Duba haɗinka kuma ka sake gwadawa.",
     mw_ben2_track_sub: "Buƙatar {type}. Ba a bukatar komai daga gare ka.",
-    mw_ben2_track_sub_death: "Kashi na farko na biyan iyali, {amount}. Ba a bukatar komai daga gare ka.",
+    mw_ben2_track_sub_death: "Kuɗin janaʼiza {amount}, an biya da sauri don binnewa. Ba a bukatar komai daga gare ka.",
     mw_ben2_note_docs: "An karanta takardun {type} kuma an karɓa.",
+    ben2_dis_subtype_label: "Wace irin nakasa ce?",
+    ben2_dis_subtype_permanent_total: "Nakasa ta dindindin gaba ɗaya",
+    ben2_dis_subtype_two_limbs: "Rashin gaɓoɓi biyu",
+    ben2_dis_subtype_one_limb: "Rashin gaɓa ɗaya",
+    ben2_dis_subtype_sight_both_eyes: "Rashin gani a idanu biyu",
+    ben2_dis_subtype_sight_one_eye: "Rashin gani a ido ɗaya",
+    ben2_dis_subtype_other: "Wata nakasa da aka bayyana",
+    ben2_weeks_label: "Makonni ba a aiki (1–12)",
+    ben2_bills_label: "Kuɗin asibiti zuwa yanzu (₦)",
+    ben2_road_label: "Hatsari ne na hanya",
+    ben2_break_title: "Abin da wannan biya ya ƙunshi",
+    ben2_break_life: "Biyan mutuwa",
+    ben2_break_accidental: "Biyan mutuwar haɗari",
+    ben2_break_funeral: "Tallafin jana'iza",
+    ben2_break_education: "Tallafin ilimin yara",
+    ben2_break_total: "Jimlar da zai iya kaiwa",
+    ben2_break_note: "Tallafin jana'iza da na ilimi ƙari ne a kan biyan da ke sama, kuma ana iya biya su bayan mutuwar da ta cancanta.",
+    ben2_break_paid: "An riga an biya",
     mw_documents: "TAKARDU",
     mw_received_badge: "AN KARƁA",
     mw_waiting_badge: "ANA JIRA",
@@ -3473,12 +3568,15 @@ export const STRINGS: Record<Lang, Strings> = {
     ph_ben2_amount_label: "Fa'idar wannan buƙata",
     ph_ben2_amounts_error: "Ba mu iya loda adadin fa'idar ba. Za ka iya aika takardu — adadin da ke kan shari'arka daga ofishi yake.",
     ph_ben2_claim_sub: "Don kanka, ko don wanda kake ƙauna",
-    ph_ben2_funeral_note: "Ana biya da sauri don jana'iza. Za a cire shi daga fa'idar iyali lokacin da fa'idar mutuwa ta biya.",
+    ph_ben2_funeral_note: "Za a biya da sauri don binnewa, ƙari a kan biyan iyali.",
     ph_ben2_kind_accident: "Hatsari",
+    ph_ben2_kind_accidental_death: "Mutuwa ta haɗari",
     ph_ben2_kind_death: "Wani ya mutu",
     ph_ben2_kind_disability: "Nakasa ta dindindin",
+    ph_ben2_kind_education_support: "Tallafi ga ilimin yara",
     ph_ben2_kind_funeral_advance: "Kuɗin jana'iza a gaba",
     ph_ben2_kind_sickness: "Cuta mai tsanani",
+    ph_ben2_kind_temporary_disability: "Nakasa ta wucin gadi",
     ph_ben2_track_sub: "Za mu duba shi mu sanar da kai a kowane mataki.",
     ph_ben2_who_self_h: "Wannan buƙata don kanka ce.",
     ph_contrib_empty: "Babu komai tukuna. Cirewa ta farko za ta bayyana a nan idan ta zo.",
@@ -4252,12 +4350,16 @@ export const STRINGS: Record<Lang, Strings> = {
     con_as_ask_more_note: "Neman ƙari ba ya nan a wannan demo: ba za a gaya wa iyali ba, kuma ba za su sami sabon umarnin ɗorawa don abin da aka nema ba. Amince ko ƙi a maimakon haka, tare da dalili.",
     con_ben2_kind_death: "Biyan mutuwa",
     con_ben2_kind_accident: "Biyan haɗari",
+    con_ben2_kind_accidental_death: "Biyan mutuwar haɗari",
     con_ben2_kind_sickness: "Biyan rashin lafiya",
+    con_ben2_kind_temporary_disability: "Biyan nakasa ta wucin gadi",
     con_ben2_kind_disability: "Biyan nakasa",
+    con_ben2_kind_education_support: "Tallafin ilimi",
     con_ben2_kind_funeral_advance: "Kuɗin binnewa a gaba",
     con_ben2_amount: "Adadin biyan",
-    con_ben2_less_advance: "A cire kuɗin binnewa da aka riga aka biya",
     con_ben2_payable: "Abin da za a biya",
+    con_ben2_advance_paid: "An riga an biya kuɗin janaʼiza {amount} — biya ne mai sauri daban, ba a cire shi daga wannan biya ba.",
+    con_ben2_disability_subtype: "Nakasa: {subtype} — {pct}% na adadin mataki",
     con_ben2_amount_note: "Daga ƙa'idojin tsarin — adadin ya dogara da matakin memba, ba jami'in ba.",
     con_as_send_money: "AIKA KUƊIN",
     con_as_approved_note: "An amince. Ayyuka ne ke aika shi — kuma ba mutumin da ya amince da shi ba, wanda bayanan ke riƙe kamar wannan allo.",
@@ -4498,6 +4600,9 @@ export const STRINGS: Record<Lang, Strings> = {
     adm_ben2_title: "Adadin biya",
     adm_ben2_sub: "Abin da kowace biya ke biya, bisa mataki. Canja ɗaya a nan, membobi da jami'ai za su ga sabon adadi a karo na gaba — ba a buƙatar sake kunnawa.",
     adm_ben2_flat: "Kuɗin binnewa a gaba (ɗaya)",
+    adm_ben2_education_label: "Tallafin ilimi (ɗaya)",
+    adm_ben2_weekly_label: "Nakasa ta wucin gadi — adadin mako-mako",
+    adm_ben2_max_weeks_label: "Nakasa ta wucin gadi — iyakar makonni",
     adm_ben2_tier: "{contribution} a wata",
     adm_ben2_save: "Ajiye adadin",
     adm_ben2_saved: "An ajiye adadin — membobi da jami'ai za su ga sabbin adadi a karo na gaba.",
@@ -4719,6 +4824,7 @@ export const STRINGS: Record<Lang, Strings> = {
     doc_specialist_assessment: "Àyẹ̀wò ògbóǹtarìgì",
     doc_admission_records: "Ìwé ìgbàgbọ́ sí ilé ìwòsàn",
     doc_disability_report: "Ìròyìn dókítà tó ń jẹ́rìí àìlera títí láé",
+    doc_incapacity_certificate: "Ìwé ẹ̀rí àìlera",
     doc_hospital_report: "Ìròyìn ilé ìwòsàn",
     doc_medical_bills: "Owó ìwòsàn",
     doc_add: "Fi kún",
@@ -4866,26 +4972,50 @@ export const STRINGS: Record<Lang, Strings> = {
     mw_note_officer_none: "A ń kà wọ́n nísinsìnyí.",
     mw_note_sms: "A ó sọ fún ọ nípasẹ̀ SMS àti níbí, ní {lang}.",
     mw_note_paid: "A ó san sí àkántì tí ó wà lórí ìwé rẹ, kì í ṣe sí sponsor.",
-    // Benefit requests, five cover types (Dec 2026) — amounts come from the API, never from these strings.
+    // Benefit requests, eight cover types (Dec 2026) — amounts come from the API, never from these strings.
     mw_ben2_kind_death: "Ẹni kan ti kú",
     mw_ben2_kind_accident: "Ìjàǹbá kan ṣẹlẹ̀",
     mw_ben2_kind_sickness: "Àìsàn líle",
     mw_ben2_kind_disability: "Àìlera pípẹ́",
     mw_ben2_kind_funeral_advance: "A nílò owó ìsìnkú",
+    mw_ben2_kind_accidental_death: "Ikú nípasẹ̀ ìjàǹbá",
+    mw_ben2_kind_temporary_disability: "Àìlera fún ìgbà díẹ̀",
+    mw_ben2_kind_education_support: "Ìrànlọ́wọ́ fún ẹ̀kọ́ àwọn ọmọ",
     mw_ben2_type_death: "Owó ikú",
     mw_ben2_type_accident: "Owó ìjàǹbá",
     mw_ben2_type_sickness: "Owó àìsàn",
     mw_ben2_type_disability: "Owó àìlera",
     mw_ben2_type_funeral_advance: "Owó ìsìnkú",
+    mw_ben2_type_accidental_death: "Owó ikú nípasẹ̀ ìjàǹbá",
+    mw_ben2_type_temporary_disability: "Owó àìlera fún ìgbà díẹ̀",
+    mw_ben2_type_education_support: "Ìrànlọ́wọ́ ẹ̀kọ́",
     mw_ben2_who_sub_self: "O ń sọ fún ara rẹ.",
     mw_ben2_who_sub_family: "O lè sọ gẹ́gẹ́ bí ìyàwó tàbí ọkọ wọn, tàbí gẹ́gẹ́ bí ẹni tí wọ́n dárúkọ.",
     mw_ben2_amount_label: "Iye",
     mw_ben2_amount_line: "{type}: {amount} fún ètò rẹ.",
-    mw_ben2_funeral_note: "A ó san ní kíákíá fún ìsìnkú, a ó sì yọ kúrò nínú owó ìdílé nígbà tí a bá san owó ikú.",
+    mw_ben2_funeral_note: "A ó san ní kíákíá fún ìsìnkú, gẹ́gẹ́ bí àfikún sí owó ìdílé.",
     mw_ben2_amounts_error: "A kò lè gbé iye owó náà. Ṣàyẹ̀wò ìsopọ̀ rẹ kí o sì tún gbìyànjú.",
     mw_ben2_track_sub: "Ìbéèrè {type}. Kò sí nǹkan tí a nílò lọ́wọ́ rẹ.",
-    mw_ben2_track_sub_death: "Apá àkọ́kọ́ nínú owó ìdílé, {amount}. Kò sí nǹkan tí a nílò lọ́wọ́ rẹ.",
+    mw_ben2_track_sub_death: "Owó ìsìnkú {amount}, a san ní kíákíá fún ìsìnkú. Kò sí ohun tí a nílò lọ́dọ̀ rẹ.",
     mw_ben2_note_docs: "A ti ka àwọn ìwé {type} a sì ti gba wọ́n.",
+    ben2_dis_subtype_label: "Àìlera wo ni?",
+    ben2_dis_subtype_permanent_total: "Àìlera pípẹ́ pátápátá",
+    ben2_dis_subtype_two_limbs: "Pípàdánù ẹ̀yà ara méjì",
+    ben2_dis_subtype_one_limb: "Pípàdánù ẹ̀yà ara kan",
+    ben2_dis_subtype_sight_both_eyes: "Pípàdánù ojú méjèèjì",
+    ben2_dis_subtype_sight_one_eye: "Pípàdánù ojú kan",
+    ben2_dis_subtype_other: "Àìlera mìíràn tí a sọ",
+    ben2_weeks_label: "Ọ̀sẹ̀ tí a kò ṣiṣẹ́ (1–12)",
+    ben2_bills_label: "Owó ìwòsàn títí di ìsinsìnyí (₦)",
+    ben2_road_label: "Ìjàǹbá ojú ọ̀nà ni",
+    ben2_break_title: "Ohun tí owó ìsan yìí jẹ́",
+    ben2_break_life: "Owó ikú",
+    ben2_break_accidental: "Owó ikú nípasẹ̀ ìjàǹbá",
+    ben2_break_funeral: "Ìrànlọ́wọ́ ìsìnkú",
+    ben2_break_education: "Ìrànlọ́wọ́ ẹ̀kọ́ àwọn ọmọ",
+    ben2_break_total: "Àpapọ̀ tí ó lè jẹ́",
+    ben2_break_note: "Ìrànlọ́wọ́ ìsìnkú àti ẹ̀kọ́ jẹ́ àfikún sí owó tí ó wà lókè, a sì lè san wọ́n lẹ́yìn ikú tí ó yẹ.",
+    ben2_break_paid: "A ti san tẹ́lẹ̀",
     mw_documents: "ÀWỌN ÌWÉ",
     mw_received_badge: "A GBÀ Á",
     mw_waiting_badge: "N DÚRÓ",
@@ -4960,12 +5090,15 @@ export const STRINGS: Record<Lang, Strings> = {
     ph_ben2_amount_label: "Àǹfààní fún ìbéèrè yìí",
     ph_ben2_amounts_error: "A kò lè gbé iye àǹfààní náà. O lè fi ìwé náà ránṣẹ́ — iye tí ó wà lórí ọ̀ràn rẹ ń bọ̀ láti ọ́fíìsì.",
     ph_ben2_claim_sub: "Fún ara rẹ, tàbí fún ẹni tí o ní ìfẹ́",
-    ph_ben2_funeral_note: "A ń san án kíákíá fún ìsìnkú. A ó yọ kúrò nínú àǹfààní ìdílé nígbà tí àǹfààní ikú bá yanjú.",
+    ph_ben2_funeral_note: "A ó san ní kíákíá fún ìsìnkú, gẹ́gẹ́ bí àfikún sí owó ìdílé.",
     ph_ben2_kind_accident: "Ìjàǹbá",
+    ph_ben2_kind_accidental_death: "Ikú nípasẹ̀ ìjàǹbá",
     ph_ben2_kind_death: "Ẹnìkan kú",
     ph_ben2_kind_disability: "Àìlera títí láé",
+    ph_ben2_kind_education_support: "Ìrànlọ́wọ́ fún ẹ̀kọ́ àwọn ọmọ",
     ph_ben2_kind_funeral_advance: "Owó ìsìnkú ní ìbẹ̀rẹ̀",
     ph_ben2_kind_sickness: "Àìsàn tó le",
+    ph_ben2_kind_temporary_disability: "Àìlera fún ìgbà díẹ̀",
     ph_ben2_track_sub: "A ó ṣàyẹ̀wò rẹ̀, a ó sì jẹ́ kí o mọ̀ ní gbogbo ìpele.",
     ph_ben2_who_self_h: "Ìbéèrè yìí jẹ́ fún ara rẹ.",
     ph_contrib_empty: "Kò sí ohunkóhun síbẹ̀. Ìyọkúrò àkọ́kọ́ yóò farahàn níbí nígbà tí ó bá dé.",
@@ -5739,12 +5872,16 @@ export const STRINGS: Record<Lang, Strings> = {
     con_as_ask_more_note: "Bíbèèrè sí i kò sí nínú ìdánwò yìí: a kò ní sọ fún ìdílé náà, wọn kò sì ní ní ìmọ̀ràn ìgbé sókè tuntun fún ohun tí a béèrè fún. Fọwọ́ sí tàbí kọ̀ ní ìpò rẹ̀, pẹ̀lú ìdí kan.",
     con_ben2_kind_death: "Owó ẹni tí ó kú",
     con_ben2_kind_accident: "Owó ìjàǹbá",
+    con_ben2_kind_accidental_death: "Owó ikú nípasẹ̀ ìjàǹbá",
     con_ben2_kind_sickness: "Owó àìsàn",
+    con_ben2_kind_temporary_disability: "Owó àìlera fún ìgbà díẹ̀",
     con_ben2_kind_disability: "Owó àìlera",
+    con_ben2_kind_education_support: "Ìrànlọ́wọ́ ẹ̀kọ́",
     con_ben2_kind_funeral_advance: "Owó ìsìnkú níwájú",
     con_ben2_amount: "Iye owó",
-    con_ben2_less_advance: "Yọ owó ìsìnkú tí a ti san",
     con_ben2_payable: "Ohun tí a ó san",
+    con_ben2_advance_paid: "A ti san owó ìsìnkú {amount} tẹ́lẹ̀ — ìsan kíákíá lọtọ̀ ni, a kò yọ kúrò nínú owó yìí.",
+    con_ben2_disability_subtype: "Àìlera: {subtype} — {pct}% owó ìpele",
     con_ben2_amount_note: "Láti inú òfin ètò náà — iye náà da lórí ìpele ọmọ ẹgbẹ́, kì í ṣe lórí ọ̀gá.",
     con_as_send_money: "FI OWÓ RÁNṢẸ́",
     con_as_approved_note: "A ti fọwọ́ sí. Àwọn iṣẹ́ ni ó ń fi ránṣẹ́ — kì í ṣe ẹni tí ó fọwọ́ sí i, èyí tí dátà náà ń mú bí ìbòjú yìí.",
@@ -5985,6 +6122,9 @@ export const STRINGS: Record<Lang, Strings> = {
     adm_ben2_title: "Iye owó ìsan",
     adm_ben2_sub: "Ohun tí owó kọ̀ọ̀kan ń san, ní ìpele. Yí ọ̀kan padà níbí, ọmọ ẹgbẹ́ àti ọ̀gá yóò rí iye tuntun nígbà tí wọ́n bá tún wọlé — kò sí àtúnṣe.",
     adm_ben2_flat: "Owó ìsìnkú níwájú (kan)",
+    adm_ben2_education_label: "Ìrànlọ́wọ́ ẹ̀kọ́ (kan ṣoṣo)",
+    adm_ben2_weekly_label: "Àìlera fún ìgbà díẹ̀ — owó ọ̀sẹ̀",
+    adm_ben2_max_weeks_label: "Àìlera fún ìgbà díẹ̀ — ọ̀sẹ̀ tó pọ̀ jù",
     adm_ben2_tier: "{contribution} lọ́sù",
     adm_ben2_save: "Fi iye pamọ́",
     adm_ben2_saved: "A ti fi iye pamọ́ — ọmọ ẹgbẹ́ àti ọ̀gá yóò rí àwọn nọ́mbà tuntun nígbà tí wọ́n bá tún wọlé.",
@@ -6206,6 +6346,7 @@ export const STRINGS: Record<Lang, Strings> = {
     doc_specialist_assessment: "Ntụle onye ọkachamara",
     doc_admission_records: "Ndekọ nnabata n'ụlọ ọgwụ",
     doc_disability_report: "Akụkọ dọkịta na-egosi nkwarụ na-adịgide",
+    doc_incapacity_certificate: "Asambodo enweghị ike ịrụ ọrụ",
     doc_hospital_report: "Akụkọ ụlọ ọgwụ",
     doc_medical_bills: "Ụgwọ ụlọ ọgwụ",
     doc_add: "Tinye",
@@ -6353,26 +6494,50 @@ export const STRINGS: Record<Lang, Strings> = {
     mw_note_officer_none: "A na-agụ ha ugbu a.",
     mw_note_sms: "A ga-agwa gị site na SMS na ebe a, na {lang}.",
     mw_note_paid: "A ga-akwụ ya na akaụntụ dị na ndekọ gị, ọ bụghị onye nkwado.",
-    // Benefit requests, five cover types (Dec 2026) — amounts come from the API, never from these strings.
+    // Benefit requests, eight cover types (Dec 2026) — amounts come from the API, never from these strings.
     mw_ben2_kind_death: "Onye nwụrụ anwụ",
     mw_ben2_kind_accident: "Ihe mberede mere",
     mw_ben2_kind_sickness: "Ọrịa siri ike",
     mw_ben2_kind_disability: "Nkwarụ na-adịgide adịgide",
     mw_ben2_kind_funeral_advance: "Achọrọ ego olili",
+    mw_ben2_kind_accidental_death: "Ọnwụ mberede",
+    mw_ben2_kind_temporary_disability: "Nkwarụ nwa oge",
+    mw_ben2_kind_education_support: "Nkwado maka agụmakwụkwọ ụmụaka",
     mw_ben2_type_death: "Ego ọnwụ",
     mw_ben2_type_accident: "Ego ihe mberede",
     mw_ben2_type_sickness: "Ego ọrịa",
     mw_ben2_type_disability: "Ego nkwarụ",
     mw_ben2_type_funeral_advance: "Ego olili",
+    mw_ben2_type_accidental_death: "Ego ọnwụ mberede",
+    mw_ben2_type_temporary_disability: "Ego nkwarụ nwa oge",
+    mw_ben2_type_education_support: "Nkwado agụmakwụkwọ",
     mw_ben2_who_sub_self: "Ị na-akọ maka onwe gị.",
     mw_ben2_who_sub_family: "Ị nwere ike ịkọ dị ka nwunye ma ọ bụ di ha, ma ọ bụ dị ka onye ha kpọrọ aha.",
     mw_ben2_amount_label: "Ego ole",
     mw_ben2_amount_line: "{type}: {amount} maka atụmatụ gị.",
-    mw_ben2_funeral_note: "A ga-akwụ ya ọsọ ọsọ maka olili, a ga-ewepụkwa ya n'ego ezinaụlọ mgbe a kwụrụ ego ọnwụ.",
+    mw_ben2_funeral_note: "A ga-akwụ ya ọsọ ọsọ maka olili, dị ka mgbakwunye nʼego ezinaụlọ.",
     mw_ben2_amounts_error: "Anyị enweghị ike ibudata ego ndị ahụ. Lelee njikọ gị ma nwaa ọzọ.",
     mw_ben2_track_sub: "Arịrịọ {type}. Ọ dịghị ihe achọrọ n'aka gị.",
-    mw_ben2_track_sub_death: "Akụkụ mbụ nke ego ezinaụlọ, {amount}. Ọ dịghị ihe achọrọ n'aka gị.",
+    mw_ben2_track_sub_death: "Ego olili {amount}, a kwụrụ ọsọ ọsọ maka olili. O nweghị ihe a chọrọ nʼaka gị.",
     mw_ben2_note_docs: "A gụọla akwụkwọ {type} ma nabata ha.",
+    ben2_dis_subtype_label: "Kedu ụdị nkwarụ?",
+    ben2_dis_subtype_permanent_total: "Nkwarụ na-adịgide kpamkpam",
+    ben2_dis_subtype_two_limbs: "Mfu nke akụkụ ahụ abụọ",
+    ben2_dis_subtype_one_limb: "Mfu nke otu akụkụ ahụ",
+    ben2_dis_subtype_sight_both_eyes: "Mfu nke ịhụ ụzọ nʼanya abụọ",
+    ben2_dis_subtype_sight_one_eye: "Mfu nke ịhụ ụzọ nʼotu anya",
+    ben2_dis_subtype_other: "Nkwarụ ọzọ akọwapụtara",
+    ben2_weeks_label: "Izu ole anaghị arụ ọrụ (1–12)",
+    ben2_bills_label: "Ụgwọ ụlọ ọgwụ ruo ugbu a (₦)",
+    ben2_road_label: "Ọ bụ ihe mberede okporo ụzọ",
+    ben2_break_title: "Ihe ego a bụ",
+    ben2_break_life: "Ego ọnwụ",
+    ben2_break_accidental: "Ego ọnwụ mberede",
+    ben2_break_funeral: "Enyemaka olili",
+    ben2_break_education: "Nkwado agụmakwụkwọ ụmụaka",
+    ben2_break_total: "Ngụkọta enwere ike",
+    ben2_break_note: "Enyemaka olili na agụmakwụkwọ bụ mgbakwunye nʼego dị nʼelu, a pụkwara ịkwụ ha mgbe ọnwụ ruru eru.",
+    ben2_break_paid: "Akwụgoro ya",
     mw_documents: "AKWỤKWỌ",
     mw_received_badge: "ANATALA",
     mw_waiting_badge: "NA-ECHERE",
@@ -6447,12 +6612,15 @@ export const STRINGS: Record<Lang, Strings> = {
     ph_ben2_amount_label: "Uru maka arịrịọ a",
     ph_ben2_amounts_error: "Anyị enweghị ike ibu ego uru ahụ. Ị ka nwere ike izipu akwụkwọ — ego dị na okwu gị si n'ụlọ ọrụ abịa.",
     ph_ben2_claim_sub: "Maka onwe gị, ma ọ bụ maka onye ị hụrụ n'anya",
-    ph_ben2_funeral_note: "A na-akwụ ya ọsọ ọsọ maka olili. A ga-ewepụ ya n'uru ezinaụlọ mgbe uru ọnwụ kwụsịrị.",
+    ph_ben2_funeral_note: "A ga-akwụ ya ọsọ ọsọ maka olili, dị ka mgbakwunye nʼego ezinaụlọ.",
     ph_ben2_kind_accident: "Ihe mberede",
+    ph_ben2_kind_accidental_death: "Ọnwụ mberede",
     ph_ben2_kind_death: "Onye nwụrụ anwụ",
     ph_ben2_kind_disability: "Nkwarụ na-adịgide",
+    ph_ben2_kind_education_support: "Nkwado maka agụmakwụkwọ ụmụaka",
     ph_ben2_kind_funeral_advance: "Ego olili tupu oge",
     ph_ben2_kind_sickness: "Ọrịa siri ike",
+    ph_ben2_kind_temporary_disability: "Nkwarụ nwa oge",
     ph_ben2_track_sub: "Anyị ga-enyocha ya ma gwa gị n'ọkwa ọ bụla.",
     ph_ben2_who_self_h: "Arịrịọ a bụ maka onwe gị.",
     ph_contrib_empty: "Ọ dịghị ihe ọzọ. Mwepụ mbụ ga-apụta ebe a mgbe ọ bịara.",
@@ -7226,12 +7394,16 @@ export const STRINGS: Record<Lang, Strings> = {
     con_as_ask_more_note: "Ịrịọ maka ọzọ adịghị na ngosi a: agaghị agwa ezinụlọ ahụ, ha agaghịkwa enwe mkpali bulite ọhụrụ maka ihe a rịọrọ. Kwado ma ọ bụ jụ kama, na ihe kpatara ya.",
     con_ben2_kind_death: "Ego onye nwụrụ anwụ",
     con_ben2_kind_accident: "Ego ihe mberede",
+    con_ben2_kind_accidental_death: "Ego ọnwụ mberede",
     con_ben2_kind_sickness: "Ego ọrịa",
+    con_ben2_kind_temporary_disability: "Ego nkwarụ nwa oge",
     con_ben2_kind_disability: "Ego nkwarụ",
+    con_ben2_kind_education_support: "Nkwado agụmakwụkwọ",
     con_ben2_kind_funeral_advance: "Ego olili ozu n'ihu",
     con_ben2_amount: "Ego ole",
-    con_ben2_less_advance: "Wepụ ego olili ozu akwụgoro",
     con_ben2_payable: "Ego a ga-akwụ",
+    con_ben2_advance_paid: "Akwụgoro ego olili {amount} — ọ bụ ịkwụ ụgwọ ọsọ ọsọ dị iche, ewepụghị ya nʼego a.",
+    con_ben2_disability_subtype: "Nkwarụ: {subtype} — {pct}% nke ego ọkwa",
     con_ben2_amount_note: "Site n'iwu atụmatụ — ego ahụ dabere n'ọkwa onye otu, ọ bụghị n'onye ọrụ.",
     con_as_send_money: "ZIGARA EGO AHỤ",
     con_as_approved_note: "Akwadoro. Ọrụ na-eziga ya — ọ bụghịkwa onye kwadoro ya, nke nchekwa data na-ejide dị ka ihuenyo a.",
@@ -7472,6 +7644,9 @@ export const STRINGS: Record<Lang, Strings> = {
     adm_ben2_title: "Ego ole a ga-akwụ",
     adm_ben2_sub: "Ihe uru ọ bụla na-akwụ, site n'ọkwa. Gbanwee otu ebe a, ndị otu na ndị ọrụ ga-ahụ ego ọhụrụ na ntinye ọzọ — enweghị mbugharị ọzọ.",
     adm_ben2_flat: "Ego olili ozu n'ihu (otu)",
+    adm_ben2_education_label: "Nkwado agụmakwụkwọ (otu)",
+    adm_ben2_weekly_label: "Nkwarụ nwa oge — ego izu",
+    adm_ben2_max_weeks_label: "Nkwarụ nwa oge — izu kachasị",
     adm_ben2_tier: "{contribution} n'ọnwa",
     adm_ben2_save: "Chekwaa ego",
     adm_ben2_saved: "Echekwara ego — ndị otu na ndị ọrụ ga-ahụ ọnụọgụ ọhụrụ na ntinye ọzọ.",
@@ -7693,6 +7868,7 @@ export const STRINGS: Record<Lang, Strings> = {
     doc_specialist_assessment: "Specialist assessment",
     doc_admission_records: "Admission records",
     doc_disability_report: "Medical report wey confirm permanent total disability",
+    doc_incapacity_certificate: "Certificate say person no fit work",
     doc_hospital_report: "Hospital report",
     doc_medical_bills: "Hospital bills",
     doc_add: "Add am",
@@ -7840,26 +8016,50 @@ export const STRINGS: Record<Lang, Strings> = {
     mw_note_officer_none: "Dem dey read am now.",
     mw_note_sms: "Dem go tell you by SMS and here, for {lang}.",
     mw_note_paid: "Dem go pay am to di account for your record, no be to di sponsor.",
-    // Benefit requests, five cover types (Dec 2026) — amounts come from the API, never from these strings.
+    // Benefit requests, eight cover types (Dec 2026) — amounts come from the API, never from these strings.
     mw_ben2_kind_death: "Somebody don die",
     mw_ben2_kind_accident: "Accident happen",
     mw_ben2_kind_sickness: "Serious sickness",
     mw_ben2_kind_disability: "Permanent disability",
     mw_ben2_kind_funeral_advance: "We need funeral advance",
+    mw_ben2_kind_accidental_death: "Accident kill am",
+    mw_ben2_kind_temporary_disability: "Disability wey no go last",
+    mw_ben2_kind_education_support: "Support for pikin school",
     mw_ben2_type_death: "Death benefit",
     mw_ben2_type_accident: "Accident benefit",
     mw_ben2_type_sickness: "Sickness benefit",
     mw_ben2_type_disability: "Disability benefit",
     mw_ben2_type_funeral_advance: "Funeral advance",
+    mw_ben2_type_accidental_death: "Accidental death benefit",
+    mw_ben2_type_temporary_disability: "Temporary disability benefit",
+    mw_ben2_type_education_support: "Education support",
     mw_ben2_who_sub_self: "You dey report for yourself.",
     mw_ben2_who_sub_family: "You fit report as their husband or wife, or as person dem name.",
     mw_ben2_amount_label: "Amount",
     mw_ben2_amount_line: "{type}: {amount} for your plan.",
-    mw_ben2_funeral_note: "Dem go pay am quick for di burial, and dem go comot am from di family benefit when dem pay di death benefit.",
+    mw_ben2_funeral_note: "Dem go pay am quick for di burial, on top di family benefit.",
     mw_ben2_amounts_error: "We no fit load di benefit amounts. Check your connection and try again.",
     mw_ben2_track_sub: "{type} request. Nothing needed from you.",
-    mw_ben2_track_sub_death: "First part of di family benefit, {amount}. Nothing needed from you.",
+    mw_ben2_track_sub_death: "Funeral advance {amount}, dem pay am quick for di burial. Nothing needed from you.",
     mw_ben2_note_docs: "Dem don read {type} papers and accept dem.",
+    ben2_dis_subtype_label: "Wetin be di disability?",
+    ben2_dis_subtype_permanent_total: "Permanent total disability",
+    ben2_dis_subtype_two_limbs: "Lose two limbs",
+    ben2_dis_subtype_one_limb: "Lose one limb",
+    ben2_dis_subtype_sight_both_eyes: "Lose sight for both eyes",
+    ben2_dis_subtype_sight_one_eye: "Lose sight for one eye",
+    ben2_dis_subtype_other: "Anoda disability wey dem specify",
+    ben2_weeks_label: "Weeks wey you no work (1–12)",
+    ben2_bills_label: "Medical bills so far (₦)",
+    ben2_road_label: "Na road accident e be",
+    ben2_break_title: "Wetin make up dis benefit",
+    ben2_break_life: "Life benefit",
+    ben2_break_accidental: "Accidental death benefit",
+    ben2_break_funeral: "Funeral assistance",
+    ben2_break_education: "Children education support",
+    ben2_break_total: "Total wey e fit reach",
+    ben2_break_note: "Di funeral assistance and education support na extra on top di benefit above, and dem fit pay dem afta death wey qualify.",
+    ben2_break_paid: "Dem don pay am",
     mw_documents: "DOCUMENTS",
     mw_received_badge: "E DON COME",
     mw_waiting_badge: "E DEY WAIT",
@@ -7934,12 +8134,15 @@ export const STRINGS: Record<Lang, Strings> = {
     ph_ben2_amount_label: "Benefit for dis request",
     ph_ben2_amounts_error: "We no fit load di benefit amounts. You fit still send di papers — di amount for your case go come from office.",
     ph_ben2_claim_sub: "For yourself, or for pesin wey you care for",
-    ph_ben2_funeral_note: "Dem go pay am quick for burial. Dem go comot am from family benefit wen death benefit settle.",
+    ph_ben2_funeral_note: "Dem go pay am quick for di burial, on top di family benefit.",
     ph_ben2_kind_accident: "Accident",
+    ph_ben2_kind_accidental_death: "Accident kill am",
     ph_ben2_kind_death: "Somebody don die",
     ph_ben2_kind_disability: "Permanent disability",
+    ph_ben2_kind_education_support: "Support for pikin school",
     ph_ben2_kind_funeral_advance: "Funeral advance",
     ph_ben2_kind_sickness: "Serious sickness",
+    ph_ben2_kind_temporary_disability: "Disability wey no go last",
     ph_ben2_track_sub: "We go check am and let you know for each stage.",
     ph_ben2_who_self_h: "Dis request na for yourself.",
     ph_contrib_empty: "Nothing yet. Di first deduction go show here when e arrive.",
@@ -8713,12 +8916,16 @@ export const STRINGS: Record<Lang, Strings> = {
     con_as_ask_more_note: "To ask for more no dey available for dis demo: dem no go tell di family, and dem no go get new upload prompt for wetin dem ask for. Approve or decline instead, wit reason.",
     con_ben2_kind_death: "Death benefit",
     con_ben2_kind_accident: "Accident benefit",
+    con_ben2_kind_accidental_death: "Accidental death benefit",
     con_ben2_kind_sickness: "Sickness benefit",
+    con_ben2_kind_temporary_disability: "Temporary disability benefit",
     con_ben2_kind_disability: "Disability benefit",
+    con_ben2_kind_education_support: "Education support",
     con_ben2_kind_funeral_advance: "Funeral advance",
     con_ben2_amount: "Benefit amount",
-    con_ben2_less_advance: "Minus funeral advance wey dem don pay",
     con_ben2_payable: "Amount to pay",
+    con_ben2_advance_paid: "Dem don pay funeral advance {amount} already — na separate quick payment, dem no comot am from dis benefit.",
+    con_ben2_disability_subtype: "Disability: {subtype} — {pct}% of di tier amount",
     con_ben2_amount_note: "Na from scheme rules — na member tier dey set the amount, no be officer.",
     con_as_send_money: "SEND DI MONEY",
     con_as_approved_note: "Don approve. Na operations dey send am — and never di pesin wey approve am, wey di database hold like dis screen.",
@@ -8959,6 +9166,9 @@ export const STRINGS: Record<Lang, Strings> = {
     adm_ben2_title: "Benefit amounts",
     adm_ben2_sub: "Wetin each benefit dey pay, by tier. Change one here and members and officers go see the new amount next time dem load — no redeploy.",
     adm_ben2_flat: "Funeral advance (flat)",
+    adm_ben2_education_label: "Education support (flat)",
+    adm_ben2_weekly_label: "Temporary disability — weekly amount",
+    adm_ben2_max_weeks_label: "Temporary disability — maximum weeks",
     adm_ben2_tier: "{contribution} per month",
     adm_ben2_save: "Save amounts",
     adm_ben2_saved: "Amounts don save — members and officers go see the new figures next time dem load.",

@@ -17,10 +17,12 @@ import java.util.Map;
  * CSP-ID). The rest are the papers that prove this kind of event.
  *
  * <p>The police report is the one conditional paper: an accident case needs
- * one only when it was a road accident. The wizard sends
- * {@code road_accident: true} in the case answers when it was; without that
- * flag the report is not asked for, because most accidents are not road
- * accidents and a family should not have to prove a negative to be paid.
+ * one only when it was a road accident, and so does an accidental-death
+ * case — which otherwise asks for the same four papers as a death case.
+ * The wizard sends {@code road_accident: true} in the case answers when
+ * it was; without that flag the report is not asked for, because most
+ * accidents are not road accidents and a family should not have to prove
+ * a negative to be paid.
  */
 public final class BenefitCases {
 
@@ -46,19 +48,35 @@ public final class BenefitCases {
     var parsed = BenefitKind.fromWire(kind);
     return switch (parsed) {
       case DEATH -> REQUIRED_DOCS;
+      case ACCIDENTAL_DEATH -> {
+        // The same four papers as a death case (§9.2): the police report
+        // replaces the burial permit when it was a road accident.
+        var road = roadAccident(answers);
+        yield road
+            ? List.of("death_certificate", "police_report", "claimant_id", "member_id_card")
+            : REQUIRED_DOCS;
+      }
       case DISABILITY -> List.of("disability_report", "claimant_id", "member_id_card");
+      case TEMPORARY_DISABILITY -> List.of(
+          "medical_report", "incapacity_certificate", "claimant_id", "member_id_card");
       case ACCIDENT -> {
-        var road = false;
-        if (answers instanceof Map<?, ?> map) {
-          var flag = map.get("road_accident");
-          road = Boolean.TRUE.equals(flag) || "true".equals(String.valueOf(flag));
-        }
+        var road = roadAccident(answers);
         yield road
             ? List.of("hospital_report", "police_report", "medical_bills", "claimant_id", "member_id_card")
             : List.of("hospital_report", "medical_bills", "claimant_id", "member_id_card");
       }
       case SICKNESS -> List.of("medical_report", "admission_records", "claimant_id", "member_id_card");
       case FUNERAL_ADVANCE -> List.of("death_notification", "claimant_id", "member_id_card");
+      case EDUCATION_SUPPORT -> List.of("death_notification", "claimant_id", "member_id_card");
     };
+  }
+
+  /** Whether the answers say this was a road accident; null answers mean it was not. */
+  private static boolean roadAccident(Object answers) {
+    if (answers instanceof Map<?, ?> map) {
+      var flag = map.get("road_accident");
+      return Boolean.TRUE.equals(flag) || "true".equals(String.valueOf(flag));
+    }
+    return false;
   }
 }

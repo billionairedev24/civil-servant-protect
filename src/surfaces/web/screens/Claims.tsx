@@ -1,35 +1,43 @@
+import { useState } from 'react'
 import { Icon } from '../../../components/Icon'
 import { Kicker, Mono } from '../../../components/primitives'
 import { useBenefitCase, useBenefitAmounts, useMyBenefitCases, useSummary } from '../../../api/queries'
-import { useBenefitCaseWizard } from '../../../api/benefit-case'
-import type { BenefitAmounts, BenefitKind } from '../../../api/types'
+import {
+  amountForKind,
+  BENEFIT_KINDS,
+  DISABILITY_SUBTYPES,
+  isSelfKind,
+  useBenefitCaseWizard,
+} from '../../../api/benefit-case'
+import type { BenefitKind } from '../../../api/types'
 import { webFile } from '../../../api/client'
 import { DocumentPicker, docName } from '../../../components/DocumentPicker'
-import { fill, type Strings } from '../../../i18n'
+import { BenefitBreakdown, breakdownRows } from '../../../components/BenefitBreakdown'
+import { disabilitySubtypeName, fill, type Strings } from '../../../i18n'
 import { NotLive, dayFirst, naira, useLive } from '../../../api/live'
 import { C, MONO } from '../../../theme/tokens'
 import { PageTitle, Panel } from '../../../components/surface'
 import { useWeb } from '../state'
 
 const CL_ICONS = [
-  ['ph ph-flower-lotus', 'ph ph-first-aid-kit', 'ph ph-heartbeat', 'ph ph-wheelchair', 'ph ph-hand-heart'],
+  ['ph ph-flower-lotus', 'ph ph-car', 'ph ph-first-aid-kit', 'ph ph-heartbeat', 'ph ph-wheelchair', 'ph ph-clock-countdown', 'ph ph-hand-heart', 'ph ph-graduation-cap'],
   ['ph ph-user', 'ph ph-heart', 'ph ph-flower-lotus'],
 ]
 
 /**
- * The five cover types, in the order the wizard lists them. The wire values
+ * The eight cover types, in the order the wizard lists them. The wire values
  * are the shared contract — every benefit worker builds to these.
  */
-const BENEFIT_KINDS: BenefitKind[] = ['death', 'accident', 'sickness', 'disability', 'funeral_advance']
-
-/** "What happened?" — the dropdown labels, one per kind. */
 function kindLabelFor(kind: BenefitKind, t: Strings): string {
   return {
     death: t.mw_ben2_kind_death,
+    accidental_death: t.mw_ben2_kind_accidental_death,
     accident: t.mw_ben2_kind_accident,
     sickness: t.mw_ben2_kind_sickness,
     disability: t.mw_ben2_kind_disability,
+    temporary_disability: t.mw_ben2_kind_temporary_disability,
     funeral_advance: t.mw_ben2_kind_funeral_advance,
+    education_support: t.mw_ben2_kind_education_support,
   }[kind]
 }
 
@@ -38,12 +46,18 @@ function kindLabelFor(kind: BenefitKind, t: Strings): string {
  * kinds existed has none) and defaults to death, like the console's kindLabel. */
 function typeNameFor(kind: string, t: Strings): string {
   switch (kind) {
+    case 'accidental_death':
+      return t.mw_ben2_type_accidental_death
     case 'accident':
       return t.mw_ben2_type_accident
     case 'sickness':
       return t.mw_ben2_type_sickness
     case 'disability':
       return t.mw_ben2_type_disability
+    case 'temporary_disability':
+      return t.mw_ben2_type_temporary_disability
+    case 'education_support':
+      return t.mw_ben2_type_education_support
     case 'funeral_advance':
       return t.mw_ben2_type_funeral_advance
     default:
@@ -52,33 +66,17 @@ function typeNameFor(kind: string, t: Strings): string {
 }
 
 /**
- * What this kind pays for this member's tier, in naira — from the amounts
- * endpoint, never from this build. The funeral advance is one flat figure;
- * the rest are keyed by the monthly contribution in naira. Null when the
- * amounts have not loaded, or when they hold nothing for this tier.
- */
-function amountForKind(
-  kind: BenefitKind,
-  amounts: BenefitAmounts | undefined,
-  contributionMinor: number | null | undefined,
-): number | null {
-  if (!amounts) return null
-  if (kind === 'funeral_advance') return amounts.funeral_advance
-  if (contributionMinor == null) return null
-  return amounts[kind][String(contributionMinor / 100)] ?? null
-}
-
-/**
  * Benefit-case wizard. Same five steps as the phone, but the document step
  * takes real scans up to 10 MB rather than camera photos — both land in the
  * same store with the same OCR pass.
  *
- * Step 1 is a choice of five cover types, not one fixed death: the kind
+ * Step 1 is a choice of eight cover types, not one fixed death: the kind
  * decides who can report it, which papers the server asks for, and the amount
  * — which comes from GET /v1/benefit-amounts for the member's tier, never
- * from a figure held here. A member reports an accident, a sickness or a
- * disability for themselves; a death or a funeral advance is reported by
- * their spouse or by somebody they named.
+ * from a figure held here. A member reports an accident, a sickness, a
+ * disability or a temporary disability for themselves; a death, an accidental
+ * death, a funeral advance or education support is reported by their spouse
+ * or by somebody they named.
  */
 export function WebBenefitCase() {
   const { t, clStep, cl, set, go } = useWeb()
@@ -86,9 +84,16 @@ export function WebBenefitCase() {
 
   // The kind this request is for, from the first step's choice.
   const kind: BenefitKind = BENEFIT_KINDS[cl[0]] ?? 'death'
-  // Accident, sickness and disability happen to the member; death and a
-  // funeral advance are reported by somebody else.
-  const selfKind = kind === 'accident' || kind === 'sickness' || kind === 'disability'
+  // Accident, sickness, disability and temporary disability happen to the
+  // member; a death, an accidental death, a funeral advance or education
+  // support is reported by somebody else.
+  const selfKind = isSelfKind(kind)
+  // The kind's extra inputs: which disability, how many weeks off work, how
+  // much the medical bills come to. They travel with the case when it opens.
+  const [disabilitySubtype, setDisabilitySubtype] = useState('permanent_total')
+  const [weeks, setWeeks] = useState(1)
+  const [medicalBills, setMedicalBills] = useState('')
+  const [roadAccident, setRoadAccident] = useState(false)
   // Reuses the existing `cl_o[1]` labels: myself + spouse for a self request,
   // spouse + a member who has died for a family one.
   const whoOptions = selfKind
@@ -99,10 +104,16 @@ export function WebBenefitCase() {
   // The server's list for this case: empty until the case is opened.
   const docs = benefitCase.ref ? benefitCase.requiredDocs : []
   const { data: summary } = useLive(useSummary())
-  // What this kind pays for this member's tier. Read on load; an unreachable
-  // endpoint is an error on screen, never a figure from this build.
+  // What this kind pays for this member's tier, in minor units. Read on load;
+  // an unreachable endpoint is an error on screen, never a figure from this
+  // build. Disability follows the sub-type, temporary disability the weeks,
+  // accident the bills — each updating live as the member changes them.
   const amountsQuery = useBenefitAmounts()
-  const amountNaira = amountForKind(kind, amountsQuery.data, summary?.benefit.contributionMinor)
+  const amountMinor = amountForKind(amountsQuery.data, kind, summary?.benefit.contributionMinor, {
+    disabilitySubtype,
+    weeks,
+    medicalBillsNaira: medicalBills.trim() === '' ? null : Number(medicalBills),
+  })
   const receivedDocs = docs.filter((k) => benefitCase.docState[k] === 'received').length
   // The summary step shows only what the case and the member record actually
   // hold. There is no bank account on the record the API exposes, so no
@@ -112,23 +123,38 @@ export function WebBenefitCase() {
     [t.sum_k[1], summary ? `${summary.member.fullName} · ${summary.member.cspId}` : '—'],
     [t.sum_k[2], whoOptions[cl[1]] ?? '—'],
     [t.sum_k[3], fill(t.mw_docs_uploaded, { done: String(receivedDocs), total: String(docs.length) })],
+    ...(kind === 'disability'
+      ? [[t.ben2_dis_subtype_label, disabilitySubtypeName(t, disabilitySubtype)] as [string, string]]
+      : []),
+    ...(kind === 'temporary_disability'
+      ? [[t.ben2_weeks_label, String(weeks)] as [string, string]]
+      : []),
+    ...(kind === 'accident' && medicalBills.trim() !== ''
+      ? [[t.ben2_bills_label, naira(Number(medicalBills) * 100)] as [string, string]]
+      : []),
     [
       t.mw_ben2_amount_label,
-      amountNaira != null
-        ? naira(amountNaira * 100)
+      amountMinor != null
+        ? naira(amountMinor)
         : amountsQuery.isError
           ? t.mw_ben2_amounts_error
           : '—',
     ],
+    ...breakdownRows(kind, amountsQuery.data, summary?.benefit.contributionMinor, null, t),
   ]
   const busy = benefitCase.opening || Object.values(benefitCase.docState).includes('sending')
 
   const next = async () => {
     // The case is created on the way out of "who for": the server decides
     // which papers it wants, and it needs the reporter's relation — and the
-    // kind — to decide.
+    // kind — to decide. The kind's extra inputs travel with it.
     if (clStep === 1) {
-      const opened = await benefitCase.open(whoRelations[cl[1]] ?? 'next_of_kin', kind)
+      const answers: Record<string, unknown> = {}
+      if (kind === 'disability') answers.disability_subtype = disabilitySubtype
+      if (kind === 'temporary_disability') answers.weeks = weeks
+      if (kind === 'accident' && medicalBills.trim() !== '') answers.medical_bills = Number(medicalBills)
+      if ((kind === 'accident' || kind === 'accidental_death') && roadAccident) answers.road_accident = true
+      const opened = await benefitCase.open(whoRelations[cl[1]] ?? 'next_of_kin', kind, answers)
       if (benefitCase.error && !opened) return
     }
     if (clStep < 4) return set({ clStep: clStep + 1 })
@@ -200,16 +226,75 @@ export function WebBenefitCase() {
               </button>
             )
           })}
+          {clStep === 0 && kind === 'disability' && (
+            <label style={{ display: 'block', marginTop: 14, maxWidth: 560 }}>
+              <span style={{ display: 'block', fontSize: 12, color: C.mut, marginBottom: 4 }}>
+                {t.ben2_dis_subtype_label}
+              </span>
+              <select
+                className="field"
+                value={disabilitySubtype}
+                onChange={(e) => setDisabilitySubtype(e.target.value)}
+                style={{ width: '100%' }}
+              >
+                {DISABILITY_SUBTYPES.map((s) => (
+                  <option key={s} value={s}>{disabilitySubtypeName(t, s)}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          {clStep === 0 && kind === 'temporary_disability' && (
+            <label style={{ display: 'block', marginTop: 14, maxWidth: 560 }}>
+              <span style={{ display: 'block', fontSize: 12, color: C.mut, marginBottom: 4 }}>
+                {t.ben2_weeks_label}
+              </span>
+              <input
+                className="field"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={amountsQuery.data?.temporary_disability?.max_weeks ?? 12}
+                value={weeks}
+                onChange={(e) => {
+                  const n = Number(e.target.value.replace(/[^\d]/g, '') || '1')
+                  const max = amountsQuery.data?.temporary_disability?.max_weeks ?? 12
+                  setWeeks(Math.min(Math.max(n, 1), max))
+                }}
+                style={{ width: '100%' }}
+              />
+            </label>
+          )}
+          {clStep === 0 && kind === 'accident' && (
+            <label style={{ display: 'block', marginTop: 14, maxWidth: 560 }}>
+              <span style={{ display: 'block', fontSize: 12, color: C.mut, marginBottom: 4 }}>
+                {t.ben2_bills_label}
+              </span>
+              <input
+                className="field"
+                inputMode="numeric"
+                value={medicalBills}
+                onChange={(e) => setMedicalBills(e.target.value.replace(/[^\d]/g, ''))}
+                placeholder="0"
+                style={{ width: '100%' }}
+              />
+            </label>
+          )}
+          {clStep === 0 && (kind === 'accident' || kind === 'accidental_death') && (
+            <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 14, maxWidth: 560, fontSize: 14 }}>
+              <input type="checkbox" checked={roadAccident} onChange={(e) => setRoadAccident(e.target.checked)} />
+              {t.ben2_road_label}
+            </label>
+          )}
           {clStep === 0 && (
             <div style={{ fontSize: 13.5, lineHeight: 1.55, marginTop: 4, color: C.mut }}>
               {amountsQuery.isError ? (
                 <span style={{ color: C.clayInk }}>{t.mw_ben2_amounts_error}</span>
-              ) : amountNaira != null ? (
+              ) : amountMinor != null ? (
                 <>
                   <span style={{ fontWeight: 600, color: C.ink }}>
                     {fill(t.mw_ben2_amount_line, {
                       type: typeNameFor(kind, t),
-                      amount: naira(amountNaira * 100),
+                      amount: naira(amountMinor),
                     })}
                   </span>
                   {kind === 'funeral_advance' && (
@@ -415,9 +500,10 @@ export function WebBenefitCaseTrack() {
   // does; the list row is the fallback. Absent on cases opened before kinds
   // existed, which keep the old death-worded copy.
   const kind = benefitCase?.kind ?? mine?.cases[0]?.kind ?? null
-  // The death subtitle's first payment is the funeral advance, read from the
-  // amounts endpoint like every other figure — never held here.
+  // The death subtitle's funeral advance is read from the amounts endpoint
+  // like every other figure — never held here.
   const { data: amounts } = useBenefitAmounts()
+  const { data: summary } = useLive(useSummary())
   const trackSub = kind === 'death' && amounts
     ? fill(t.mw_ben2_track_sub_death, { amount: naira(amounts.funeral_advance * 100) })
     : kind
@@ -470,6 +556,19 @@ export function WebBenefitCaseTrack() {
           {failed && <NotLive what={t.sh_notlive_what_benefit_request} />}
         </div>
       </div>
+
+      {/* What a death benefit is made of (§9.1/§9.2): the life benefit plus
+          the funeral assistance and education support, which are additional
+          to it — the funeral advance is a rapid payment already made, never
+          a deduction. */}
+      {kind && (
+        <BenefitBreakdown
+          kind={kind}
+          amounts={amounts}
+          contributionMinor={summary?.benefit.contributionMinor}
+          funeralAdvanceMinor={benefitCase.funeralAdvanceMinor}
+        />
+      )}
 
       <div className="lead" style={{ marginTop: 18 }}>
         <Panel pad={20}>

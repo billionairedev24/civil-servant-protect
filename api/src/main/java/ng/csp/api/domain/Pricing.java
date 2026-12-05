@@ -46,7 +46,7 @@ public final class Pricing {
                   "basic",
                   "Basic",
                   Money.naira(1_500),
-                  List.of(Benefit.of("family_benefit", 2_000_000))),
+                  List.of(Benefit.of("family_benefit", 3_000_000))),
               new Tier(
                   "standard",
                   "Standard",
@@ -61,7 +61,7 @@ public final class Pricing {
                   "executive",
                   "Executive",
                   Money.naira(6_000),
-                  List.of(Benefit.of("family_benefit", 20_000_000)))));
+                  List.of(Benefit.of("family_benefit", 15_000_000)))));
 
   /**
    * What this tier costs a member each month — the contribution, deducted from pay.

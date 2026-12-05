@@ -37,16 +37,20 @@ public class BenefitAmountsController {
    * The current amounts.
    *
    * <pre>{@code
-   * {"death": {"1500": 2000000, "2500": 5000000, "4000": 10000000, "6000": 20000000},
-   *  "disability": {"1500": 2000000, ...},
-   *  "accident": {"1500": 250000, ...},
+   * {"death": {"1500": 3000000, "2500": 5000000, "4000": 10000000, "6000": 15000000},
+   *  "accidental_death": {"1500": 3000000, ...},
+   *  "disability": {"1500": 3000000, ...},
+   *  "accident": {"1500": 150000, ...},
    *  "sickness": {"1500": 250000, ...},
-   *  "funeral_advance": 250000}
+   *  "temporary_disability": {"weekly": 50000, "max_weeks": 12},
+   *  "funeral_advance": 250000,
+   *  "education_support": 250000}
    * }</pre>
    *
    * <p>Whole naira, keyed by the monthly contribution in naira; the funeral
-   * advance is one flat figure. These are the seeded draft defaults until
-   * the scheme admin changes one.
+   * advance and education support are one flat figure each, and temporary
+   * disability is a weekly rate plus a maximum number of weeks. These are
+   * the seeded defaults until the scheme admin changes one.
    */
   @GetMapping("/benefit-amounts")
   @PreAuthorize(

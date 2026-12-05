@@ -43,10 +43,11 @@ public class BenefitCaseController {
       UUID beneficiaryId,
       Map<String, Object> answers,
       /**
-       * Which benefit is being requested: {@code "death" | "accident" |
-       * "sickness" | "disability" | "funeral_advance"}. Absent means the
-       * death benefit, as before — the documents the case asks for follow
-       * the kind.
+       * Which benefit is being requested: {@code "death" |
+       * "accidental_death" | "accident" | "sickness" | "disability" |
+       * "temporary_disability" | "funeral_advance" | "education_support"}.
+       * Absent means the death benefit, as before — the documents the case
+       * asks for follow the kind.
        */
       String kind) {}
 
@@ -175,7 +176,8 @@ public class BenefitCaseController {
    *
    * <p>{@code amountMinor} is optional and, if given, must match the amount the scheme rules give
    * for this kind and tier — the officer confirms the amount, never sets it. For a death case
-   * that is the family benefit less any funeral advance already paid to the family.
+   * that is the full family benefit: a funeral advance already paid to the family is additional
+   * to it, never deducted from it.
    */
   @PostMapping("/benefit-cases/{ref}/decide")
   @PreAuthorize("hasAuthority('PERM_BENEFIT_CASE_DECIDE')")

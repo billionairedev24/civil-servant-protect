@@ -139,26 +139,51 @@ export interface BenefitCaseStage {
  * Admin-configurable (Dec 4): the admin edits these in the scheme console
  * and the API serves the current figures, so no client ever holds an amount
  * of its own. Tier keys are the monthly contribution in naira; the funeral
- * advance is one flat figure, not per tier.
+ * advance and the education support are each one flat figure, not per tier;
+ * the temporary disability is a weekly rate with a maximum number of weeks.
+ * Aligned to the proposal (Dec 4): death and disability are ₦3m/₦5m/₦10m/
+ * ₦15m, accident medical is ₦150k/₦250k/₦500k/₦1m (reimbursement of bills),
+ * accidental death adds ₦3m/₦5m/₦10m/₦15m on top of the life benefit.
  */
 export interface BenefitAmounts {
   death: Record<string, number>
+  accidental_death: Record<string, number>
   disability: Record<string, number>
   accident: Record<string, number>
   sickness: Record<string, number>
   funeral_advance: number
+  education_support: number
+  temporary_disability: { weekly: number; max_weeks: number }
 }
 
 export interface BenefitCase {
   ref: string
-  /** Which benefit was requested: death, accident, sickness, disability or funeral_advance. */
+  /**
+   * Which benefit was requested: death, accidental_death, accident,
+   * sickness, disability, temporary_disability, funeral_advance or
+   * education_support.
+   */
   kind: string
   status: string
   amountMinor: number | null
-  /** The benefit this kind pays for this member's tier, before any funeral-advance deduction. */
+  /** The benefit this kind pays for this member's tier — the payable itself. */
   tierAmountMinor: number | null
-  /** Funeral advance already paid to this member's family, deducted from the family benefit. */
+  /**
+   * Funeral advance already paid to this member's family: a separate rapid
+   * payment, never subtracted from the family benefit (proposal §9.1 — the
+   * funeral assistance is additional, not deducted).
+   */
   funeralAdvanceMinor: number
+  /** The member's monthly contribution in minor units, when the server sends it. */
+  contributionMinor?: number | null
+  /** The computed payable for this case, when the server sends it. */
+  payableMinor?: number | null
+  /** Disability sub-type (disability cases): permanent_total, two_limbs, one_limb, sight_both_eyes, sight_one_eye, other. */
+  disabilitySubtype?: string | null
+  /** Medical bills in minor units (accident cases): the payable is the smaller of this and the tier limit. */
+  medicalBillsMinor?: number | null
+  /** Weeks off work, 1–12 (temporary-disability cases). */
+  weeks?: number | null
   benefitOfficer: { name: string; office: string } | null
   /** The audit log itself, not a summary of it. */
   stages: BenefitCaseStage[]
@@ -190,10 +215,20 @@ export interface MyBenefitCase {
 }
 
 /**
- * The five reasons a member can ask for a benefit, in the wire's words.
+ * The eight reasons a member can ask for a benefit, in the wire's words.
  * Shared contract: every surface and the backend use these values, and no other.
+ * "Death" is a natural death; "accidental_death" is the separate accidental-death
+ * benefit (life + an additional accidental-death amount).
  */
-export type BenefitKind = 'death' | 'accident' | 'sickness' | 'disability' | 'funeral_advance'
+export type BenefitKind =
+  | 'death'
+  | 'accidental_death'
+  | 'accident'
+  | 'sickness'
+  | 'disability'
+  | 'temporary_disability'
+  | 'funeral_advance'
+  | 'education_support'
 
 /** One changed benefit amount, for the change history the admin console shows. */
 export interface BenefitAmountHistoryEntry {

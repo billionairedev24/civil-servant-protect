@@ -2,16 +2,19 @@ package ng.csp.api.benefit.impl;
 
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import ng.csp.api.benefit.api.BenefitAmountsService;
 import ng.csp.api.benefit.api.BenefitCaseService;
+import ng.csp.api.domain.BenefitCases;
+import ng.csp.api.domain.BenefitKind;
+import ng.csp.api.domain.DisabilitySubtype;
+import ng.csp.api.domain.Money;
 import ng.csp.api.identity.Permission;
 import ng.csp.api.identity.Role;
 import ng.csp.api.identity.SessionUser;
-import ng.csp.api.domain.BenefitCases;
-import ng.csp.api.domain.BenefitKind;
 import ng.csp.api.evidence.Evidence;
 import ng.csp.api.integration.Comms;
 import ng.csp.api.integration.NotificationTemplates;
@@ -61,6 +64,16 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
 
     var benefitKind = parseKind(kind);
 
+    // The kind's inputs, from the case answers. A disability case carries
+    // its §9.3 assessment; an accident case its total medical bills, in
+    // whole naira; a temporary-disability case its weeks of incapacity.
+    // Anything else a client sent rides along in the answers JSON, but
+    // these three are what the decision path prices from, so they are
+    // columns, not buried JSON.
+    var subtype = parseDisabilitySubtype(benefitKind, answers);
+    var medicalBillsMinor = parseMedicalBills(benefitKind, answers);
+    var weeks = parseWeeks(benefitKind, answers);
+
     if (beneficiaryId != null) {
       var belongs =
           db.sql(
@@ -82,8 +95,10 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
         db.sql(
                 """
                 INSERT INTO benefit_cases
-                  (case_ref, member_id, beneficiary_id, kind, status, reporter_relation, reporter_user_id, answers)
-                VALUES (:ref, :m, :b, :kind, 'reported', :rel, :u, CAST(:a AS jsonb))
+                  (case_ref, member_id, beneficiary_id, kind, status, reporter_relation, reporter_user_id,
+                   answers, disability_subtype, medical_bills_minor, weeks)
+                VALUES (:ref, :m, :b, :kind, 'reported', :rel, :u, CAST(:a AS jsonb),
+                        :subtype, :bills, :weeks)
                 RETURNING id
                 """)
             .param("ref", ref)
@@ -93,6 +108,9 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
             .param("rel", reporterRelation)
             .param("u", reporterUserId(session))
             .param("a", json.writeValueAsString(answers))
+            .param("subtype", subtype)
+            .param("bills", medicalBillsMinor)
+            .param("weeks", weeks)
             .query(UUID.class)
             .single();
 
@@ -110,14 +128,91 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
     return new Opened(ref, requiredDocs);
   }
 
-  /** The kind on the wire, or a refusal when it is not one of the five. */
+  /** The kind on the wire, or a refusal when it is not one of the eight. */
   private static BenefitKind parseKind(String kind) {
     try {
       return BenefitKind.fromWire(kind);
     } catch (IllegalArgumentException e) {
       throw ApiException.badRequest(
-          "A benefit request is for death, accident, sickness, disability or funeral advance.");
+          "A benefit request is for death, accidental death, accident, sickness, disability, "
+              + "temporary disability, funeral advance or education support.");
     }
+  }
+
+  /**
+   * The §9.3 assessment on a disability case, or null for any other kind.
+   *
+   * <p>Absent means permanent total — the assessment the build paid until
+   * sub-types existed. An unknown value is refused: a typo is not an
+   * assessment, and a wrong percentage is money.
+   */
+  private static String parseDisabilitySubtype(BenefitKind kind, Object answers) {
+    if (kind != BenefitKind.DISABILITY) {
+      return null;
+    }
+    try {
+      return DisabilitySubtype.fromWire(answerString(answers, "disability_subtype")).wire();
+    } catch (IllegalArgumentException e) {
+      throw ApiException.badRequest(e.getMessage());
+    }
+  }
+
+  /**
+   * Total medical bills on an accident case, in minor — or null when the
+   * request did not carry them. The reimbursement is min(bills, tier
+   * limit); a case opened before bills were captured pays the tier limit,
+   * as the lump sum did.
+   */
+  private static Long parseMedicalBills(BenefitKind kind, Object answers) {
+    if (kind != BenefitKind.ACCIDENT) {
+      return null;
+    }
+    var bills = answerNumber(answers, "medical_bills");
+    if (bills == null) {
+      return null;
+    }
+    if (bills.doubleValue() < 0 || bills.doubleValue() != bills.longValue()) {
+      throw ApiException.badRequest("Medical bills are a whole number of naira, not less than ₦0.");
+    }
+    return Money.naira(bills.longValue());
+  }
+
+  /**
+   * Weeks of incapacity on a temporary-disability case — required, 1–12.
+   *
+   * <p>The case cannot be priced without it: the payable is weeks times
+   * the weekly rate, so a case with no weeks has no amount to approve.
+   */
+  private static Integer parseWeeks(BenefitKind kind, Object answers) {
+    if (kind != BenefitKind.TEMPORARY_DISABILITY) {
+      return null;
+    }
+    var weeks = answerNumber(answers, "weeks");
+    if (weeks == null) {
+      throw ApiException.badRequest(
+          "A temporary-disability request says how many weeks of incapacity — 1 to 12.");
+    }
+    if (weeks.doubleValue() != weeks.intValue() || weeks.intValue() < 1 || weeks.intValue() > 12) {
+      throw ApiException.badRequest("Weeks of incapacity are a whole number from 1 to 12.");
+    }
+    return weeks.intValue();
+  }
+
+  /** One answer, as a string, or null when the answers carry no such key. */
+  private static String answerString(Object answers, String key) {
+    if (answers instanceof Map<?, ?> map) {
+      var value = map.get(key);
+      return value == null ? null : String.valueOf(value);
+    }
+    return null;
+  }
+
+  /** One answer, as a number, or null when the answers carry no such key or it is not a number. */
+  private static Number answerNumber(Object answers, String key) {
+    if (answers instanceof Map<?, ?> map && map.get(key) instanceof Number number) {
+      return number;
+    }
+    return null;
   }
 
   /**
@@ -138,6 +233,7 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
                 """
                 SELECT b.id, b.case_ref, b.kind, b.member_id,
                        b.status::text AS status, b.amount_minor, b.funeral_advance_minor,
+                       b.disability_subtype, b.medical_bills_minor, b.weeks,
                        m.tier, u.full_name AS officer_name
                   FROM benefit_cases b
                   JOIN members m ON m.id = b.member_id
@@ -155,6 +251,11 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
                       rs.getString("status"),
                       rs.getObject("amount_minor") == null ? null : rs.getLong("amount_minor"),
                       rs.getLong("funeral_advance_minor"),
+                      rs.getString("disability_subtype"),
+                      rs.getObject("medical_bills_minor") == null
+                          ? null
+                          : rs.getLong("medical_bills_minor"),
+                      rs.getObject("weeks") == null ? null : rs.getInt("weeks"),
                       rs.getString("tier"),
                       rs.getString("officer_name")
                     })
@@ -203,28 +304,38 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
                         Rows.instant(rs, "uploaded_at")))
             .list();
 
-    var officerName = (String) row[8];
+    var officerName = (String) row[11];
     // The benefit for this kind and tier, from the served configuration —
     // what the assessor's amount display reads, so it moves when the admin
-    // moves the amounts. The stored amount is the payable: for a death case
-    // that is the family benefit less any funeral advance already paid.
-    var tierAmount = amounts.amountMinorFor((String) row[2], (String) row[7]);
+    // moves the amounts. The stored amount is the payable once decided.
+    // A funeral advance already paid is shown, not subtracted: it is
+    // additional to the family benefit (proposal §9.6), never deducted.
+    var kind = (String) row[2];
+    var tier = (String) row[10];
+    var subtype = (String) row[7];
+    var billsMinor = (Long) row[8];
+    var weeks = (Integer) row[9];
+    var tierAmount =
+        payableMinorFor(kind, tier, subtype, billsMinor, weeks);
     var status = (String) row[4];
     var storedAdvance = (Long) row[6];
     /*
-     * What the decision will deduct, shown before it is decided: a death
-     * case still waiting has no stored deduction yet, but the assessor
-     * deciding it needs to see the advance already paid. Once decided, the
-     * stored figure is the truth — the payable was fixed then, and an
-     * advance paid afterwards cannot reach back into it.
+     * What the family has already been paid as a rapid advance, shown
+     * before the case is decided and after: a death case still waiting
+     * has no stored figure yet, but the assessor deciding it needs to see
+     * the advance already paid. Once decided, the stored figure is the
+     * truth — the amount was fixed then, and an advance paid afterwards
+     * cannot reach back into it.
      */
     var advance =
         ("approved".equals(status) || "paid".equals(status) || "declined".equals(status))
             ? storedAdvance
-            : ("death".equals(row[2]) ? paidFuneralAdvances(memberId) : 0L);
+            : ("death".equals(kind) ? paidFuneralAdvances(memberId) : 0L);
     return new CaseDetail(
-        (String) row[1], (String) row[2], status, (Long) row[5],
+        (String) row[1], kind, status, (Long) row[5],
         tierAmount, advance,
+        componentsFor(kind, tier, subtype, billsMinor, weeks),
+        tier, subtype, billsMinor, weeks,
         officerName == null ? null : new BenefitOfficer(officerName, "Benefit Fund office"),
         stages, documents);
   }
@@ -420,10 +531,11 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
     }
     return db.sql(
             """
-            SELECT case_ref, kind, status::text AS status, amount_minor, created_at
-              FROM benefit_cases
-             WHERE member_id = :m
-             ORDER BY created_at DESC
+            SELECT b.case_ref, b.kind, b.status::text AS status, b.amount_minor, b.created_at,
+                   m.tier, b.disability_subtype, b.medical_bills_minor, b.weeks
+              FROM benefit_cases b JOIN members m ON m.id = b.member_id
+             WHERE b.member_id = :m
+             ORDER BY b.created_at DESC
              LIMIT 50
             """)
         .param("m", session.memberId())
@@ -434,7 +546,13 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
                     rs.getString("kind"),
                     rs.getString("status"),
                     rs.getObject("amount_minor") == null ? null : rs.getLong("amount_minor"),
-                    Rows.instant(rs, "created_at")))
+                    Rows.instant(rs, "created_at"),
+                    rs.getString("tier"),
+                    rs.getString("disability_subtype"),
+                    rs.getObject("medical_bills_minor") == null
+                        ? null
+                        : rs.getLong("medical_bills_minor"),
+                    rs.getObject("weeks") == null ? null : rs.getInt("weeks")))
         .list();
   }
 
@@ -501,7 +619,8 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
     return db.sql(
             """
             SELECT b.case_ref, b.kind, b.status::text AS status, b.created_at,
-                   m.full_name, m.csp_id, m.mda,
+                   m.full_name, m.csp_id, m.mda, m.tier,
+                   b.disability_subtype, b.medical_bills_minor, b.weeks, b.amount_minor,
                    (SELECT count(*) FILTER (WHERE d.state = 'required')
                       FROM benefit_case_documents d WHERE d.benefit_case_id = b.id)::int AS outstanding
               FROM benefit_cases b JOIN members m ON m.id = b.member_id
@@ -522,7 +641,14 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
                     rs.getString("full_name"),
                     rs.getString("csp_id"),
                     rs.getInt("outstanding"),
-                    rs.getString("mda")))
+                    rs.getString("mda"),
+                    rs.getString("tier"),
+                    rs.getString("disability_subtype"),
+                    rs.getObject("medical_bills_minor") == null
+                        ? null
+                        : rs.getLong("medical_bills_minor"),
+                    rs.getObject("weeks") == null ? null : rs.getInt("weeks"),
+                    rs.getObject("amount_minor") == null ? null : rs.getLong("amount_minor")))
         .list();
   }
 
@@ -532,7 +658,9 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
     var row =
         db.sql(
                 """
-                SELECT b.id, b.member_id, b.kind, b.status::text AS status, m.tier, m.status::text AS member_status
+                SELECT b.id, b.member_id, b.kind, b.status::text AS status, m.tier,
+                       m.status::text AS member_status,
+                       b.disability_subtype, b.medical_bills_minor, b.weeks
                   FROM benefit_cases b JOIN members m ON m.id = b.member_id
                  WHERE b.case_ref = :ref
                 """)
@@ -545,7 +673,12 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
                       rs.getString("kind"),
                       rs.getString("status"),
                       rs.getString("tier"),
-                      rs.getString("member_status")
+                      rs.getString("member_status"),
+                      rs.getString("disability_subtype"),
+                      rs.getObject("medical_bills_minor") == null
+                          ? null
+                          : rs.getLong("medical_bills_minor"),
+                      rs.getObject("weeks") == null ? null : rs.getInt("weeks")
                     })
             .optional()
             .orElseThrow(() -> ApiException.notFound("No benefit case with that reference."));
@@ -565,17 +698,16 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
      * from a constant and never from the officer: an approval sets the amount
      * the scheme rules give for this kind and tier, and a caller-supplied
      * amount that disagrees with it is refused rather than recorded. A
-     * funeral advance is the flat figure, whatever the tier.
+     * funeral advance is the flat figure, whatever the tier. A funeral
+     * advance already paid to the family is NOT taken off the family
+     * benefit: proposal §9.6 makes it additional, rapid assistance while
+     * the death claim is assessed — so it is recorded on the case for the
+     * assessor to see, and the death case pays the full family benefit.
      */
-    long tierAmount = amounts.amountMinorFor(kind, tier);
-    long advanceDeducted = 0;
-    if ("death".equals(kind)) {
-      // A funeral advance already paid to this member's family comes off the
-      // family benefit when the death benefit settles — the advance was
-      // burial money in a hurry, not money on top of the benefit.
-      advanceDeducted = paidFuneralAdvances(memberId);
-    }
-    long payable = Math.max(0, tierAmount - advanceDeducted);
+    long payable =
+        payableMinorFor(
+            kind, tier, (String) row[6], (Long) row[7], (Integer) row[8]);
+    long advanceRecorded = "death".equals(kind) ? paidFuneralAdvances(memberId) : 0;
 
     Long approvedAmount = null;
     if ("approve".equals(decision)) {
@@ -583,18 +715,18 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
       // were current per the ledger, and the benefit amount per the scheme
       // rules — before it approves, not after it has paid.
       requireEligible(memberId, (String) row[5]);
-      if (tierAmount <= 0) {
+      if (payable <= 0) {
         throw ApiException.conflict(
             "no_benefit_amount", "That member's tier has no benefit amount in the schedule.");
       }
       if (amountMinor != null && amountMinor.longValue() != payable) {
         throw ApiException.badRequest(
-            "The benefit amount comes from the scheme rules: %d minor for this %s case%s."
+            "The benefit amount comes from the tier rules: %d minor for this %s case%s."
                 .formatted(
                     payable, kind,
-                    advanceDeducted > 0
-                        ? " — ₦%,d family benefit less ₦%,d funeral advance already paid"
-                            .formatted(tierAmount / 100, advanceDeducted / 100)
+                    advanceRecorded > 0
+                        ? " — ₦%,d funeral advance already paid is additional to the family benefit, not deducted from it"
+                            .formatted(advanceRecorded / 100)
                         : ""));
       }
       approvedAmount = payable;
@@ -623,18 +755,18 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
         .param("d", decision)
         .param("n", note)
         .param("u", session.userId())
-        .param("adv", advanceDeducted)
+        .param("adv", advanceRecorded)
         .param("amt", approvedAmount)
         .param("id", caseId)
         .update();
 
     stage(caseId, "request_more".equals(decision) ? "more_needed" : nextStatus, "done",
         session.userId().toString(), note);
-    if (advanceDeducted > 0 && "approve".equals(decision)) {
+    if (advanceRecorded > 0 && "approve".equals(decision)) {
       stage(
-          caseId, "funeral_advance_deducted", "done", session.userId().toString(),
-          "₦%,d funeral advance already paid — deducted from the family benefit."
-              .formatted(advanceDeducted / 100));
+          caseId, "funeral_advance_additional", "done", session.userId().toString(),
+          "₦%,d funeral advance already paid — additional to the family benefit, not deducted from it."
+              .formatted(advanceRecorded / 100));
     }
     notifyCaseUpdate(memberId, ref, kind, nextStatus, approvedAmount);
     return nextStatus;
@@ -681,6 +813,66 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
                 + "contributions are current.");
       }
     }
+  }
+
+  /**
+   * What the scheme rules pay for this case, in minor — the figure an
+   * approval sets and a caller-supplied amount must match.
+   *
+   * <ul>
+   *   <li>Death: the life benefit for the tier.
+   *   <li>Accidental death: the life benefit plus the additional
+   *       accidental-death benefit for the tier (§9.2).
+   *   <li>Disability: the tier's disability sum times the §9.3 percentage
+   *       for the case's sub-type.
+   *   <li>Accident: the medical bills reimbursed, up to the tier limit
+   *       (§9.5) — a case with no bills captured pays the tier limit.
+   *   <li>Temporary disability: weeks times the weekly rate, capped at
+   *       the configured maximum weeks (§9.4).
+   *   <li>Anything else: the configured amount for the kind and tier.
+   * </ul>
+   *
+   * <p>A funeral advance already paid is deliberately not in here: it is
+   * additional, never deducted (§9.6).
+   */
+  private long payableMinorFor(
+      String kind, String tier, String disabilitySubtype, Long medicalBillsMinor, Integer weeks) {
+    return switch (kind) {
+      case "accidental_death" ->
+          amounts.amountMinorFor("death", tier) + amounts.amountMinorFor("accidental_death", tier);
+      case "disability" -> {
+        var base = amounts.amountMinorFor("disability", tier);
+        var percentage = DisabilitySubtype.fromWire(disabilitySubtype).percentage();
+        yield base * percentage / 100;
+      }
+      case "accident" -> {
+        var limit = amounts.amountMinorFor("accident", tier);
+        yield medicalBillsMinor == null ? limit : Math.min(medicalBillsMinor, limit);
+      }
+      case "temporary_disability" -> {
+        var rate = amounts.temporaryDisability();
+        var payableWeeks = weeks == null ? 0 : Math.min(weeks, rate.maxWeeks());
+        yield payableWeeks * rate.weeklyMinor();
+      }
+      default -> amounts.amountMinorFor(kind, tier);
+    };
+  }
+
+  /**
+   * The payable broken into its parts, in minor — they sum to
+   * {@link #payableMinorFor}. One entry for most kinds; an accidental-death
+   * case has two, so the family can see the life benefit and the additional
+   * accidental-death benefit separately.
+   */
+  private Map<String, Long> componentsFor(
+      String kind, String tier, String disabilitySubtype, Long medicalBillsMinor, Integer weeks) {
+    if ("accidental_death".equals(kind)) {
+      var components = new LinkedHashMap<String, Long>();
+      components.put("death", amounts.amountMinorFor("death", tier));
+      components.put("accidental_death", amounts.amountMinorFor("accidental_death", tier));
+      return components;
+    }
+    return Map.of(kind, payableMinorFor(kind, tier, disabilitySubtype, medicalBillsMinor, weeks));
   }
 
   /** Funeral advances already paid to this member's family, in minor. */
@@ -753,10 +945,13 @@ public class BenefitCaseServiceImpl implements BenefitCaseService {
   private static String kindLabel(String kind) {
     return switch (kind) {
       case "death" -> "death benefit";
+      case "accidental_death" -> "accidental death benefit";
       case "accident" -> "accident benefit";
       case "sickness" -> "sickness benefit";
       case "disability" -> "disability benefit";
+      case "temporary_disability" -> "temporary disability benefit";
       case "funeral_advance" -> "funeral advance";
+      case "education_support" -> "education support";
       default -> kind.replace('_', ' ');
     };
   }

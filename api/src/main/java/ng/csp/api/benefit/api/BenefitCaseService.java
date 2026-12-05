@@ -3,22 +3,26 @@ package ng.csp.api.benefit.api;
 import java.io.InputStream;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import ng.csp.api.identity.SessionUser;
 import ng.csp.api.evidence.Evidence;
 
 /**
- * Benefit cases (§7, §8.9): five kinds of benefit request, from notification to payment.
+ * Benefit cases (§7, §8.9): eight kinds of benefit request, from notification to payment.
  *
  * <p>The flow is notification → verification → decision → payment → record.
  * The design doc (§7) defines only the death benefit — the family benefit
  * for a member who has died, paid to the nominated beneficiary's verified
  * account. Sam approved four more kinds on Dec 4, 2026, with the amounts
- * and papers in the build brief as their spec: accident and sickness pay a
- * hospital-treatment lump sum per tier, disability pays the full family
- * benefit per tier, and the funeral advance is a flat ₦250,000 paid fast
- * for burial and deducted from the family benefit when the death benefit
- * settles. The amounts come from the served benefit-amounts configuration,
+ * and papers in the build brief as their spec, and the Dec 4 alignment to
+ * the proposal added three more: accidental death pays the life benefit
+ * plus an additional accidental-death benefit per tier, temporary
+ * disability pays a weekly rate for up to twelve weeks of incapacity, and
+ * education support pays a flat ₦250,000 after an eligible death. The
+ * funeral advance is a flat ₦250,000 paid fast for burial and is
+ * ADDITIONAL to the family benefit, never deducted from it (proposal
+ * §9.6). The amounts come from the served benefit-amounts configuration,
  * never from a constant here.
  *
  * <p>Implemented by {@code BenefitCaseServiceImpl}; callers inject this interface. The nested records
@@ -39,8 +43,12 @@ public interface BenefitCaseService {
    * next of kin bound to that member.
    *
    * @param kind which benefit is being requested, on the wire
-   *     ({@code "death" | "accident" | "sickness" | "disability" |
-   *     "funeral_advance"}); the documents the case asks for follow the kind
+   *     ({@code "death" | "accidental_death" | "accident" | "sickness" |
+   *     "disability" | "temporary_disability" | "funeral_advance" |
+   *     "education_support"}); the documents the case asks for follow the kind.
+   *     The answers carry the kind's inputs: {@code disability_subtype}
+   *     for a disability case, {@code medical_bills} (whole naira) for an
+   *     accident case, {@code weeks} (1–12) for a temporary-disability case.
    */
   public Opened open(SessionUser session, String reporterRelation, UUID beneficiaryId, Object answers, String kind);
 
@@ -62,10 +70,24 @@ public interface BenefitCaseService {
 
   public record CaseDetail(
       String ref, String kind, String status, Long amountMinor,
-      /** The benefit this kind pays for this member's tier, before any funeral-advance deduction. */
+      /** The benefit this kind pays for this member's tier — the computed payable, before any decision. */
       Long tierAmountMinor,
-      /** Funeral advance already paid to this member's family, deducted from the family benefit at decision. */
+      /**
+       * Funeral advance already paid to this member's family. Recorded so
+       * the assessor sees it; additional to the family benefit, never
+       * deducted from it (proposal §9.6).
+       */
       long funeralAdvanceMinor,
+      /** The payable broken into its parts, in minor — they sum to the payable. */
+      Map<String, Long> components,
+      /** The member's tier code, so a client can price the case from the served configuration. */
+      String tier,
+      /** The disability assessment (§9.3 scale), on disability cases; null otherwise. */
+      String disabilitySubtype,
+      /** Total medical bills, in minor, on accident cases — the reimbursement is min(bills, tier limit). */
+      Long medicalBillsMinor,
+      /** Weeks of incapacity (1–12), on temporary-disability cases; null otherwise. */
+      Integer weeks,
       BenefitOfficer benefitOfficer, List<Stage> stages, List<Document> documents) {}
 
   /**
@@ -121,7 +143,9 @@ public interface BenefitCaseService {
 
   public Subject subject(SessionUser session);
 
-  public record MyCase(String ref, String kind, String status, Long amountMinor, Instant reportedAt) {}
+  public record MyCase(
+      String ref, String kind, String status, Long amountMinor, Instant reportedAt,
+      String tier, String disabilitySubtype, Long medicalBillsMinor, Integer weeks) {}
 
   /**
    * A member's own benefit cases, newest first.
@@ -171,11 +195,14 @@ public interface BenefitCaseService {
 
   public record QueueItem(
       String ref, String kind, String status, Instant reportedAt,
-      String memberName, String cspId, int outstandingDocs, String mda) {
+      String memberName, String cspId, int outstandingDocs, String mda,
+      String tier, String disabilitySubtype, Long medicalBillsMinor, Integer weeks,
+      Long amountMinor) {
     public QueueItem(
         String ref, String kind, String status, Instant reportedAt,
         String memberName, String cspId, int outstandingDocs) {
-      this(ref, kind, status, reportedAt, memberName, cspId, outstandingDocs, null);
+      this(ref, kind, status, reportedAt, memberName, cspId, outstandingDocs, null,
+          null, null, null, null, null);
     }
   }
 

@@ -1,9 +1,11 @@
+import { useState } from 'react'
 import { Icon } from '../../../components/Icon'
 import { Mono, RecordRow, StepBars } from '../../../components/primitives'
 import { useBenefitAmounts, useBenefitCase, useMyBenefitCases, useSummary } from '../../../api/queries'
 import {
   amountForKind,
   BENEFIT_KINDS,
+  DISABILITY_SUBTYPES,
   isSelfKind,
   REPORTER_RELATIONS,
   useBenefitCaseWizard,
@@ -11,14 +13,15 @@ import {
 import type { BenefitKind } from '../../../api/types'
 import { webFile } from '../../../api/client'
 import { DocumentPicker, docName } from '../../../components/DocumentPicker'
-import { benefitKindName, fill } from '../../../i18n'
+import { BenefitBreakdown, breakdownRows } from '../../../components/BenefitBreakdown'
+import { benefitKindName, disabilitySubtypeName, fill } from '../../../i18n'
 import { NotLive, dayFirst, naira, useLive } from '../../../api/live'
 import { C, MONO } from '../../../theme/tokens'
 import { Screen, BackButton } from '../Screen'
 import { usePhone } from '../state'
 
 const CL_ICONS = [
-  ['ph ph-flower-lotus', 'ph ph-first-aid-kit', 'ph ph-heart', 'ph ph-user-minus', 'ph ph-hand-heart'],
+  ['ph ph-flower-lotus', 'ph ph-car', 'ph ph-first-aid-kit', 'ph ph-heart', 'ph ph-user-minus', 'ph ph-clock-countdown', 'ph ph-hand-heart', 'ph ph-graduation-cap'],
   ['ph ph-user', 'ph ph-heart', 'ph ph-flower-lotus'],
 ]
 
@@ -26,6 +29,13 @@ const CL_ICONS = [
 export function BenefitCaseScreen() {
   const { t, clStep, cl, set, go } = usePhone()
   const benefitCase = useBenefitCaseWizard()
+
+  // The kind's extra inputs: which disability, how many weeks off work, how
+  // much the medical bills come to. They travel with the case when it opens.
+  const [disabilitySubtype, setDisabilitySubtype] = useState('permanent_total')
+  const [weeks, setWeeks] = useState(1)
+  const [medicalBills, setMedicalBills] = useState('')
+  const [roadAccident, setRoadAccident] = useState(false)
 
   /*
    * The papers this case actually needs, from the server.
@@ -39,7 +49,8 @@ export function BenefitCaseScreen() {
   const busy = benefitCase.opening || Object.values(benefitCase.docState).includes('sending')
   const { data: summary } = useLive(useSummary())
   // `cl[0]` is the kind picked on step 1, `cl[1]` who it is for. A self-kind
-  // (accident, sickness, disability) allows only "Myself" as the reporter.
+  // (accident, sickness, disability, temporary disability) allows only
+  // "Myself" as the reporter.
   const kind: BenefitKind = BENEFIT_KINDS[cl[0]] ?? 'death'
   const selfKind = isSelfKind(kind)
   const whoOptions = selfKind ? [t.cl_o[1][0] ?? ''] : t.cl_o[1]
@@ -47,8 +58,14 @@ export function BenefitCaseScreen() {
   // What this kind pays this member, from GET /v1/benefit-amounts for the
   // member's tier — never a figure written here. Null until both reads land,
   // and no amount is shown at all when the endpoint cannot be reached.
+  // Disability follows the sub-type, temporary disability the weeks, accident
+  // the bills — each updating live as the member changes them.
   const { data: amounts, failed: amountsFailed } = useLive(useBenefitAmounts())
-  const amount = amountForKind(amounts, kind, summary?.benefit.contributionMinor)
+  const amount = amountForKind(amounts, kind, summary?.benefit.contributionMinor, {
+    disabilitySubtype,
+    weeks,
+    medicalBillsNaira: medicalBills.trim() === '' ? null : Number(medicalBills),
+  })
   const amountsError = amountsFailed || (amounts != null && summary != null && amount == null)
   const receivedDocs = docs.filter((k) => benefitCase.docState[k] === 'received').length
   // The summary step shows only what the case and the member record actually
@@ -59,14 +76,30 @@ export function BenefitCaseScreen() {
     [t.sum_k[1], summary ? `${summary.member.fullName} · ${summary.member.cspId}` : '—'],
     [t.sum_k[2], t.cl_o[1][relationIdx] ?? '—'],
     [t.sum_k[3], `${receivedDocs} of ${docs.length} uploaded`],
+    ...(kind === 'disability'
+      ? [[t.ben2_dis_subtype_label, disabilitySubtypeName(t, disabilitySubtype)] as [string, string]]
+      : []),
+    ...(kind === 'temporary_disability'
+      ? [[t.ben2_weeks_label, String(weeks)] as [string, string]]
+      : []),
+    ...(kind === 'accident' && medicalBills.trim() !== ''
+      ? [[t.ben2_bills_label, naira(Number(medicalBills) * 100)] as [string, string]]
+      : []),
+    ...breakdownRows(kind, amounts, summary?.benefit.contributionMinor, null, t),
   ]
 
   const next = async () => {
     // Leaving the "who for" step is where the case comes into existence: the
     // server decides which papers it wants, and it cannot decide that before
-    // it has been told who is asking and what for.
+    // it has been told who is asking and what for. The kind's extra inputs
+    // travel with it.
     if (clStep === 1) {
-      const opened = await benefitCase.open(REPORTER_RELATIONS[relationIdx] ?? 'next_of_kin', kind)
+      const answers: Record<string, unknown> = {}
+      if (kind === 'disability') answers.disability_subtype = disabilitySubtype
+      if (kind === 'temporary_disability') answers.weeks = weeks
+      if (kind === 'accident' && medicalBills.trim() !== '') answers.medical_bills = Number(medicalBills)
+      if ((kind === 'accident' || kind === 'accidental_death') && roadAccident) answers.road_accident = true
+      const opened = await benefitCase.open(REPORTER_RELATIONS[relationIdx] ?? 'next_of_kin', kind, answers)
       if (benefitCase.error && !opened) return
     }
     if (clStep < 4) return set({ clStep: clStep + 1 })
@@ -146,6 +179,65 @@ export function BenefitCaseScreen() {
 
         {clStep === 0 && (
           <>
+            {kind === 'disability' && (
+              <label style={{ display: 'block', marginTop: 14 }}>
+                <span style={{ display: 'block', fontSize: 12, color: C.mut, marginBottom: 4 }}>
+                  {t.ben2_dis_subtype_label}
+                </span>
+                <select
+                  className="field"
+                  value={disabilitySubtype}
+                  onChange={(e) => setDisabilitySubtype(e.target.value)}
+                  style={{ width: '100%' }}
+                >
+                  {DISABILITY_SUBTYPES.map((s) => (
+                    <option key={s} value={s}>{disabilitySubtypeName(t, s)}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {kind === 'temporary_disability' && (
+              <label style={{ display: 'block', marginTop: 14 }}>
+                <span style={{ display: 'block', fontSize: 12, color: C.mut, marginBottom: 4 }}>
+                  {t.ben2_weeks_label}
+                </span>
+                <input
+                  className="field"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={amounts?.temporary_disability?.max_weeks ?? 12}
+                  value={weeks}
+                  onChange={(e) => {
+                    const n = Number(e.target.value.replace(/[^\d]/g, '') || '1')
+                    const max = amounts?.temporary_disability?.max_weeks ?? 12
+                    setWeeks(Math.min(Math.max(n, 1), max))
+                  }}
+                  style={{ width: '100%' }}
+                />
+              </label>
+            )}
+            {kind === 'accident' && (
+              <label style={{ display: 'block', marginTop: 14 }}>
+                <span style={{ display: 'block', fontSize: 12, color: C.mut, marginBottom: 4 }}>
+                  {t.ben2_bills_label}
+                </span>
+                <input
+                  className="field"
+                  inputMode="numeric"
+                  value={medicalBills}
+                  onChange={(e) => setMedicalBills(e.target.value.replace(/[^\d]/g, ''))}
+                  placeholder="0"
+                  style={{ width: '100%' }}
+                />
+              </label>
+            )}
+            {(kind === 'accident' || kind === 'accidental_death') && (
+              <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 14, fontSize: 14 }}>
+                <input type="checkbox" checked={roadAccident} onChange={(e) => setRoadAccident(e.target.checked)} />
+                {t.ben2_road_label}
+              </label>
+            )}
             {amountsError ? (
               <div
                 style={{
@@ -363,6 +455,9 @@ export function BenefitCaseTrackScreen() {
   const ref = mine?.cases[0]?.ref ?? ''
   const { data: benefitCase, failed: detailFailed } = useLive(useBenefitCase(ref))
   const failed = listFailed || detailFailed
+  // The breakdown needs the served amounts and the member's tier.
+  const { data: amounts } = useLive(useBenefitAmounts())
+  const { data: summary } = useLive(useSummary())
   if (!mine || !benefitCase) {
     if (mine && mine.cases.length === 0) {
       return (
@@ -399,6 +494,16 @@ export function BenefitCaseTrackScreen() {
       <div style={{ fontSize: 36, fontWeight: 700, letterSpacing: '-.035em', marginTop: 2 }}>
         {naira(benefitCase.amountMinor)}
       </div>
+      {/* What a death benefit is made of (§9.1/§9.2): the life benefit plus
+          the funeral assistance and education support, which are additional
+          to it — the funeral advance is a rapid payment already made, never
+          a deduction. */}
+      <BenefitBreakdown
+        kind={benefitCase.kind}
+        amounts={amounts}
+        contributionMinor={summary?.benefit.contributionMinor}
+        funeralAdvanceMinor={benefitCase.funeralAdvanceMinor}
+      />
       {failed && <NotLive what={t.sh_notlive_what_benefit_request} />}
 
       <div style={{ marginTop: 18, padding: 16, borderRadius: 14, background: C.gTint2 }}>

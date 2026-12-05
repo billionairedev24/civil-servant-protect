@@ -1012,9 +1012,9 @@ public class DemoSeed implements CommandLineRunner {
   }
 
   /**
-   * The benefit amounts the scheme pays, at their approved draft defaults.
+   * The benefit amounts the scheme pays, at the proposal's figures.
    *
-   * <p>The same rows V25 seeds. A reset truncates them, so they are
+   * <p>The same rows V25/V26 seed. A reset truncates them, so they are
    * re-inserted here rather than left to a migration that will not run
    * again — and an admin's edits are deliberately lost by a reset, because
    * a reset is a return to the clean demo.
@@ -1022,24 +1022,30 @@ public class DemoSeed implements CommandLineRunner {
   private void seedBenefitAmounts() {
     db.sql(
             """
-            INSERT INTO benefit_amounts (kind, contribution_naira, amount_minor) VALUES
-              ('death',         1500, 200000000),
-              ('death',         2500, 500000000),
-              ('death',         4000, 1000000000),
-              ('death',         6000, 2000000000),
-              ('disability',    1500, 200000000),
-              ('disability',    2500, 500000000),
-              ('disability',    4000, 1000000000),
-              ('disability',    6000, 2000000000),
-              ('accident',      1500, 25000000),
-              ('accident',      2500, 50000000),
-              ('accident',      4000, 75000000),
-              ('accident',      6000, 100000000),
-              ('sickness',      1500, 25000000),
-              ('sickness',      2500, 50000000),
-              ('sickness',      4000, 75000000),
-              ('sickness',      6000, 100000000),
-              ('funeral_advance', 0, 25000000)
+            INSERT INTO benefit_amounts (kind, contribution_naira, amount_minor, meta) VALUES
+              ('death',         1500, 300000000, NULL),
+              ('death',         2500, 500000000, NULL),
+              ('death',         4000, 1000000000, NULL),
+              ('death',         6000, 1500000000, NULL),
+              ('accidental_death', 1500, 300000000, NULL),
+              ('accidental_death', 2500, 500000000, NULL),
+              ('accidental_death', 4000, 1000000000, NULL),
+              ('accidental_death', 6000, 1500000000, NULL),
+              ('disability',    1500, 300000000, NULL),
+              ('disability',    2500, 500000000, NULL),
+              ('disability',    4000, 1000000000, NULL),
+              ('disability',    6000, 1500000000, NULL),
+              ('accident',      1500, 15000000, NULL),
+              ('accident',      2500, 25000000, NULL),
+              ('accident',      4000, 50000000, NULL),
+              ('accident',      6000, 100000000, NULL),
+              ('sickness',      1500, 25000000, NULL),
+              ('sickness',      2500, 50000000, NULL),
+              ('sickness',      4000, 75000000, NULL),
+              ('sickness',      6000, 100000000, NULL),
+              ('funeral_advance', 0, 25000000, NULL),
+              ('education_support', 0, 25000000, NULL),
+              ('temporary_disability', 0, 5000000, '{"max_weeks": 12}'::jsonb)
             ON CONFLICT (kind, contribution_naira) DO NOTHING
             """)
         .update();
@@ -1049,10 +1055,11 @@ public class DemoSeed implements CommandLineRunner {
    * A funeral advance already paid, on the same member as the verifying
    * death case (BEN-…-0091).
    *
-   * <p>The deduction, demonstrated: when the assessor approves that death
-   * case, the family benefit is ₦5,000,000 and ₦250,000 of funeral advance
-   * has already been paid, so ₦4,750,000 is payable. Without a paid advance
-   * in the seed the deduction path is code nobody has ever watched run.
+   * <p>The advance is additional, not deducted (proposal §9.6): when the
+   * assessor approves that death case, the family benefit is ₦5,000,000
+   * in full, and the ₦250,000 already paid stays paid on top of it. The
+   * seeded pair is how the console shows an advance already paid beside
+   * the death case it belongs to.
    */
   private void seedPaidFuneralAdvance(Map<String, SeededMember> byServiceNo, Map<String, UUID> userIds) {
     var year = LocalDate.now(ZoneOffset.UTC).getYear();
