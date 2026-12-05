@@ -497,7 +497,7 @@ function SponsorDashboardView() {
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(158px,1fr))', gap: 10, marginTop: 20 }}>
         {stats.map((s) => (
-          <Panel key={s.tag} pad={16} style={{ padding: '15px 16px' }}>
+          <Panel key={s.tag} pad={16}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <Icon name={s.icon} size={14} color={s.alert ? C.clay : C.ink} />
               <Mono size={9.5} color={C.faint} style={{ letterSpacing: '.1em' }}>{s.tag}</Mono>

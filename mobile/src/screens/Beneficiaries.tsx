@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { StyleSheet, Text, TextInput, View } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
 import { useBeneficiaries, useConfirmBeneficiaries, useReplaceBeneficiaries } from '../../../src/api/queries'
 import { useLive } from '../../../src/api/live'
 import { dayFirst, titleCase } from '../../../src/api/format'
 import { C } from '../../../src/theme/tokens'
 import { fill, useT } from '../../../src/i18n'
-import { Loading, Button, Card, Kicker, Screen, Sub, Title } from '../ui'
+import { Loading, Button, Card, Input, Kicker, Screen, Sub, Table, TableHeader, TableRow, Title } from '../ui'
 
 /**
  * Who gets paid, and in what proportion.
@@ -83,9 +83,13 @@ export function BeneficiariesScreen() {
         </Card>
       )}
 
-      {people.map((person) => (
-        <Card key={person.id}>
-          <View style={s.row}>
+      {/* One table, one grid: the share column is the same width on every row
+          and the header names both columns. The per-person cards let each row
+          draw its own box at its own spacing. */}
+      <Table>
+        <TableHeader left={t.benes_name_label} right={t.benes_share_label} />
+        {people.map((person, i) => (
+          <TableRow key={person.id} last={i === people.length - 1}>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={s.name}>{person.name}</Text>
               <Text style={s.meta}>
@@ -94,7 +98,7 @@ export function BeneficiariesScreen() {
               </Text>
             </View>
             <View style={s.shareBox}>
-              <TextInput
+              <Input
                 style={s.share}
                 value={String(person.sharePct)}
                 onChangeText={(v) => setShare(person.id, v)}
@@ -104,9 +108,9 @@ export function BeneficiariesScreen() {
               />
               <Text style={s.pct}>%</Text>
             </View>
-          </View>
-        </Card>
-      ))}
+          </TableRow>
+        ))}
+      </Table>
 
       {/* The arithmetic, stated rather than silently corrected. A set that does
           not add to 100 is a set the server refuses, and saying so here is the
@@ -181,14 +185,12 @@ export function BeneficiariesScreen() {
 }
 
 const s = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   name: { fontSize: 16, fontWeight: '600', color: C.ink },
   meta: { fontSize: 13, color: C.mut, marginTop: 2 },
   shareBox: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  share: {
-    minWidth: 58, minHeight: 44, borderWidth: 1, borderColor: C.line3, borderRadius: 9,
-    backgroundColor: C.surface, textAlign: 'center', fontSize: 18, fontWeight: '700', color: C.ink,
-  },
+  // Only what differs from the shared input: a compact, centred, bold figure.
+  // The box — border, radius, background — is the shared Input's.
+  share: { minWidth: 58, minHeight: 44, textAlign: 'center', fontSize: 18, fontWeight: '700' },
   pct: { fontSize: 15, color: C.mut },
   total: { fontSize: 14, fontWeight: '600', marginTop: 12 },
   warn: { color: C.ochreInk, fontSize: 13.5, lineHeight: 20 },

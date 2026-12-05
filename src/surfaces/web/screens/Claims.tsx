@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Icon } from '../../../components/Icon'
 import { LoadingLine, Spinner } from '../../../components/Spinner'
-import { Kicker, Mono } from '../../../components/primitives'
+import { Kicker, Mono, RecordRow } from '../../../components/primitives'
 import { useBenefitCase, useBenefitAmounts, useMyBenefitCases, useSummary } from '../../../api/queries'
 import {
   amountForKind,
@@ -64,6 +64,17 @@ function typeNameFor(kind: string, t: Strings): string {
     default:
       return t.mw_ben2_type_death
   }
+}
+
+/**
+ * The one input style on this screen — the password fields' style from the
+ * settings page (7020444). The `field` class the wizard inputs used to carry
+ * has no definition anywhere in the app, so they rendered as bare
+ * browser-default boxes.
+ */
+const FIELD: React.CSSProperties = {
+  width: '100%', boxSizing: 'border-box', padding: '11px 12px',
+  border: `1.5px solid ${C.line}`, borderRadius: 10, fontSize: 15,
 }
 
 /**
@@ -233,10 +244,9 @@ export function WebBenefitCase() {
                 {t.ben2_dis_subtype_label}
               </span>
               <select
-                className="field"
                 value={disabilitySubtype}
                 onChange={(e) => setDisabilitySubtype(e.target.value)}
-                style={{ width: '100%' }}
+                style={FIELD}
               >
                 {DISABILITY_SUBTYPES.map((s) => (
                   <option key={s} value={s}>{disabilitySubtypeName(t, s)}</option>
@@ -250,7 +260,6 @@ export function WebBenefitCase() {
                 {t.ben2_weeks_label}
               </span>
               <input
-                className="field"
                 type="number"
                 inputMode="numeric"
                 min={1}
@@ -261,7 +270,7 @@ export function WebBenefitCase() {
                   const max = amountsQuery.data?.temporary_disability?.max_weeks ?? 12
                   setWeeks(Math.min(Math.max(n, 1), max))
                 }}
-                style={{ width: '100%' }}
+                style={FIELD}
               />
             </label>
           )}
@@ -271,12 +280,11 @@ export function WebBenefitCase() {
                 {t.ben2_bills_label}
               </span>
               <input
-                className="field"
                 inputMode="numeric"
                 value={medicalBills}
                 onChange={(e) => setMedicalBills(e.target.value.replace(/[^\d]/g, ''))}
                 placeholder="0"
-                style={{ width: '100%' }}
+                style={FIELD}
               />
             </label>
           )}
@@ -412,18 +420,10 @@ export function WebBenefitCase() {
       {clStep === 3 && (
         <>
           <div style={{ marginTop: 18, maxWidth: 620 }}>
-            <div style={{ borderRadius: 12, background: C.white, border: `1px solid ${C.line}`, overflow: 'hidden' }}>
-              {caseSummary.map(([k, v]) => (
-                <div
-                  key={k}
-                  style={{
-                    display: 'flex', justifyContent: 'space-between', gap: 16,
-                    padding: '13px 17px', borderTop: '1px solid #EFEEE8',
-                  }}
-                >
-                  <span style={{ fontSize: 13.5, color: C.mut }}>{k}</span>
-                  <span style={{ fontSize: 14, fontWeight: 600, textAlign: 'right' }}>{v}</span>
-                </div>
+            {/* The same summary the phone shows, in the same shared rows. */}
+            <div className="card" style={{ overflow: 'hidden' }}>
+              {caseSummary.map(([k, v], i) => (
+                <RecordRow key={k} k={k} v={v} last={i === caseSummary.length - 1} />
               ))}
             </div>
             {kind === 'funeral_advance' && (
@@ -572,7 +572,7 @@ export function WebBenefitCaseTrack() {
       )}
 
       <div className="lead" style={{ marginTop: 18 }}>
-        <Panel pad={20}>
+        <Panel pad={16}>
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             {t.stages.map((title, i) => {
               // The case's own audit log, one stage per translated title.
@@ -619,20 +619,29 @@ export function WebBenefitCaseTrack() {
             <div style={{ fontSize: 13, lineHeight: 1.5, color: C.g, marginTop: 4 }}>{t.now_body}</div>
           </div>
 
-          <Panel pad={17}>
+          <Panel pad={16}>
             <Kicker size={9.5}>{t.mw_documents}</Kicker>
             {/* The case's own documents and their real states. This panel used
                 to list the mockup's four papers and call the first three
                 ACCEPTED whatever the case said — including on a case still
-                waiting for all of them. */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: 9 }}>
+                waiting for all of them. One shared grid for the header and
+                every row, so the state badges line up. */}
+            <div style={{ marginTop: 9 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', columnGap: 10 }}>
+                <div style={{ fontFamily: MONO, fontSize: 9.5, letterSpacing: '.1em', color: C.g, paddingBottom: 8 }}>
+                  {t.mw_documents}
+                </div>
+                <div style={{ fontFamily: MONO, fontSize: 9.5, letterSpacing: '.1em', color: C.g, textAlign: 'right', paddingBottom: 8 }}>
+                  {t.mw_status_header}
+                </div>
+              </div>
               {benefitCase.documents.map((doc) => {
                 const received = doc.state === 'received'
                 return (
                   <div
                     key={doc.key}
                     style={{
-                      display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center',
+                      display: 'grid', gridTemplateColumns: '1fr auto', columnGap: 10, alignItems: 'center',
                       padding: '8px 0', borderTop: '1px solid #EFEEE8',
                     }}
                   >

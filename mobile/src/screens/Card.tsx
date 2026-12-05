@@ -6,7 +6,7 @@ import { dayFirst, naira, titleCase } from '../../../src/api/format'
 import { C } from '../../../src/theme/tokens'
 import { useT } from '../../../src/i18n'
 import { rememberQr, rememberedCard, rememberedQr } from '../storage'
-import { Loading, Card, Kicker, RecordRow, Screen, Sub, Title } from '../ui'
+import { Loading, Card, Kicker, RecordRow, Screen, Sub, Table, Title } from '../ui'
 
 /**
  * The protection card, which has to work with no network.
@@ -103,12 +103,12 @@ export function CardScreen() {
       </View>
 
       <Kicker>{t.ph_card_detail_kicker}</Kicker>
-      <Card style={{ paddingVertical: 2 }}>
+      <Table>
         <RecordRow k={t.ph_card_row_plan} v={titleCase(summary.benefit.tier)} />
         <RecordRow k={t.ph_card_row_employer} v={summary.sponsor.shortName} />
         <RecordRow k={t.ph_card_row_collected} v={summary.sponsor.rail} />
         <RecordRow k={t.ph_card_row_monthly} v={naira(summary.benefit.contributionMinor)} last />
-      </Card>
+      </Table>
 
       {stale && (
         <Card tone="ochre" style={{ marginTop: 14 }}>

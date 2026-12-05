@@ -4,7 +4,7 @@ import { LoadingLine, Spinner } from '../../../components/Spinner'
 import { Kicker, Mono } from '../../../components/primitives'
 import { C, MONO } from '../../../theme/tokens'
 import { WEB_ONLY_COVER } from '../data'
-import { FeatureRow, PageSub, PageTitle, Panel, StatusPill, Table, TableHead } from '../../../components/surface'
+import { FeatureRow, PageSub, PageTitle, Panel, ParityNote, StatusPill, Table, TableHead } from '../../../components/surface'
 import {
   useAddDependant, useBeneficiaries, useCard, useContributions, useDependants,
   useRemoveDependant, useSchedule, useSummary,
@@ -134,7 +134,7 @@ export function WebDashboard() {
           </button>
         </div>
 
-        <Panel pad={20} style={{ display: 'flex', flexDirection: 'column' }}>
+        <Panel pad={16} style={{ display: 'flex', flexDirection: 'column' }}>
           <Kicker size={9.5}>{t.mw_how_you_pay}</Kicker>
           <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginTop: 9 }}>
             <span style={{ width: 9, height: 9, borderRadius: '50%', background: sponsorLate ? C.ochre : C.g }} />
@@ -157,7 +157,7 @@ export function WebDashboard() {
       </div>
 
       <div className="cards" style={{ marginTop: 14 }}>
-        <Panel>
+        <Panel pad={16}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10 }}>
             <div style={{ fontSize: 15.5, fontWeight: 600 }}>{t.paid_title}</div>
             <button
@@ -173,26 +173,37 @@ export function WebDashboard() {
             {naira(paid.totals.paidMinor)}
           </Mono>
           <div style={{ fontSize: 13, color: C.faint }}>{t.across_months}</div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 1, marginTop: 12 }}>
+          {/* The last three months, on one shared grid with a header row, so
+              the amounts and the state badges line up down the card. */}
+          <div style={{ marginTop: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr auto auto', columnGap: 10 }}>
+              <div style={{ fontFamily: MONO, fontSize: 9.5, letterSpacing: '.1em', color: C.g, paddingBottom: 8 }}>
+                {t.mw_month_header}
+              </div>
+              <div style={{ fontFamily: MONO, fontSize: 9.5, letterSpacing: '.1em', color: C.g, textAlign: 'right', paddingBottom: 8 }}>
+                {t.mw_amount_header}
+              </div>
+              <div style={{ fontFamily: MONO, fontSize: 9.5, letterSpacing: '.1em', color: C.g, textAlign: 'right', paddingBottom: 8 }}>
+                {t.mw_status_header}
+              </div>
+            </div>
             {ledger.map((r) => (
               <div
                 key={r.period}
-                style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '8px 0', borderTop: '1px solid #EFEEE8' }}
+                style={{ display: 'grid', gridTemplateColumns: '1fr auto auto', columnGap: 10, alignItems: 'center', padding: '8px 0', borderTop: '1px solid #EFEEE8' }}
               >
                 <span style={{ fontSize: 13.5 }}>{periodLabel(r.period)}</span>
-                <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                  <Mono size={13} color={C.mut}>{naira(r.amountMinor)}</Mono>
-                  <StatusPill
-                    status={r.status !== 'confirmed' ? 'Pending' : 'Received'}
-                    label={r.status !== 'confirmed' ? t.mw_status_pending : t.mw_status_received}
-                  />
-                </span>
+                <Mono size={13} color={C.mut}>{naira(r.amountMinor)}</Mono>
+                <StatusPill
+                  status={r.status !== 'confirmed' ? 'Pending' : 'Received'}
+                  label={r.status !== 'confirmed' ? t.mw_status_pending : t.mw_status_received}
+                />
               </div>
             ))}
           </div>
         </Panel>
 
-        <Panel style={{ display: 'flex', flexDirection: 'column' }}>
+        <Panel pad={16} style={{ display: 'flex', flexDirection: 'column' }}>
           <div style={{ fontSize: 15.5, fontWeight: 600 }}>{t.claim_status}</div>
           <div style={{ fontSize: 13.5, lineHeight: 1.5, color: C.mut, marginTop: 5 }}>{t.claim_status_sub}</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 9, marginTop: 14 }}>
@@ -324,7 +335,7 @@ export function WebBenefits() {
       </div>
 
       <div style={{ marginTop: 14 }}>
-        <Panel pad={18}>
+        <Panel pad={16}>
           <Kicker size={9.5}>{t.mw_web_only}</Kicker>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 9, marginTop: 11 }}>
             {WEB_ONLY_COVER.map((w) => (
@@ -408,7 +419,7 @@ export function WebCard() {
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <Panel pad={18}>
+          <Panel pad={16}>
             <div style={{ fontSize: 15.5, fontWeight: 600 }}>{t.sh_card_print_or_save}</div>
             <div style={{ fontSize: 13, lineHeight: 1.5, color: C.mut, marginTop: 4 }}>{t.scan_note}</div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 13 }}>
@@ -432,23 +443,21 @@ export function WebCard() {
             </div>
           </Panel>
 
-          <div style={{ padding: 16, border: `1px dashed ${C.line9}`, borderRadius: 11, background: C.white }}>
-            <Kicker size={9.5}>{t.sh_card_phone_only}</Kicker>
-            <div style={{ fontSize: 13, lineHeight: 1.5, color: C.mut, marginTop: 5 }}>
-              {t.sh_card_phone_only_body}
-            </div>
-          </div>
+          <ParityNote kind="phone-only" title={t.sh_card_phone_only}>
+            {t.sh_card_phone_only_body}
+          </ParityNote>
         </div>
       </div>
     </div>
   )
 }
 
-/** The one input style this screen uses, so three fields cannot drift apart. */
+/** The one input style this screen uses, so three fields cannot drift apart.
+ * The password fields' style from the settings page (7020444). */
 const FIELD: React.CSSProperties = {
   width: '100%', boxSizing: 'border-box', padding: '11px 12px',
-  border: `1px solid ${C.line3}`, borderRadius: 9, background: '#FDFDFB',
-  fontSize: 14, color: C.ink, outline: 'none', fontFamily: 'inherit',
+  border: `1.5px solid ${C.line}`, borderRadius: 10, background: C.white,
+  fontSize: 15, color: C.ink, outline: 'none', fontFamily: 'inherit',
 }
 
 export function WebFamily() {
@@ -532,22 +541,19 @@ export function WebFamily() {
         </Table>
       </div>
 
-      <div
-        style={{
-          display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16,
-          marginTop: 14, padding: '17px 19px', borderRadius: 12, background: C.white, border: `1px solid ${C.line}`,
-        }}
-      >
-        <div>
-          <div style={{ fontSize: 15.5, fontWeight: 600 }}>{t.new_total}</div>
-          <div style={{ fontSize: 13, lineHeight: 1.5, color: C.mut, marginTop: 3 }}>
-            {t.new_total_sub}
+      <Panel pad={16} style={{ marginTop: 14 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16 }}>
+          <div>
+            <div style={{ fontSize: 15.5, fontWeight: 600 }}>{t.new_total}</div>
+            <div style={{ fontSize: 13, lineHeight: 1.5, color: C.mut, marginTop: 3 }}>
+              {t.new_total_sub}
+            </div>
           </div>
+          {/* One figure: the member's own monthly contribution. Dependants are
+              people on the record, not priced lines, so there is nothing to add. */}
+          <Mono size={26} weight={500}>{naira(summary.benefit.contributionMinor)}</Mono>
         </div>
-        {/* One figure: the member's own monthly contribution. Dependants are
-            people on the record, not priced lines, so there is nothing to add. */}
-        <Mono size={26} weight={500}>{naira(summary.benefit.contributionMinor)}</Mono>
-      </div>
+      </Panel>
 
       {remove.data && (
         <div
@@ -575,12 +581,7 @@ export function WebFamily() {
       </div>
 
       {adding && (
-        <div
-          style={{
-            marginTop: 12, padding: 17, borderRadius: 12, background: C.white,
-            border: `1px solid ${C.line}`,
-          }}
-        >
+        <Panel pad={16} style={{ marginTop: 12 }}>
           <div className="cards" style={{ gap: 11 }}>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
               <Kicker size={9.5}>{t.benes_name_label}</Kicker>
@@ -646,7 +647,7 @@ export function WebFamily() {
               {fill(t.mw_added_from, { name: add.data.name, date: dayFirst(add.data.effectiveFrom) })}
             </div>
           )}
-        </div>
+        </Panel>
       )}
     </div>
   )

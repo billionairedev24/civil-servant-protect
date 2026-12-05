@@ -127,7 +127,7 @@ export function WebContributions() {
       {failed && <NotLive what={t.sh_notlive_what_contributions} />}
 
       {mandate && (
-        <Panel pad={17} style={{ marginTop: 16 }}>
+        <Panel pad={16} style={{ marginTop: 16 }}>
           <Kicker size={9.5}>{t.mw_mandate_title}</Kicker>
           <div style={{ fontSize: 14.5, fontWeight: 600, marginTop: 7 }}>
             {mandateStatus(mandate.status)} · {naira(mandate.contributionMinor)} {t.mw_a_month}
@@ -145,7 +145,7 @@ export function WebContributions() {
 
       <div className="cards" style={{ marginTop: 16 }}>
         {stats.map((s) => (
-          <Panel key={s.label} pad={17}>
+          <Panel key={s.label} pad={16}>
             <Kicker size={9.5}>{s.label}</Kicker>
             <Mono size={23} weight={500} color={s.alert ? C.ochre : C.ink} style={{ display: 'block', marginTop: 6 }}>
               {s.value}
@@ -214,23 +214,24 @@ export function WebContributions() {
         </Table>
       </div>
 
-      <div style={{ marginTop: 14, padding: '15px 17px', borderRadius: 11, background: C.white, border: `1px solid ${C.line}` }}>
+      <Panel pad={16} style={{ marginTop: 14 }}>
         <div style={{ fontSize: 14.5, fontWeight: 600 }}>
           {t.mw_month_missing}
         </div>
         <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 4 }}>
           {fill(t.mw_pending_explainer, { sponsor: sponsor?.org ?? t.mw_your_sponsor })}
         </div>
-      </div>
+      </Panel>
     </div>
   )
 }
 
-/** The one input style this screen uses, so the table's fields cannot drift apart. */
+/** The one input style this screen uses, so the table's fields cannot drift apart.
+ * The password fields' style from the settings page (7020444). */
 const FIELD: React.CSSProperties = {
-  width: '100%', boxSizing: 'border-box', padding: '9px 10px',
-  border: `1px solid ${C.line3}`, borderRadius: 8, background: '#FDFDFB',
-  fontSize: 13.5, color: C.ink, outline: 'none', fontFamily: 'inherit',
+  width: '100%', boxSizing: 'border-box', padding: '11px 12px',
+  border: `1.5px solid ${C.line}`, borderRadius: 10, background: C.white,
+  fontSize: 15, color: C.ink, outline: 'none', fontFamily: 'inherit',
 }
 
 /** One row of the beneficiary draft. `ninOnFile` is carried, never edited or sent. */
@@ -630,12 +631,7 @@ export function WebBeneficiaries() {
       )}
 
       {adding && (
-        <div
-          style={{
-            marginTop: 12, padding: 17, borderRadius: 12, background: C.white,
-            border: `1px solid ${C.line}`,
-          }}
-        >
+        <Panel pad={16} style={{ marginTop: 12 }}>
           <div className="cards" style={{ gap: 11 }}>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
               <Kicker size={9.5}>{t.benes_name_label}</Kicker>
@@ -693,11 +689,11 @@ export function WebBeneficiaries() {
           >
             {t.benes_add_now}
           </button>
-        </div>
+        </Panel>
       )}
 
       <div className="cards" style={{ marginTop: 16 }}>
-        <Panel pad={16} style={{ borderRadius: 11 }}>
+        <Panel pad={16}>
           <Kicker size={9.5}>{t.mw_validation}</Kicker>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: 9 }}>
             {BENE_RULES.map((r) => (
@@ -714,7 +710,7 @@ export function WebBeneficiaries() {
           </div>
         </Panel>
 
-        <Panel pad={16} style={{ borderRadius: 11 }}>
+        <Panel pad={16}>
           <Kicker size={9.5}>{t.mw_last_confirmed}</Kicker>
           <div style={{ fontSize: 15, fontWeight: 600, marginTop: 7 }}>{nominated.lastConfirmedAt ? dayFirst(nominated.lastConfirmedAt) : t.mw_not_confirmed}</div>
           <div style={{ fontSize: 13, lineHeight: 1.5, color: C.mut, marginTop: 5 }}>

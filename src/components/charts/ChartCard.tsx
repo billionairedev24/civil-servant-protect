@@ -47,7 +47,7 @@ export function ChartCard({
   const pill = KPI_STYLE[kpi?.tone ?? 'neutral']
 
   return (
-    <Panel pad={18} style={{ display: 'flex', flexDirection: 'column', height: '100%', boxSizing: 'border-box' }}>
+    <Panel pad={16} style={{ display: 'flex', flexDirection: 'column', height: '100%', boxSizing: 'border-box' }}>
       <div
         style={{
           display: 'flex',

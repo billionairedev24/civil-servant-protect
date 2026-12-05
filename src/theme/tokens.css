@@ -418,8 +418,21 @@ button:focus-visible,
   background: var(--hover-2, #f1f0ea);
 }
 
-.nav-item:hover {
-  background: #e3e1d8;
+/* ── Inputs ─────────────────────────────────────────────────────────────────
+   The one shared input style. `className="field"` was used by inputs in
+   Assessing and both Claims wizards while no `.field` class existed anywhere,
+   so they rendered as bare browser-default boxes. This is the style the
+   Settings redesign (7020444) standardised on for its password inputs
+   (`pwdInput` in Admin.tsx) — same padding, border, radius and size — so
+   every text input in the app now reads as one control. */
+
+.field {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 11px 12px;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  font-size: 15px;
 }
 
 .mono {

@@ -311,7 +311,7 @@ export function ResolveScreen() {
         </>
       ) : (
         <>
-          <div style={{ marginTop: 18, padding: '16px 17px', border: `1px solid ${C.line3}`, borderRadius: 12, background: C.white }}>
+          <div className="card" style={{ marginTop: 18, padding: '16px 17px' }}>
             <div style={{ fontSize: 19, fontWeight: 700 }}>{resolved.fullName}</div>
             <div style={{ fontSize: 14, lineHeight: 1.6, color: C.mut, marginTop: 5 }}>
               {resolved.mda}
@@ -801,7 +801,7 @@ export function EnrolledScreen() {
             date: dayFirst(enrolled.memberSince),
           })}
         </div>
-        <div style={{ padding: '14px 15px', border: `1px solid ${C.line3}`, borderRadius: 11, background: C.white }}>
+        <div className="card" style={{ padding: '14px 15px' }}>
           <Kicker>{t.your_id}</Kicker>
           <Mono size={19} weight={500} style={{ display: 'block', marginTop: 4 }}>{enrolled.cspId}</Mono>
         </div>

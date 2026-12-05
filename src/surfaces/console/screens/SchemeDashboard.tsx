@@ -2,7 +2,7 @@ import { Icon } from '../../../components/Icon'
 import { LoadingLine } from '../../../components/Spinner'
 import { MdaComparisonChart } from '../../../components/charts'
 import { Kicker, Mono } from '../../../components/primitives'
-import { PageSub, PageTitle, Panel } from '../../../components/surface'
+import { PageSub, PageTitle, Panel, Table, TableHead } from '../../../components/surface'
 import { useSchemeDashboard } from '../../../api/queries'
 import { NotLive, dayFirst, monthName, naira, periodLabel, titleCase, useLive } from '../../../api/live'
 import { C } from '../../../theme/tokens'
@@ -78,6 +78,11 @@ export function SchemeDashboardView({ onPickMda }: { onPickMda?: () => void } = 
     { v: scheme.cases.waitingPapers, k: t.con_as_missing_papers, tone: 'ochre' as const, to: 'assessing' as const },
   ]
 
+  /* One shared grid for the sponsors table: the header row and every sponsor
+     row use this template, so the exceptions column and the actions line up
+     down the page instead of drifting with each row's content. */
+  const sponsorTemplate = 'minmax(230px, 1.7fr) minmax(180px, 1fr) auto'
+
   return (
     <>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
@@ -105,7 +110,7 @@ export function SchemeDashboardView({ onPickMda }: { onPickMda?: () => void } = 
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(158px,1fr))', gap: 10, marginTop: 20 }}>
         {stats.map((s) => (
-          <Panel key={s.tag} pad={16} style={{ padding: '15px 16px' }}>
+          <Panel key={s.tag} pad={16}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <Icon name={s.icon} size={14} color={s.alert ? C.clay : C.ink} />
               <Mono size={9.5} color={C.faint} style={{ letterSpacing: '.1em' }}>{s.tag}</Mono>
@@ -162,64 +167,73 @@ export function SchemeDashboardView({ onPickMda }: { onPickMda?: () => void } = 
       </div>
 
       <Kicker size={9.5} style={{ marginTop: 26 }}>{t.con_sched_tag_sponsors}</Kicker>
-      <div style={{ marginTop: 9, display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {scheme.sponsors.map((d) => {
-          const skin = tone(d.exceptions.open > 0 ? 'clay' : 'green')
-          return (
-            <div
-              key={d.sponsor.id}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 13, padding: '14px 15px',
-                border: `1px solid ${skin.bc}`, borderRadius: 11, background: C.white, flexWrap: 'wrap',
-              }}
-            >
-              <div style={{ flex: 1, minWidth: 180 }}>
-                <div style={{ fontSize: 14, fontWeight: 600 }}>{d.sponsor.name}</div>
-                <div style={{ fontSize: 12, color: C.faint, marginTop: 2 }}>
-                  {d.sponsor.tag} · {fill(t.con_sch_row_members, { members: d.roster.members.toLocaleString('en-NG') })}
-                  {d.cycle
-                    ? fill(t.con_sch_row_cycle, { month: monthName(d.cycle.period), state: cycleStateWords(t, d.cycle.state) })
-                    : t.con_sched_no_cycle}
-                </div>
-              </div>
-              <div style={{ flex: 'none', textAlign: 'right' }}>
-                <div style={{ fontSize: 14, fontWeight: 700, color: skin.ic }}>
-                  {fill(t.con_sch_open, { open: String(d.exceptions.open) })}
-                </div>
-                <div style={{ fontSize: 12, color: C.mut, marginTop: 1 }}>
-                  {fill(t.con_sch_row_totals, { total: String(d.exceptions.total), amount: naira(d.cycle?.scheduledMinor ?? 0) })}
-                </div>
-              </div>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-secondary"
-                  style={{ height: 38, padding: '0 13px', gap: 6 }}
-                  onClick={() => {
-                    selectSponsor(d.sponsor.id)
-                    go('upload')
-                  }}
+      <div style={{ marginTop: 9 }}>
+        {scheme.sponsors.length > 0 && (
+          <Table>
+            <TableHead
+              template={sponsorTemplate}
+              columns={[
+                { label: t.con_sched_tag_sponsors },
+                { label: t.con_audit_hdr_exceptions },
+                { label: '' },
+              ]}
+            />
+            {scheme.sponsors.map((d) => {
+              const skin = tone(d.exceptions.open > 0 ? 'clay' : 'green')
+              return (
+                <div
+                  key={d.sponsor.id}
+                  style={{ display: 'grid', gridTemplateColumns: sponsorTemplate, borderTop: '1px solid #EFEEE8', alignItems: 'center' }}
                 >
-                  <Icon name="ph ph-upload-simple" size={14} />
-                  {t.con_sch_schedule}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-secondary"
-                  style={{ height: 38, padding: '0 13px', gap: 6 }}
-                  onClick={() => {
-                    selectSponsor(d.sponsor.id)
-                    if (onPickMda) onPickMda()
-                    else go('recon')
-                  }}
-                >
-                  <Icon name="ph ph-git-diff" size={14} />
-                  {t.con_sch_open_mda}
-                </button>
-              </div>
-            </div>
-          )
-        })}
+                  <div style={{ padding: '12px 16px' }}>
+                    <div style={{ fontSize: 14, fontWeight: 600 }}>{d.sponsor.name}</div>
+                    <div style={{ fontSize: 12, color: C.faint, marginTop: 2 }}>
+                      {d.sponsor.tag} · {fill(t.con_sch_row_members, { members: d.roster.members.toLocaleString('en-NG') })}
+                      {d.cycle
+                        ? fill(t.con_sch_row_cycle, { month: monthName(d.cycle.period), state: cycleStateWords(t, d.cycle.state) })
+                        : t.con_sched_no_cycle}
+                    </div>
+                  </div>
+                  <div style={{ padding: '12px 16px' }}>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: skin.ic }}>
+                      {fill(t.con_sch_open, { open: String(d.exceptions.open) })}
+                    </div>
+                    <div style={{ fontSize: 12, color: C.mut, marginTop: 1 }}>
+                      {fill(t.con_sch_row_totals, { total: String(d.exceptions.total), amount: naira(d.cycle?.scheduledMinor ?? 0) })}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', padding: '12px 16px', justifyContent: 'flex-end' }}>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-secondary"
+                      style={{ height: 38, padding: '0 13px', gap: 6 }}
+                      onClick={() => {
+                        selectSponsor(d.sponsor.id)
+                        go('upload')
+                      }}
+                    >
+                      <Icon name="ph ph-upload-simple" size={14} />
+                      {t.con_sch_schedule}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-secondary"
+                      style={{ height: 38, padding: '0 13px', gap: 6 }}
+                      onClick={() => {
+                        selectSponsor(d.sponsor.id)
+                        if (onPickMda) onPickMda()
+                        else go('recon')
+                      }}
+                    >
+                      <Icon name="ph ph-git-diff" size={14} />
+                      {t.con_sch_open_mda}
+                    </button>
+                  </div>
+                </div>
+              )
+            })}
+          </Table>
+        )}
         {scheme.sponsors.length === 0 && (
           <div style={{ fontSize: 13.5, color: C.mut, padding: '14px 0' }}>
             {t.con_sched_no_sponsors}

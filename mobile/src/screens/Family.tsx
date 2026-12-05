@@ -4,7 +4,7 @@ import { useLive } from '../../../src/api/live'
 import { dayFirst, titleCase } from '../../../src/api/format'
 import { C } from '../../../src/theme/tokens'
 import { fill, useT } from '../../../src/i18n'
-import { Loading, Button, Card, Kicker, Screen, Sub, Title } from '../ui'
+import { Loading, Button, Card, Kicker, Screen, Sub, Table, TableHeader, TableRow, Title } from '../ui'
 
 /**
  * Who else is on the record.
@@ -42,16 +42,17 @@ export function FamilyScreen() {
       )}
 
       <Kicker>{t.ph_family_covered_kicker}</Kicker>
-      {covered.map((person) => (
-        <Card key={person.id}>
-          <View style={s.row}>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={s.name}>{person.name}</Text>
-              <Text style={s.meta}>
-                {titleCase(person.relation)} · {t.ph_family_born} {dayFirst(person.dob)}
-              </Text>
-            </View>
-            <View style={{ alignItems: 'flex-end', gap: 8 }}>
+      {covered.length > 0 && (
+        <Table>
+          <TableHeader left={t.benes_name_label} />
+          {covered.map((person, i) => (
+            <TableRow key={person.id} last={i === covered.length - 1}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={s.name}>{person.name}</Text>
+                <Text style={s.meta}>
+                  {titleCase(person.relation)} · {t.ph_family_born} {dayFirst(person.dob)}
+                </Text>
+              </View>
               <Button
                 label={t.benes_remove}
                 kind="secondary"
@@ -59,10 +60,10 @@ export function FamilyScreen() {
                 onPress={() => remove.mutate(person.id)}
                 style={{ minHeight: 44, paddingHorizontal: 14 }}
               />
-            </View>
-          </View>
-        </Card>
-      ))}
+            </TableRow>
+          ))}
+        </Table>
+      )}
       {covered.length === 0 && <Sub>{t.ph_family_nobody}</Sub>}
 
       {remove.isSuccess && (
@@ -90,12 +91,16 @@ export function FamilyScreen() {
           {/* The rows stay. A dependant who was on the record for three years and
               then taken off is part of this member's history, and deleting the
               row would delete the reason a past benefit case was paid. */}
-          {former.map((person) => (
-            <Card key={person.id} style={{ opacity: 0.7 }}>
-              <Text style={s.name}>{person.name}</Text>
-              <Text style={s.meta}>{titleCase(person.relation)} · {t.ph_family_removed_from}</Text>
-            </Card>
-          ))}
+          <Table style={{ opacity: 0.7 }}>
+            {former.map((person, i) => (
+              <TableRow key={person.id} last={i === former.length - 1}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={s.name}>{person.name}</Text>
+                  <Text style={s.meta}>{titleCase(person.relation)} · {t.ph_family_removed_from}</Text>
+                </View>
+              </TableRow>
+            ))}
+          </Table>
         </>
       )}
 
@@ -105,7 +110,6 @@ export function FamilyScreen() {
 }
 
 const s = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   name: { fontSize: 16, fontWeight: '600', color: C.ink },
   meta: { fontSize: 13, color: C.mut, marginTop: 2 },
   ok: { color: C.gd, fontSize: 13.5, lineHeight: 20 },

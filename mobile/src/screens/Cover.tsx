@@ -4,7 +4,7 @@ import { useLive } from '../../../src/api/live'
 import { BENEFIT_LABEL_INDEX, benefitValue, naira, titleCase } from '../../../src/api/format'
 import { C } from '../../../src/theme/tokens'
 import { fill, useT } from '../../../src/i18n'
-import { Loading, Card, Kicker, RecordRow, Screen, Sub, Title } from '../ui'
+import { Loading, Kicker, RecordRow, Screen, Sub, Table, Title } from '../ui'
 
 /**
  * What this member's plan actually pays.
@@ -40,7 +40,7 @@ export function CoverScreen() {
       </Sub>
 
       <Kicker>{t.ph_cover_pays_kicker}</Kicker>
-      <Card style={{ paddingVertical: 2 }}>
+      <Table>
         {plan?.benefits.map((benefit, i) => {
           /*
            * The translated label for this benefit, by key rather than by
@@ -58,7 +58,7 @@ export function CoverScreen() {
             />
           )
         })}
-      </Card>
+      </Table>
 
       <View style={{ marginTop: 14 }}>
         <Text style={{ fontSize: 12.5, lineHeight: 19, color: C.faint }}>

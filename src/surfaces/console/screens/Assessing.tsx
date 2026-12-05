@@ -7,7 +7,7 @@ import { Pagination } from '../../../components/Pagination'
 import { Sheet } from '../../../components/Sheet'
 import { BenefitCasesByStatusChart } from '../../../components/charts'
 import { Kicker, Mono } from '../../../components/primitives'
-import { PageSub, PageTitle, Panel } from '../../../components/surface'
+import { PageSub, PageTitle, Panel, Table, TableHead } from '../../../components/surface'
 import { docName } from '../../../components/DocumentPicker'
 import { BenefitBreakdown } from '../../../components/BenefitBreakdown'
 import { C } from '../../../theme/tokens'
@@ -43,6 +43,19 @@ const SKIN = {
   clay: { fg: C.clayInk, bg: C.clayBg, bc: C.clay },
   grey: { fg: C.mut, bg: C.white, bc: C.line },
 } as const
+
+/* One shared grid for the queue table: the header row and every case row use
+   this template, so the status column lines up down the page. */
+/* The one input style (Admin.tsx `pwdInput`): the decision and payment
+   fields used to carry `className="field"`, a class with no definition
+   anywhere in the app, so they rendered as bare browser-default boxes.
+   `fontFamily: inherit` is the one addition: a bare input does not inherit
+   the page font. */
+const inputStyle = {
+  width: '100%', boxSizing: 'border-box', padding: '11px 12px',
+  border: `1.5px solid ${C.line}`, borderRadius: 10, fontSize: 15, fontFamily: 'inherit',
+} as const
+const QUEUE_TEMPLATE = 'minmax(110px, 0.8fr) minmax(220px, 1.8fr) auto 20px'
 
 /** Which benefit this case is for, in words — never the wire value. */
 export function kindLabel(t: Strings, kind: string | undefined): string {
@@ -130,7 +143,7 @@ export function ConsoleAssessing() {
           { v: toPay, k: t.con_as_approved_unpaid, tone: 'green' as const },
           { v: waiting, k: t.con_as_missing_papers, tone: 'ochre' as const },
         ].map((s) => (
-          <Panel key={s.k} pad={16} style={{ padding: '15px 16px' }}>
+          <Panel key={s.k} pad={16}>
             <div style={{ fontSize: 24, fontWeight: 700, letterSpacing: '-.03em', color: SKIN[s.tone].fg }}>
               {s.v}
             </div>
@@ -146,21 +159,34 @@ export function ConsoleAssessing() {
       </div>
 
       <Kicker size={9.5} style={{ marginTop: 24 }}>{t.con_as_queue}</Kicker>
-      <div style={{ marginTop: 9, display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {pagedCases.map((benefitCase) => (
-          <QueueRow
-            key={benefitCase.ref}
-            benefitCase={benefitCase}
-            open={openRef === benefitCase.ref}
-            onToggle={() => setOpenRef(openRef === benefitCase.ref ? null : benefitCase.ref)}
-          />
-        ))}
-        {queue.cases.length === 0 && (
-          <div style={{ fontSize: 13.5, color: C.mut, padding: '14px 0' }}>
-            {t.con_as_nothing_waiting}
-          </div>
-        )}
-      </div>
+      {pagedCases.length > 0 && (
+        <div style={{ marginTop: 9 }}>
+          <Table>
+            <TableHead
+              template={QUEUE_TEMPLATE}
+              columns={[
+                { label: t.con_audit_hdr_case },
+                { label: t.mw_person_header },
+                { label: t.mw_status_header },
+                { label: '' },
+              ]}
+            />
+            {pagedCases.map((benefitCase) => (
+              <QueueRow
+                key={benefitCase.ref}
+                benefitCase={benefitCase}
+                open={openRef === benefitCase.ref}
+                onToggle={() => setOpenRef(openRef === benefitCase.ref ? null : benefitCase.ref)}
+              />
+            ))}
+          </Table>
+        </div>
+      )}
+      {queue.cases.length === 0 && (
+        <div style={{ fontSize: 13.5, color: C.mut, padding: '14px 0' }}>
+          {t.con_as_nothing_waiting}
+        </div>
+      )}
 
       {queue.cases.length > pageSize && (
         <Pagination page={safePage} pageSize={pageSize} total={queue.cases.length} noun="cases" onPageChange={setPage} />
@@ -205,16 +231,16 @@ function QueueRow({
       onClick={onToggle}
       aria-expanded={open}
       style={{
-        width: '100%', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap',
-        padding: 15,
-        border: open ? `1.5px solid ${C.g}` : `1px solid ${skin.bc}`,
-        borderRadius: 11,
+        display: 'grid', gridTemplateColumns: QUEUE_TEMPLATE, alignItems: 'center',
+        width: '100%', padding: 0, border: 0, borderTop: '1px solid #EFEEE8',
         background: open ? C.gTint : C.white,
-        cursor: 'pointer', textAlign: 'left',
+        cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit',
       }}
     >
-      <Mono size={11.5} color={C.faint} style={{ minWidth: 110 }}>{benefitCase.ref}</Mono>
-      <span style={{ flex: 1, minWidth: 150 }}>
+      <span style={{ padding: '12px 16px' }}>
+        <Mono size={11.5} color={C.faint}>{benefitCase.ref}</Mono>
+      </span>
+      <span style={{ padding: '12px 16px', minWidth: 0 }}>
         <span style={{ display: 'block', fontSize: 14, fontWeight: 600 }}>
           {caseMemberName(t, benefitCase.kind, benefitCase.memberName)}
         </span>
@@ -226,15 +252,20 @@ function QueueRow({
           {benefitCase.outstandingDocs > 0 && ` · ${fill(t.con_as_papers, { n: String(benefitCase.outstandingDocs), s: benefitCase.outstandingDocs > 1 ? 's' : '' })}`}
         </span>
       </span>
-      <span
-        style={{
-          flex: 'none', fontSize: 12.5, fontWeight: 600, color: skin.fg,
-          background: skin.bg, border: `1px solid ${skin.bc}`, borderRadius: 99, padding: '4px 11px',
-        }}
-      >
-        {look.label}
+      <span style={{ padding: '12px 16px' }}>
+        <span
+          style={{
+            display: 'inline-block', fontSize: 12.5, fontWeight: 600, color: skin.fg,
+            background: skin.bg, border: `1px solid ${skin.bc}`, borderRadius: 99, padding: '4px 11px',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {look.label}
+        </span>
       </span>
-      <Icon name="ph ph-caret-right" size={15} color={C.faint} />
+      <span style={{ padding: '12px 16px 12px 0' }}>
+        <Icon name="ph ph-caret-right" size={15} color={C.faint} />
+      </span>
     </button>
   )
 }
@@ -429,11 +460,10 @@ function BenefitCaseDetail({
                     {t.con_as_why}
                   </span>
                   <input
-                    className="field"
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
                     placeholder={t.con_as_why_ph}
-                    style={{ width: '100%' }}
+                    style={inputStyle}
                   />
                 </label>
                 <label style={{ flex: '0 1 180px' }}>
@@ -441,12 +471,11 @@ function BenefitCaseDetail({
                     {t.con_as_amount}
                   </span>
                   <input
-                    className="field"
                     inputMode="decimal"
                     value={amount}
                     onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))}
                     placeholder={payableMinor != null ? String(Math.round(payableMinor / 100)) : '5000000'}
-                    style={{ width: '100%' }}
+                    style={inputStyle}
                   />
                 </label>
               </div>
@@ -525,12 +554,11 @@ function BenefitCaseDetail({
                 <label style={{ flex: '0 1 140px' }}>
                   <span style={{ display: 'block', fontSize: 12, color: C.mut, marginBottom: 4 }}>{t.con_as_bank_code}</span>
                   <input
-                    className="field"
                     inputMode="numeric"
                     value={bankCode}
                     onChange={(e) => setBankCode(e.target.value.replace(/\D/g, '').slice(0, 3))}
                     placeholder="058"
-                    style={{ width: '100%' }}
+                    style={inputStyle}
                   />
                 </label>
                 <label style={{ flex: '0 1 200px' }}>
@@ -538,12 +566,11 @@ function BenefitCaseDetail({
                     {t.con_as_account}
                   </span>
                   <input
-                    className="field"
                     inputMode="numeric"
                     value={account}
                     onChange={(e) => setAccount(e.target.value.replace(/\D/g, '').slice(0, 10))}
                     placeholder="0123456789"
-                    style={{ width: '100%' }}
+                    style={inputStyle}
                   />
                 </label>
                 <button
@@ -601,12 +628,7 @@ function AmountBreakdown({ benefitCase }: { benefitCase: BenefitCase }) {
   const isDisability = benefitCase.kind === 'disability'
   const pct = isDisability ? disabilityPct(benefitCase.disabilitySubtype) : null
   return (
-    <div
-      style={{
-        marginTop: 10, padding: '12px 14px',
-        border: `1px solid ${C.line}`, borderRadius: 10, background: C.white,
-      }}
-    >
+    <Panel pad={14} style={{ marginTop: 10 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 13 }}>
         <span style={{ color: C.mut }}>
           {kindLabel(t, benefitCase.kind)} · {t.con_ben2_amount}
@@ -644,7 +666,7 @@ function AmountBreakdown({ benefitCase }: { benefitCase: BenefitCase }) {
       <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 8 }}>
         {t.con_ben2_amount_note}
       </div>
-    </div>
+    </Panel>
   )
 }
 

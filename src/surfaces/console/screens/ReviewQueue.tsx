@@ -10,6 +10,14 @@ import { useJoiningReviews, useResolveReview } from '../../../api/queries'
 import { NotLive, dayFirst, titleCase, useLive } from '../../../api/live'
 import { fill, useT, type Strings } from '../../../i18n'
 
+/* The one input style (Admin.tsx `pwdInput`): the decision-reason box uses
+   it. `fontFamily: inherit` is the one addition: a bare textarea does not
+   inherit the page font. */
+const inputStyle = {
+  width: '100%', boxSizing: 'border-box', padding: '11px 12px',
+  border: `1.5px solid ${C.line}`, borderRadius: 10, fontSize: 15, fontFamily: 'inherit',
+} as const
+
 /**
  * Why the case is waiting, in words an officer can act on.
  *
@@ -259,12 +267,7 @@ export function ConsoleReviewQueue() {
                     onChange={(e) => setNote(e.target.value)}
                     placeholder={t.con_rev_reason_ph}
                     rows={3}
-                    style={{
-                      width: '100%', boxSizing: 'border-box', padding: '12px 13px',
-                      border: `1px solid ${C.line3}`, borderRadius: 9, background: '#FDFDFB',
-                      fontSize: 14, color: C.ink, outline: 'none', fontFamily: 'inherit',
-                      resize: 'vertical',
-                    }}
+                    style={{ ...inputStyle, color: C.ink, outline: 'none', resize: 'vertical' }}
                   />
                   <span style={{ fontSize: 11.5, lineHeight: 1.45, color: C.faint }}>
                     {t.con_rev_reason_note}

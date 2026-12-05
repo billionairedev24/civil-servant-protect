@@ -5,8 +5,7 @@ import { useLive } from '../../../src/api/live'
 import { dayFirst, naira, periodLabel, titleCase } from '../../../src/api/format'
 import { C } from '../../../src/theme/tokens'
 import { fill, useT, type Strings } from '../../../src/i18n'
-import { Loading, Card, Kicker, Screen, Sub, Title } from '../ui'
-import type { LedgerRow } from '../../../src/api/types'
+import { Loading, Card, Kicker, Screen, Sub, Table, TableHeader, TableRow, Title } from '../ui'
 
 /**
  * Every naira, and what happened to it.
@@ -57,7 +56,9 @@ export function ContributionsScreen() {
 
       {mandate && (
         <Card style={{ marginTop: 14 }}>
-          <Kicker>{t.ph_contrib_mandate_kicker}</Kicker>
+          {/* A Kicker inside a card takes no top margin: its 22px is the gap
+              between sections, not the gap from a card's own edge. */}
+          <Kicker style={{ marginTop: 0 }}>{t.ph_contrib_mandate_kicker}</Kicker>
           <Text style={{ fontSize: 15, fontWeight: '700', color: C.ink, marginTop: 6 }}>
             {mandateStatus(t)[mandate.status] ?? titleCase(mandate.status)} · {naira(mandate.contributionMinor)} {t.mw_a_month}
           </Text>
@@ -73,14 +74,43 @@ export function ContributionsScreen() {
       )}
 
       <Kicker>{t.ph_contrib_months_kicker}</Kicker>
-      <Card style={{ paddingVertical: 4 }}>
-        {ledger.rows.map((row, i) => (
-          <Row key={`${row.period}-${i}`} row={row} last={i === ledger.rows.length - 1} />
-        ))}
+      <Table>
+        <TableHeader left={t.ph_table_month} right={t.mw_ben2_amount_label} />
+        {ledger.rows.map((row, i) => {
+          /* One month. The state is the loudest thing on it after the amount. */
+          const look = {
+            confirmed: { label: t.ph_contrib_state_received, color: C.g },
+            expected: { label: t.ph_contrib_state_expected, color: C.ochre },
+            failed: { label: t.ph_contrib_state_failed, color: C.clay },
+            reversed: { label: t.ph_contrib_state_reversed, color: C.clay },
+          }[row.status]
+          const source = row.source === 'reversal' ? t.ph_contrib_src_reversal : t.ph_contrib_src_payroll
+          return (
+            <TableRow key={`${row.period}-${i}`} last={i === ledger.rows.length - 1}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={s.period}>{periodLabel(row.period)}</Text>
+                <Text style={s.meta}>
+                  {source}
+                  {row.receivedAt ? ` · ${dayFirst(row.receivedAt)}` : ''}
+                  {row.railRef ? ` · ${row.railRef}` : ''}
+                </Text>
+              </View>
+              <View style={{ alignItems: 'flex-end' }}>
+                {/* A reversal is shown as a negative rather than as a positive with a
+                    label. A member scanning this column is reading signs, not words. */}
+                <Text style={[s.amount, { color: look.color }]}>
+                  {row.status === 'reversed' ? '−' : ''}
+                  {naira(row.amountMinor)}
+                </Text>
+                <Text style={[s.status, { color: look.color }]}>{look.label}</Text>
+              </View>
+            </TableRow>
+          )
+        })}
         {ledger.rows.length === 0 && (
           <Text style={s.empty}>{t.ph_contrib_empty}</Text>
         )}
-      </Card>
+      </Table>
     </Screen>
   )
 }
@@ -94,44 +124,7 @@ function mandateStatus(t: Strings): Record<string, string> {
   }
 }
 
-/** One month. The state is the loudest thing on it after the amount. */
-function Row({ row, last }: { row: LedgerRow; last: boolean }) {
-  const t = useT()
-  const look = {
-    confirmed: { label: t.ph_contrib_state_received, color: C.g },
-    expected: { label: t.ph_contrib_state_expected, color: C.ochre },
-    failed: { label: t.ph_contrib_state_failed, color: C.clay },
-    reversed: { label: t.ph_contrib_state_reversed, color: C.clay },
-  }[row.status]
-  const source = row.source === 'reversal' ? t.ph_contrib_src_reversal : t.ph_contrib_src_payroll
-  return (
-    <View style={[s.row, last && { borderBottomWidth: 0 }]}>
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={s.period}>{periodLabel(row.period)}</Text>
-        <Text style={s.meta}>
-          {source}
-          {row.receivedAt ? ` · ${dayFirst(row.receivedAt)}` : ''}
-          {row.railRef ? ` · ${row.railRef}` : ''}
-        </Text>
-      </View>
-      <View style={{ alignItems: 'flex-end' }}>
-        {/* A reversal is shown as a negative rather than as a positive with a
-            label. A member scanning this column is reading signs, not words. */}
-        <Text style={[s.amount, { color: look.color }]}>
-          {row.status === 'reversed' ? '−' : ''}
-          {naira(row.amountMinor)}
-        </Text>
-        <Text style={[s.status, { color: look.color }]}>{look.label}</Text>
-      </View>
-    </View>
-  )
-}
-
 const s = StyleSheet.create({
-  row: {
-    flexDirection: 'row', alignItems: 'center', gap: 12,
-    paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#EFEEE8',
-  },
   period: { fontSize: 15, fontWeight: '600', color: C.ink },
   meta: { fontSize: 12.5, color: C.faint, marginTop: 2 },
   amount: { fontSize: 15.5, fontWeight: '700' },

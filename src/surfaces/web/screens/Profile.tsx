@@ -72,7 +72,7 @@ export function WebProfile() {
 
       <div className="cards" style={{ marginTop: 18 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <Panel>
+          <Panel pad={16}>
             <Kicker size={9.5}>{t.mw_payroll_record}</Kicker>
             <div style={{ marginTop: 9 }}>
               {record.map(([k, v]) => (
@@ -102,7 +102,7 @@ export function WebProfile() {
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <Panel>
+          <Panel pad={16}>
             <Kicker size={9.5}>{t.language}</Kicker>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
               {LANGS.map(([code, name]) => {
@@ -135,7 +135,7 @@ export function WebProfile() {
 
       {/* Neither surface replaces the other, and both say so in place. */}
       <div className="cards" style={{ marginTop: 14 }}>
-        <Panel>
+        <Panel pad={16}>
           <Kicker size={9.5} color={C.g}>{t.mw_only_on_web}</Kicker>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 9, marginTop: 10 }}>
             {WEB_ONLY.map((w) => (
@@ -144,7 +144,7 @@ export function WebProfile() {
           </div>
         </Panel>
 
-        <Panel dashed>
+        <Panel pad={16} dashed>
           <Kicker size={9.5}>{t.mw_only_on_phone}</Kicker>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 9, marginTop: 10 }}>
             {PHONE_ONLY.map((p) => (
@@ -217,7 +217,7 @@ function MyConsentPanel({
 }) {
   const { t } = useWeb()
   return (
-    <Panel>
+    <Panel pad={16}>
       <Kicker size={9.5}>{t.mw_my_consent}</Kicker>
       {joiningId === null ? (
         <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 9 }}>

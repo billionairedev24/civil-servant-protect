@@ -6,6 +6,7 @@ import { C } from '../../../theme/tokens'
 import { Icon } from '../../../components/Icon'
 import { Spinner } from '../../../components/Spinner'
 import { Mono } from '../../../components/primitives'
+import { Panel } from '../../../components/surface'
 import { fill, useT, type Strings } from '../../../i18n'
 
 /**
@@ -170,26 +171,16 @@ function ConsoleOutboxScreen() {
       )}
 
       {failed && (
-        <div
-          style={{
-            marginTop: 24, padding: 18, borderRadius: 12, background: C.white,
-            border: `1px solid ${C.line}`,
-          }}
-        >
+        <Panel pad={18} style={{ marginTop: 24 }}>
           <div style={{ fontSize: 15, fontWeight: 700 }}>{t.con_out_unavailable}</div>
           <p style={{ fontSize: 13.5, lineHeight: 1.55, color: C.mut, margin: '8px 0 0' }}>
             {t.con_out_unavailable_body}
           </p>
-        </div>
+        </Panel>
       )}
 
       {!outbox.isPending && !failed && messages.length === 0 && (
-        <div
-          style={{
-            marginTop: 24, padding: 18, borderRadius: 12, background: C.white,
-            border: `1px solid ${C.line}`,
-          }}
-        >
+        <Panel pad={18} style={{ marginTop: 24 }}>
           <div style={{ fontSize: 15, fontWeight: 700 }}>{t.con_out_nothing}</div>
           <p style={{ fontSize: 13.5, lineHeight: 1.55, color: C.mut, margin: '8px 0 0' }}>
             {filter === 'all'
@@ -198,7 +189,7 @@ function ConsoleOutboxScreen() {
                 ? t.con_out_nothing_email
                 : t.con_out_nothing_sms}
           </p>
-        </div>
+        </Panel>
       )}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 16 }}>

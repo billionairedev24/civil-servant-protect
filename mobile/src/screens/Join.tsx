@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { StyleSheet, Text, TextInput, View } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
 import { useAuth } from '../../../src/api/auth'
 import { useApi } from '../../../src/api/provider'
 import { otpCodeFromOutbox, useDemoOutbox } from '../../../src/api/queries'
@@ -10,8 +10,8 @@ import { forgetJoining, readJoining, rememberJoining } from '../storage'
 import { dayFirst, naira, titleCase } from '../../../src/api/format'
 import type { ConsentPreview, Enrolled, JoiningResolved, Tier } from '../../../src/api/types'
 import { C } from '../../../src/theme/tokens'
-import { LANGS, fill, reviewReasonText, useT, type Lang } from '../../../src/i18n'
-import { Button, Card, Kicker, Pick, Screen, Sub, Title } from '../ui'
+import { fill, reviewReasonText, useT, type Lang } from '../../../src/i18n'
+import { Button, Card, FieldLabel, Input, Kicker, LangPicker, Pick, Screen, Sub, Title } from '../ui'
 
 type JoinStep = 'identify' | 'resolve' | 'code' | 'consent' | 'done'
 
@@ -227,22 +227,7 @@ export function JoinScreen({
       */}
       <View style={{ marginTop: 16 }}>
         <Kicker>{t.ph_join_choose_language}</Kicker>
-        <View style={s.langs}>
-          {LANGS.map(([code, name]) => {
-            const on = lang === code
-            return (
-              <Text
-                key={code}
-                accessibilityRole="button"
-                accessibilityState={{ selected: on }}
-                onPress={() => setLang(code as Lang)}
-                style={[s.lang, on && { borderColor: C.g, backgroundColor: C.gTint, color: C.gd }]}
-              >
-                {name}
-              </Text>
-            )
-          })}
-        </View>
+        <LangPicker lang={lang} setLang={setLang} />
       </View>
 
       {step === 'identify' && (
@@ -251,9 +236,8 @@ export function JoinScreen({
             {t.ph_join_find_sub}
           </Sub>
           <Card style={{ marginTop: 20 }}>
-            <Text style={s.label}>{t.ph_join_id_placeholder}</Text>
-            <TextInput
-              style={s.input}
+            <FieldLabel>{t.ph_join_id_placeholder}</FieldLabel>
+            <Input
               value={identifier}
               onChangeText={(v) => {
                 setIdentifier(v)
@@ -347,9 +331,9 @@ export function JoinScreen({
             {fill(t.ph_join_code_sent, { phone: resolved.maskedPhone ?? t.ph_join_no_number })}.
           </Sub>
           <Card style={{ marginTop: 20 }}>
-            <Text style={s.label}>{t.ph_join_code_label}</Text>
-            <TextInput
-              style={[s.input, s.codeInput]}
+            <FieldLabel>{t.ph_join_code_label}</FieldLabel>
+            <Input
+              style={s.codeInput}
               value={code}
               onChangeText={(v) => {
                 setCode(v.replace(/\D/g, '').slice(0, 6))
@@ -461,7 +445,7 @@ export function JoinScreen({
             <Text style={{ fontSize: 14, lineHeight: 20, color: C.mut, marginTop: 4 }}>
               {fill(t.ph_join_enrolled_from, { date: dayFirst(enrolled.memberSince) })}
             </Text>
-            <Text style={[s.label, { marginTop: 14 }]}>{t.your_id}</Text>
+            <FieldLabel style={{ marginTop: 14 }}>{t.your_id}</FieldLabel>
             <Text style={{ fontSize: 19, fontWeight: '600', color: C.ink }}>{enrolled.cspId}</Text>
           </Card>
           {!enrolled.beneficiariesNamed && (
@@ -489,19 +473,7 @@ const s = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', marginTop: 40,
   },
   markText: { color: C.surface, fontSize: 18, fontWeight: '700', letterSpacing: 0.5 },
-  label: { fontSize: 12, color: C.mut, marginBottom: 6 },
-  langs: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
-  lang: {
-    minHeight: 44, paddingHorizontal: 16, paddingVertical: 11,
-    borderWidth: 1.5, borderColor: C.line3, borderRadius: 10,
-    backgroundColor: C.white, color: C.ink, fontSize: 15, fontWeight: '600',
-    overflow: 'hidden',
-  },
-  input: {
-    fontSize: 19, color: C.ink, paddingVertical: 10, paddingHorizontal: 12,
-    borderWidth: 1, borderColor: C.line3, borderRadius: 9, backgroundColor: C.surface,
-    minHeight: 52,
-  },
+  // Only what differs from the shared input: the code's wide, centred figures.
   codeInput: { fontSize: 26, letterSpacing: 8, textAlign: 'center' },
   note: { fontSize: 12.5, lineHeight: 19, color: C.faint, marginTop: 8 },
 })

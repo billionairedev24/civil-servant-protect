@@ -5,7 +5,7 @@ import { dayFirst, naira } from '../../../src/api/format'
 import { docName } from '../../../src/components/docs'
 import { C } from '../../../src/theme/tokens'
 import { benefitKindName, fill, useT } from '../../../src/i18n'
-import { Loading, Card, Kicker, Screen, Sub, Title } from '../ui'
+import { Loading, Card, Kicker, Screen, Sub, Table, TableHeader, TableRow, Title } from '../ui'
 
 /**
  * Where a benefit case has got to.
@@ -83,16 +83,19 @@ export function BenefitCaseTrackScreen() {
       </View>
 
       <Kicker>{t.ph_track_papers_kicker}</Kicker>
-      <Card style={{ paddingVertical: 4 }}>
-        {benefitCase.documents.map((doc) => (
-          <View key={doc.key} style={s.docRow}>
-            <Text style={s.docName}>{docName(doc.key, t)}</Text>
+      <Table>
+        <TableHeader left={t.ph_table_paper} right={t.ph_table_status} />
+        {benefitCase.documents.map((doc, i) => (
+          <TableRow key={doc.key} last={i === benefitCase.documents.length - 1}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={s.docName}>{docName(doc.key, t)}</Text>
+            </View>
             <Text style={[s.docState, { color: doc.state === 'received' ? C.g : C.ochre }]}>
               {doc.state === 'received' ? t.ph_track_doc_received : t.ph_track_doc_waiting}
             </Text>
-          </View>
+          </TableRow>
         ))}
-      </Card>
+      </Table>
 
       <Sub>{t.audit_note}</Sub>
     </Screen>
@@ -112,10 +115,6 @@ const s = StyleSheet.create({
   },
   stageTitle: { fontSize: 15.5, fontWeight: '600', color: C.ink },
   stageWhen: { fontSize: 12.5, lineHeight: 18, color: C.faint, marginTop: 2 },
-  docRow: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    gap: 12, paddingVertical: 9,
-  },
-  docName: { fontSize: 14, color: C.ink, flexShrink: 1 },
+  docName: { fontSize: 14, color: C.ink },
   docState: { fontSize: 10.5, fontWeight: '700', letterSpacing: 0.8 },
 })

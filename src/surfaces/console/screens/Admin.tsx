@@ -10,7 +10,7 @@ import {
   MonthlyContributionsChart,
 } from '../../../components/charts'
 import { Kicker, Mono } from '../../../components/primitives'
-import { PageSub, PageTitle, Panel } from '../../../components/surface'
+import { PageSub, PageTitle, Panel, Table, TableHead } from '../../../components/surface'
 import { C } from '../../../theme/tokens'
 import { reports, tone } from '../data'
 import { useConsole } from '../state'
@@ -1179,15 +1179,7 @@ export function ConsoleReports() {
                   setPreset('custom')
                   setFromMonth(e.target.value)
                 }}
-                style={{
-                  height: 36,
-                  padding: '0 10px',
-                  borderRadius: 8,
-                  border: `1px solid ${C.line3}`,
-                  background: C.white,
-                  fontSize: 12.5,
-                  color: C.ink,
-                }}
+                style={{ ...pwdInput, width: 'auto', color: C.ink }}
               />
             </div>
 
@@ -1204,15 +1196,7 @@ export function ConsoleReports() {
                   setPreset('custom')
                   setToMonth(e.target.value)
                 }}
-                style={{
-                  height: 36,
-                  padding: '0 10px',
-                  borderRadius: 8,
-                  border: `1px solid ${C.line3}`,
-                  background: C.white,
-                  fontSize: 12.5,
-                  color: C.ink,
-                }}
+                style={{ ...pwdInput, width: 'auto', color: C.ink }}
               />
             </div>
 
@@ -1355,6 +1339,10 @@ export function ConsoleStuckCalls() {
   const { data, failed } = useLive(useStuckIntegrationCalls())
   const isOps = session?.role === 'csp_admin'
 
+  /* One shared grid for the stuck-calls table: the header row and every call
+     row use this template, so the state badge lines up down the page. */
+  const stuckTemplate = 'minmax(280px, 1fr) auto'
+
   if (!isOps) {
     return (
       <>
@@ -1362,17 +1350,15 @@ export function ConsoleStuckCalls() {
         <PageSub style={{ lineHeight: 1.55, maxWidth: 660 }}>
           {t.con_adm_stuck_sub}
         </PageSub>
-        <div
-          style={{
-            display: 'flex', alignItems: 'flex-start', gap: 9, marginTop: 16, padding: '14px 15px',
-            border: `1px solid ${C.line}`, borderRadius: 12, background: C.white, maxWidth: 660,
-          }}
+        <Panel
+          pad={15}
+          style={{ marginTop: 16, maxWidth: 660, display: 'flex', alignItems: 'flex-start', gap: 9 }}
         >
           <Icon name="ph-fill ph-info" size={16} color={C.mut} style={{ marginTop: 1 }} />
           <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut }}>
             {t.con_adm_stuck_ops_only}
           </div>
-        </div>
+        </Panel>
       </>
     )
   }
@@ -1393,69 +1379,77 @@ export function ConsoleStuckCalls() {
         {t.con_adm_stuck_sub_ops}
       </PageSub>
 
-      <div
-        style={{
-          display: 'flex', alignItems: 'flex-start', gap: 9, marginTop: 16, padding: '14px 15px',
-          border: `1px solid ${C.gBorder}`, borderRadius: 12, background: C.gTint, maxWidth: 680,
-        }}
+      <Panel
+        pad={15}
+        style={{ marginTop: 16, maxWidth: 680, border: `1px solid ${C.gBorder}`, background: C.gTint, display: 'flex', alignItems: 'flex-start', gap: 9 }}
       >
         <Icon name="ph-fill ph-info" size={16} color={C.g} style={{ marginTop: 1 }} />
         <div style={{ fontSize: 13, lineHeight: 1.55, color: C.gd }}>
           {t.con_adm_stuck_readonly}
         </div>
-      </div>
+      </Panel>
 
       {failed && <NotLive what={t.sh_notlive_what_list} />}
 
       <Kicker size={9.5} style={{ marginTop: 24 }}>
         {data.calls.length > 0 ? fill(t.con_adm_stuck_count, { n: String(data.calls.length) }) : t.con_adm_nothing_stuck}
       </Kicker>
-      <div style={{ marginTop: 9, display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {data.calls.map((call) => {
-          const isFailed = call.state === 'failed'
-          return (
-            <div
-              key={call.id}
-              style={{ padding: 15, border: `1px solid ${isFailed ? C.clay : C.ochreBorder}`, borderRadius: 11, background: C.white }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                <span style={{ flex: 1, minWidth: 180 }}>
-                  <span style={{ display: 'block', fontSize: 14, fontWeight: 600 }}>
-                    {call.system} · {call.operation}
-                  </span>
-                  <span style={{ display: 'block', fontSize: 12, color: C.faint, marginTop: 1 }}>
-                    <Mono size={11.5} color={C.faint}>{call.subject}</Mono>
-                    {' '}· {fill(t.con_adm_started, { date: dayFirst(call.startedAt) })}
-                    {ageOf(t, call.startedAt) ? ` (${ageOf(t, call.startedAt)})` : ''}
-                    {' '}· {fill(t.con_adm_attempt, { n: String(call.attempt) })}
-                  </span>
-                </span>
-                <span
-                  style={{
-                    flex: 'none', fontSize: 12.5, fontWeight: 600,
-                    color: isFailed ? C.clayInk : C.ochreInk,
-                    background: isFailed ? C.clayBg : C.ochreBg,
-                    border: `1px solid ${isFailed ? C.clay : C.ochreBorder}`,
-                    borderRadius: 99, padding: '4px 11px',
-                  }}
-                >
-                  {isFailed ? t.con_adm_failed : t.con_adm_stuck_trying}
-                </span>
-              </div>
-              {call.error && (
-                <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.mut, marginTop: 9, wordBreak: 'break-word' }}>
-                  {call.error}
+      {data.calls.length > 0 && (
+        <div style={{ marginTop: 9 }}>
+          <Table>
+            <TableHead
+              template={stuckTemplate}
+              columns={[
+                { label: t.con_audit_hdr_call },
+                { label: t.mw_status_header },
+              ]}
+            />
+            {data.calls.map((call) => {
+              const isFailed = call.state === 'failed'
+              return (
+                <div key={call.id} style={{ borderTop: '1px solid #EFEEE8' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: stuckTemplate, alignItems: 'center' }}>
+                    <div style={{ padding: '12px 16px' }}>
+                      <div style={{ fontSize: 14, fontWeight: 600 }}>
+                        {call.system} · {call.operation}
+                      </div>
+                      <div style={{ fontSize: 12, color: C.faint, marginTop: 1 }}>
+                        <Mono size={11.5} color={C.faint}>{call.subject}</Mono>
+                        {' '}· {fill(t.con_adm_started, { date: dayFirst(call.startedAt) })}
+                        {ageOf(t, call.startedAt) ? ` (${ageOf(t, call.startedAt)})` : ''}
+                        {' '}· {fill(t.con_adm_attempt, { n: String(call.attempt) })}
+                      </div>
+                    </div>
+                    <div style={{ padding: '12px 16px' }}>
+                      <span
+                        style={{
+                          display: 'inline-block', fontSize: 12.5, fontWeight: 600,
+                          color: isFailed ? C.clayInk : C.ochreInk,
+                          background: isFailed ? C.clayBg : C.ochreBg,
+                          border: `1px solid ${isFailed ? C.clay : C.ochreBorder}`,
+                          borderRadius: 99, padding: '4px 11px', whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {isFailed ? t.con_adm_failed : t.con_adm_stuck_trying}
+                      </span>
+                    </div>
+                  </div>
+                  {call.error && (
+                    <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.mut, padding: '0 16px 12px', wordBreak: 'break-word' }}>
+                      {call.error}
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-          )
-        })}
-        {data.calls.length === 0 && (
-          <div style={{ fontSize: 13.5, color: C.mut, padding: '14px 0' }}>
-            {t.con_adm_nothing_stuck_body}
-          </div>
-        )}
-      </div>
+              )
+            })}
+          </Table>
+        </div>
+      )}
+      {data.calls.length === 0 && (
+        <div style={{ fontSize: 13.5, color: C.mut, padding: '14px 0' }}>
+          {t.con_adm_nothing_stuck_body}
+        </div>
+      )}
     </>
   )
 }

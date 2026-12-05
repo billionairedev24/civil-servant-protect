@@ -13,6 +13,7 @@ import { C } from '../../../theme/tokens'
 import { Screen } from '../Screen'
 import { usePhone } from '../state'
 import { TierList } from './Tiers'
+import { Table, TableHead } from '../../../components/surface'
 
 /** Digital CSP-ID. Saved on the handset and openable with no network — the
     whole point of it is that it works when nothing else does. */
@@ -193,37 +194,48 @@ export function BenefitsScreen() {
    */
   const plan = schedule.tiers[tier] ?? schedule.tiers[1] ?? schedule.tiers[0]
 
+  const template = '1fr auto'
+
   return (
     <Screen scroll>
       <ScreenTitle style={{ paddingTop: 12 }}>{t.cover_title}</ScreenTitle>
       <Sub>{t.cover_sub}</Sub>
       {failed && <NotLive what={t.sh_notlive_what_schedule} />}
 
+      {/* One shared grid for the header and every benefit row, so the figures
+          line up — the same table the web app shows in four columns, one tier
+          at a time here. */}
       <div style={{ marginTop: 14 }}>
-        {plan?.benefits.map((benefit) => (
-          <div
-            key={benefit.key}
-            style={{
-              display: 'flex', justifyContent: 'space-between', alignItems: 'baseline',
-              gap: 14, padding: '14px 0', borderBottom: `1px solid ${C.line5}`,
-            }}
-          >
-            <div style={{ fontSize: 15, fontWeight: 500 }}>
-              {t.sched[BENEFIT_LABEL_INDEX[benefit.key]] ?? t.sh_unknown_benefit}
-            </div>
+        <Table minWidth={320}>
+          <TableHead
+            template={template}
+            columns={[
+              { label: t.mw_benefit_header },
+              { label: t.mw_amount_header, align: 'right' },
+            ]}
+          />
+          {plan?.benefits.map((benefit) => (
             <div
-              style={{
-                fontSize: 15.5, fontWeight: 700, whiteSpace: 'nowrap',
-                // A benefit this tier does not include is grey and "—", not a
-                // green figure. It is the difference between a promise to pay
-                // nothing and no promise at all.
-                color: benefit.valueMinor == null ? C.faint : C.g,
-              }}
+              key={benefit.key}
+              style={{ display: 'grid', gridTemplateColumns: template, borderTop: '1px solid #EFEEE8', alignItems: 'center' }}
             >
-              {benefitValue(benefit.valueMinor)}
+              <div style={{ padding: '13px 16px', fontSize: 15, fontWeight: 500 }}>
+                {t.sched[BENEFIT_LABEL_INDEX[benefit.key]] ?? t.sh_unknown_benefit}
+              </div>
+              <div
+                style={{
+                  padding: '13px 16px', fontSize: 15.5, fontWeight: 700, whiteSpace: 'nowrap', textAlign: 'right',
+                  // A benefit this tier does not include is grey and "—", not a
+                  // green figure. It is the difference between a promise to pay
+                  // nothing and no promise at all.
+                  color: benefit.valueMinor == null ? C.faint : C.g,
+                }}
+              >
+                {benefitValue(benefit.valueMinor)}
+              </div>
             </div>
-          </div>
-        ))}
+          ))}
+        </Table>
       </div>
 
       <div style={{ marginTop: 26 }}>

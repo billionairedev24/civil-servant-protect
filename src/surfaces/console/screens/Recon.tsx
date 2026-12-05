@@ -8,7 +8,7 @@ import { Pagination } from '../../../components/Pagination'
 import { Sheet } from '../../../components/Sheet'
 import { ExceptionsByKindChart } from '../../../components/charts'
 import { Kicker, Mono } from '../../../components/primitives'
-import { PageSub, PageTitle, Panel } from '../../../components/surface'
+import { PageSub, PageTitle, Panel, Table, TableHead } from '../../../components/surface'
 import { C } from '../../../theme/tokens'
 import { tone } from '../data'
 import { useConsole } from '../state'
@@ -58,6 +58,18 @@ function ExceptionMemberIdentity({ sponsorId, memberId }: { sponsorId: string; m
 
 /** The four the server accepts — see the `exception_action` enum. */
 type ExceptionAction = 'match' | 'waive' | 'chase' | 'remove'
+
+/* One shared grid for the exceptions table: the header row and every row
+   use this template, so the kind, detail and amount columns line up down
+   the page instead of drifting with each row's name. */
+/* The one input style (Admin.tsx `pwdInput`): every text input on this screen
+   uses it. `fontFamily: inherit` is the one addition: a bare input does not
+   inherit the page font. */
+const inputStyle = {
+  width: '100%', boxSizing: 'border-box', padding: '11px 12px',
+  border: `1.5px solid ${C.line}`, borderRadius: 10, fontSize: 15, fontFamily: 'inherit',
+} as const
+const EXCEPTION_TEMPLATE = '28px minmax(190px, 1.7fr) minmax(170px, 1.2fr) minmax(90px, 0.7fr) 20px'
 
 /**
  * Which option is the obvious answer for a kind of exception.
@@ -361,10 +373,7 @@ export function ConsoleRecon() {
             id="recon-cycle"
             value={effectiveCycleId}
             onChange={(e) => setPickedCycleId(e.target.value || null)}
-            style={{
-              padding: '9px 12px', border: `1px solid ${C.line3}`, borderRadius: 9,
-              background: C.white, fontSize: 13.5, color: C.ink, fontFamily: 'inherit',
-            }}
+            style={inputStyle}
           >
             {cycleList.cycles.map((c) => (
               <option key={c.cycleId} value={c.cycleId}>
@@ -449,47 +458,63 @@ export function ConsoleRecon() {
         <ExceptionsByKindChart sponsorId={dash.sponsor.id} />
       </div>
 
-      <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {pagedRows.map((e) => {
-          const kind = kindOf(t, e.kind)
-          const skin = tone(kind.tone)
-          const active = selectedExceptionId === e.id
-          return (
-            <button
-              key={e.id}
-              type="button"
-              className="pick"
-              onClick={() => setSelectedExceptionId(e.id)}
-              aria-expanded={active}
-              style={{
-                gap: 13, padding: '14px 15px',
-                border: active ? `1.5px solid ${C.g}` : `1px solid ${skin.bc}`,
-                borderRadius: 11,
-                background: active ? C.gTint : C.white,
-                flexWrap: 'wrap',
-              }}
-            >
-              <Icon name={kind.icon} size={19} color={skin.ic} />
-              <span style={{ flex: 1, minWidth: 170 }}>
-                <span style={{ display: 'block', fontSize: 14, fontWeight: 600 }}>
-                  {e.nameAsWritten ?? e.memberName ?? t.con_kind_unknown}
-                </span>
-                <Mono size={11.5} color={C.faint} style={{ display: 'block', marginTop: 2 }}>
-                  {evidenceFor(t, e)}
-                </Mono>
-              </span>
-              <span style={{ flex: 'none', minWidth: 140 }}>
-                <span style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: skin.ic }}>{kind.label}</span>
-                <span style={{ display: 'block', fontSize: 12, color: C.mut, marginTop: 1 }}>{detailFor(t, e)}</span>
-              </span>
-              <Mono size={13} style={{ flex: 'none', minWidth: 82, textAlign: 'right' }}>
-                {naira(e.receivedMinor)}
-              </Mono>
-              <Icon name="ph ph-caret-right" size={15} color={C.ghost2} />
-            </button>
-          )
-        })}
-      </div>
+      {pagedRows.length > 0 && (
+        <div style={{ marginTop: 12 }}>
+          <Table>
+            <TableHead
+              template={EXCEPTION_TEMPLATE}
+              columns={[
+                { label: '' },
+                { label: t.mw_person_header },
+                { label: t.con_audit_hdr_kind },
+                { label: t.mw_amount_header, align: 'right' },
+                { label: '' },
+              ]}
+            />
+            {pagedRows.map((e) => {
+              const kind = kindOf(t, e.kind)
+              const skin = tone(kind.tone)
+              const active = selectedExceptionId === e.id
+              return (
+                <button
+                  key={e.id}
+                  type="button"
+                  onClick={() => setSelectedExceptionId(e.id)}
+                  aria-expanded={active}
+                  style={{
+                    display: 'grid', gridTemplateColumns: EXCEPTION_TEMPLATE, alignItems: 'center',
+                    width: '100%', padding: 0, border: 0, borderTop: '1px solid #EFEEE8',
+                    background: active ? C.gTint : C.white,
+                    textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit',
+                  }}
+                >
+                  <span style={{ padding: '12px 0 12px 16px' }}>
+                    <Icon name={kind.icon} size={19} color={skin.ic} />
+                  </span>
+                  <span style={{ padding: '12px 16px', minWidth: 0 }}>
+                    <span style={{ display: 'block', fontSize: 14, fontWeight: 600 }}>
+                      {e.nameAsWritten ?? e.memberName ?? t.con_kind_unknown}
+                    </span>
+                    <Mono size={11.5} color={C.faint} style={{ display: 'block', marginTop: 2 }}>
+                      {evidenceFor(t, e)}
+                    </Mono>
+                  </span>
+                  <span style={{ padding: '12px 16px', minWidth: 0 }}>
+                    <span style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: skin.ic }}>{kind.label}</span>
+                    <span style={{ display: 'block', fontSize: 12, color: C.mut, marginTop: 1 }}>{detailFor(t, e)}</span>
+                  </span>
+                  <Mono size={13} style={{ padding: '12px 16px 12px 0', textAlign: 'right' }}>
+                    {naira(e.receivedMinor)}
+                  </Mono>
+                  <span style={{ padding: '12px 16px 12px 0' }}>
+                    <Icon name="ph ph-caret-right" size={15} color={C.ghost2} />
+                  </span>
+                </button>
+              )
+            })}
+          </Table>
+        </div>
+      )}
 
       {rows.length > 0 && (
         <Pagination
@@ -818,7 +843,7 @@ function ExceptionDetailBody({
           gap: 12, marginTop: 14, alignItems: 'start',
         }}
       >
-        <div style={{ padding: 15, border: `1.5px solid ${C.clayBorder}`, borderRadius: 12, background: C.white }}>
+        <Panel pad={15} style={{ border: `1.5px solid ${C.clayBorder}` }}>
           <Kicker size={9.5} color={C.clay}>{t.con_recon_from_file}</Kicker>
           {filePanel.map((r) => (
             <div
@@ -829,9 +854,9 @@ function ExceptionDetailBody({
               <Mono size={12.5} weight={500} color={r.alert ? C.clay : C.ink} style={{ textAlign: 'right' }}>{r.v}</Mono>
             </div>
           ))}
-        </div>
+        </Panel>
 
-        <div style={{ padding: 15, border: `1px solid ${C.gBorder}`, borderRadius: 12, background: C.white }}>
+        <Panel pad={15} style={{ border: `1px solid ${C.gBorder}` }}>
           <Kicker size={9.5} color={C.g}>{t.con_recon_closest_match}</Kicker>
           {memberPanel.map((r) => (
             <div
@@ -852,7 +877,7 @@ function ExceptionDetailBody({
           {exception.memberId && (
             <ExceptionMemberIdentity sponsorId={sponsorId} memberId={exception.memberId} />
           )}
-        </div>
+        </Panel>
       </div>
 
       {isProposer && !isResolved && (
@@ -1012,11 +1037,7 @@ function ExceptionDetailBody({
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder={t.con_recon_why_ph}
-            style={{
-              width: '100%', boxSizing: 'border-box', marginTop: 8, padding: '10px 12px',
-              border: `1px solid ${C.line3}`, borderRadius: 9, background: '#FDFDFB',
-              fontSize: 13, lineHeight: 1.5, color: C.ink, resize: 'vertical', fontFamily: 'inherit',
-            }}
+            style={{ ...inputStyle, marginTop: 8, lineHeight: 1.5, color: C.ink, resize: 'vertical' }}
           />
           <div style={{ display: 'flex', gap: 9, marginTop: 11, flexWrap: 'wrap' }}>
             <button

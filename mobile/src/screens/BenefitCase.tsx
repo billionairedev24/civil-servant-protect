@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Alert, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Alert, StyleSheet, Text, View } from 'react-native'
 import {
   amountForKind,
   BENEFIT_KINDS,
@@ -15,7 +15,7 @@ import { naira } from '../../../src/api/format'
 import { docName } from '../../../src/components/docs'
 import { C } from '../../../src/theme/tokens'
 import { benefitKindName, disabilitySubtypeName, fill, useT } from '../../../src/i18n'
-import { Button, Card, Kicker, Pick, Screen, Sub, Title } from '../ui'
+import { Button, Card, FieldLabel, Input, Kicker, Pick, Screen, Sub, Table, TableHeader, TableRow, Title } from '../ui'
 import { pickDocument } from '../documents'
 
 /**
@@ -133,7 +133,7 @@ export function BenefitCaseScreen({ onDone }: { onDone: () => void }) {
 
           {kind === 'disability' && (
             <View style={{ marginTop: 6 }}>
-              <Text style={s.inputLabel}>{t.ben2_dis_subtype_label}</Text>
+              <FieldLabel>{t.ben2_dis_subtype_label}</FieldLabel>
               {DISABILITY_SUBTYPES.map((s) => (
                 <Pick
                   key={s}
@@ -147,9 +147,8 @@ export function BenefitCaseScreen({ onDone }: { onDone: () => void }) {
 
           {kind === 'temporary_disability' && (
             <View style={{ marginTop: 6 }}>
-              <Text style={s.inputLabel}>{t.ben2_weeks_label}</Text>
-              <TextInput
-                style={s.input}
+              <FieldLabel>{t.ben2_weeks_label}</FieldLabel>
+              <Input
                 keyboardType="number-pad"
                 value={weeks}
                 onChangeText={(v) => {
@@ -167,9 +166,8 @@ export function BenefitCaseScreen({ onDone }: { onDone: () => void }) {
 
           {kind === 'accident' && (
             <View style={{ marginTop: 6 }}>
-              <Text style={s.inputLabel}>{t.ben2_bills_label}</Text>
-              <TextInput
-                style={s.input}
+              <FieldLabel>{t.ben2_bills_label}</FieldLabel>
+              <Input
                 keyboardType="number-pad"
                 value={medicalBills}
                 onChangeText={(v) => setMedicalBills(v.replace(/[^\d]/g, ''))}
@@ -197,7 +195,7 @@ export function BenefitCaseScreen({ onDone }: { onDone: () => void }) {
             </Card>
           ) : amount != null ? (
             <Card tone="green" style={{ marginTop: 14 }}>
-              <Kicker>{t.ph_ben2_amount_label}</Kicker>
+              <Kicker style={{ marginTop: 0 }}>{t.ph_ben2_amount_label}</Kicker>
               <Text style={s.amount}>{naira(amount)}</Text>
               {kind === 'funeral_advance' && (
                 <Text style={s.amountNote}>{t.ph_ben2_funeral_note}</Text>
@@ -229,12 +227,15 @@ export function BenefitCaseScreen({ onDone }: { onDone: () => void }) {
               </Text>
             </Card>
           ) : (
-            docs.map((key) => {
-              const state = benefitCase.docState[key] ?? 'waiting'
-              const done = state === 'received'
-              return (
-                <Card key={key} tone={done ? 'green' : state === 'failed' ? 'clay' : 'plain'}>
-                  <View style={s.docRow}>
+            /* One table, not a card per paper: the per-row green/clay tint is
+               gone, and the state line under each name carries it instead. */
+            <Table>
+              <TableHeader left={t.ph_table_paper} />
+              {docs.map((key, i) => {
+                const state = benefitCase.docState[key] ?? 'waiting'
+                const done = state === 'received'
+                return (
+                  <TableRow key={key} last={i === docs.length - 1}>
                     <View style={{ flex: 1 }}>
                       <Text style={s.docName}>{docName(key, t)}</Text>
                       <Text style={s.docState}>
@@ -254,10 +255,10 @@ export function BenefitCaseScreen({ onDone }: { onDone: () => void }) {
                       onPress={() => void attach(key)}
                       style={{ minHeight: 44, paddingHorizontal: 16 }}
                     />
-                  </View>
-                </Card>
-              )
-            })
+                  </TableRow>
+                )
+              })}
+            </Table>
           )}
 
           {docs.length > 0 && (
@@ -276,7 +277,7 @@ export function BenefitCaseScreen({ onDone }: { onDone: () => void }) {
       {step === 3 && (
         <View style={{ marginTop: 14 }}>
           <Card tone="green">
-            <Kicker>{t.claim_ref}</Kicker>
+            <Kicker style={{ marginTop: 0 }}>{t.claim_ref}</Kicker>
             <Text style={s.ref}>{benefitCase.ref ?? '—'}</Text>
           </Card>
           <Sub>{t.assessor_note}</Sub>
@@ -314,12 +315,6 @@ export function BenefitCaseScreen({ onDone }: { onDone: () => void }) {
 
 const s = StyleSheet.create({
   step: { fontSize: 12, letterSpacing: 1, color: C.faint, fontWeight: '700', marginTop: 8 },
-  inputLabel: { fontSize: 13, fontWeight: '600', color: C.mut, marginTop: 8, marginBottom: 6 },
-  input: {
-    borderWidth: 1.5, borderColor: C.line, borderRadius: 10, backgroundColor: C.white,
-    paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, color: C.ink,
-  },
-  docRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   docName: { fontSize: 15.5, fontWeight: '600', color: C.ink },
   docState: { fontSize: 13, color: C.mut, marginTop: 2 },
   outstanding: { fontSize: 14, fontWeight: '600', marginTop: 12 },

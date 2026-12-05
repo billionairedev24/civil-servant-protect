@@ -1637,6 +1637,23 @@ export interface Strings {
   ph_more_this_phone: string
   ph_more_card_note: string
   ph_lock_prompt: string
+  // AUDIT-RN START — table column headers added by the RN design-pattern
+  // audit (Dec 4, 2026). "Amount" reuses mw_ben2_amount_label; "Name" reuses
+  // benes_name_label; "Share" reuses benes_share_label.
+  ph_table_month: string
+  ph_table_paper: string
+  ph_table_status: string
+  // AUDIT-RN END
+  // AUDIT-CONSOLE START — table headers added by the Dec 4 whole-app design-pattern audit (console screens).
+  con_audit_hdr_case: string
+  con_audit_hdr_plan: string
+  con_audit_hdr_kind: string
+  con_audit_hdr_exceptions: string
+  con_audit_hdr_call: string
+  con_audit_dt_search: string
+  con_audit_dt_search_aria: string
+  con_audit_dt_no_match: string
+  // AUDIT-CONSOLE END
 }
 
 export const STRINGS: Record<Lang, Strings> = {
@@ -3227,6 +3244,21 @@ export const STRINGS: Record<Lang, Strings> = {
     ph_more_this_phone: "THIS PHONE",
     ph_more_card_note: "Your protection card is saved here and opens with no network. Signing out removes it from this handset.",
     ph_lock_prompt: "Open Civil Servant Protect",
+    // AUDIT-RN START
+    ph_table_month: "Month",
+    ph_table_paper: "Paper",
+    ph_table_status: "Status",
+    // AUDIT-RN END
+    // AUDIT-CONSOLE START — table headers added by the Dec 4 whole-app design-pattern audit (console screens).
+    con_audit_hdr_case: "CASE",
+    con_audit_hdr_plan: "PLAN",
+    con_audit_hdr_kind: "KIND",
+    con_audit_hdr_exceptions: "EXCEPTIONS",
+    con_audit_hdr_call: "CALL",
+    con_audit_dt_search: "Search payments…",
+    con_audit_dt_search_aria: "Search payments",
+    con_audit_dt_no_match: "No payments match these filters.",
+    // AUDIT-CONSOLE END
   },
   ha: {
     tagline: "Kariya gare ka da iyalinka, ana biya daga albashinka.",
@@ -4815,6 +4847,21 @@ export const STRINGS: Record<Lang, Strings> = {
     ph_more_this_phone: "WANNAN WAYAR",
     ph_more_card_note: "An ajiye katin kariyarka a nan. Yana buɗewa ba tare da sadarwa ba. Fita na cire shi daga wannan wayar.",
     ph_lock_prompt: "Bude Civil Servant Protect",
+    // AUDIT-RN START
+    ph_table_month: "Wata",
+    ph_table_paper: "Takarda",
+    ph_table_status: "Matsayi",
+    // AUDIT-RN END
+    // AUDIT-CONSOLE START — table headers added by the Dec 4 whole-app design-pattern audit (console screens).
+    con_audit_hdr_case: "LAMARI",
+    con_audit_hdr_plan: "TSARI",
+    con_audit_hdr_kind: "NAU'I",
+    con_audit_hdr_exceptions: "MATSALOLI",
+    con_audit_hdr_call: "KIRA",
+    con_audit_dt_search: "Nemi biya…",
+    con_audit_dt_search_aria: "Nemi biya",
+    con_audit_dt_no_match: "Babu biyan da ya dace da waɗannan matatun.",
+    // AUDIT-CONSOLE END
   },
   yo: {
     tagline: "Ààbò fún ìwọ àti ẹbí rẹ, tí a ń san láti inú owó oṣù rẹ.",
@@ -6403,6 +6450,21 @@ export const STRINGS: Record<Lang, Strings> = {
     ph_more_this_phone: "FÓÒNÙ YÌÍ",
     ph_more_card_note: "A fi káàdì ààbò rẹ pamọ́ síbí. Ó ṣí láìsí nẹ́tíwọ̀kì. Jáde ń yọ ọ́ kúrò ní fóònù yìí.",
     ph_lock_prompt: "Ṣí Civil Servant Protect",
+    // AUDIT-RN START
+    ph_table_month: "Oṣù",
+    ph_table_paper: "Ìwé",
+    ph_table_status: "Ipò",
+    // AUDIT-RN END
+    // AUDIT-CONSOLE START — table headers added by the Dec 4 whole-app design-pattern audit (console screens).
+    con_audit_hdr_case: "Ọ̀RÀN",
+    con_audit_hdr_plan: "ÌLÀNÀ",
+    con_audit_hdr_kind: "IRÚ",
+    con_audit_hdr_exceptions: "ÌṢÒRO",
+    con_audit_hdr_call: "ÌPÈ",
+    con_audit_dt_search: "Wá ìsanwó…",
+    con_audit_dt_search_aria: "Wá ìsanwó",
+    con_audit_dt_no_match: "Kò sí ìsanwó tó bá àwọn àṣàyàn wọ̀nyí mu.",
+    // AUDIT-CONSOLE END
   },
   ig: {
     tagline: "Nchebe maka gị na ezinụlọ gị, a na-akwụ site n'ụgwọ ọnwa gị.",
@@ -7991,6 +8053,21 @@ export const STRINGS: Record<Lang, Strings> = {
     ph_more_this_phone: "EKWENTỊ A",
     ph_more_card_note: "Echekwara kaadị nchebe gị ebe a. Ọ na-emeghe na-enweghị netwọk. Ịpụọ na-ewepụ ya na ekwentị a.",
     ph_lock_prompt: "Mepee Civil Servant Protect",
+    // AUDIT-RN START
+    ph_table_month: "Ọnwa",
+    ph_table_paper: "Akwụkwọ",
+    ph_table_status: "Ọnọdụ",
+    // AUDIT-RN END
+    // AUDIT-CONSOLE START — table headers added by the Dec 4 whole-app design-pattern audit (console screens).
+    con_audit_hdr_case: "OKWU",
+    con_audit_hdr_plan: "ATỤMATỤ",
+    con_audit_hdr_kind: "ỤDỊ",
+    con_audit_hdr_exceptions: "NSOGBU",
+    con_audit_hdr_call: "OKU",
+    con_audit_dt_search: "Chọọ ịkwụ ụgwọ…",
+    con_audit_dt_search_aria: "Chọọ ịkwụ ụgwọ",
+    con_audit_dt_no_match: "Ọ dịghị ịkwụ ụgwọ dabara na nzacha ndị a.",
+    // AUDIT-CONSOLE END
   },
   pcm: {
     tagline: "Protection for you and your family, dem go take am from your salary.",
@@ -9579,5 +9656,22 @@ export const STRINGS: Record<Lang, Strings> = {
     ph_more_this_phone: "DIS PHONE",
     ph_more_card_note: "Your protection card dey save here. E open without network. Sign out go remove am from dis phone.",
     ph_lock_prompt: "Open Civil Servant Protect",
+    // AUDIT-RN START — table column headers added by the RN design-pattern
+    // audit (Dec 4, 2026). "Amount" reuses mw_ben2_amount_label; "Name"
+    // reuses benes_name_label; "Share" reuses benes_share_label.
+    ph_table_month: "Month",
+    ph_table_paper: "Paper",
+    ph_table_status: "Status",
+    // AUDIT-RN END
+    // AUDIT-CONSOLE START — table headers added by the Dec 4 whole-app design-pattern audit (console screens).
+    con_audit_hdr_case: "CASE",
+    con_audit_hdr_plan: "PLAN",
+    con_audit_hdr_kind: "KIND",
+    con_audit_hdr_exceptions: "EXCEPTIONS",
+    con_audit_hdr_call: "CALL",
+    con_audit_dt_search: "Search payments…",
+    con_audit_dt_search_aria: "Search payments",
+    con_audit_dt_no_match: "No payments match dis filters.",
+    // AUDIT-CONSOLE END
   },
 }

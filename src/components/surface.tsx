@@ -3,10 +3,12 @@ import { Icon } from './Icon'
 import { Kicker } from './primitives'
 import { C, MONO } from '../theme/tokens'
 
-/** White panel — the web surface's default container. */
+/** White panel — the web surface's default container. Default pad is 16, the
+ * section standard the Settings redesign (7020444) set: every section reads
+ * as one system, and a bare `<Panel>` is compliant without a pad prop. */
 export function Panel({
   children,
-  pad = 19,
+  pad = 16,
   dashed = false,
   style,
 }: {
@@ -117,7 +119,7 @@ export function ParityNote({
       style={{
         padding: '13px 15px',
         border: phone ? `1px dashed ${C.line9}` : `1px solid ${C.line}`,
-        borderRadius: 9,
+        borderRadius: 10,
         background: C.white,
       }}
     >

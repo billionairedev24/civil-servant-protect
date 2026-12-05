@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import type { ColumnDef } from '@tanstack/react-table'
 import { Icon } from '../../../components/Icon'
 import { LoadingLine, Spinner } from '../../../components/Spinner'
-import { Pagination } from '../../../components/Pagination'
+import { DataTable } from '../../../components/DataTable'
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
 import { C } from '../../../theme/tokens'
@@ -15,7 +16,7 @@ import {
   useRemittances, useSponsorDashboard,
 } from '../../../api/queries'
 import { NotLive, dayFirst, naira, periodLabel, useLive } from '../../../api/live'
-import type { IngestResult } from '../../../api/types'
+import type { IngestResult, Remittance } from '../../../api/types'
 import { ingestResultBanner } from './Schedule'
 import { fill, useT } from '../../../i18n'
 
@@ -26,8 +27,6 @@ import { fill, useT } from '../../../i18n'
 export function ConsoleRemit() {
   const t = useT()
   const { profile, activeSponsorId } = useConsole()
-  const [page, setPage] = useState(0)
-  const pageSize = 8
   const { data: dash } = useLive(useSponsorDashboard(activeSponsorId || undefined))
   const { data: paid, failed } = useLive(useRemittances(dash?.sponsor.id ?? '', { limit: 24 }))
   const { can } = useAuth()
@@ -150,6 +149,50 @@ export function ConsoleRemit() {
     }
   }
 
+  /* Earlier payments as the shared DataTable: no row opens anything — the
+     rows are read-only — so the table's own search, sort and pagination
+     fit with nothing lost. The latest payment above stays a Panel: it is
+     one record, not a list. */
+  const columns = useMemo<ColumnDef<Remittance, unknown>[]>(() => [
+    {
+      id: 'month',
+      accessorFn: (r) => r.period,
+      header: t.mw_month_header,
+      cell: ({ row }) => <Mono size={12} color={C.faint}>{periodLabel(row.original.period)}</Mono>,
+    },
+    {
+      id: 'received',
+      accessorFn: (r) => r.receivedMinor,
+      header: t.mw_amount_header,
+      meta: { align: 'right' },
+      cell: ({ row }) => <Mono size={14} weight={500}>{naira(row.original.receivedMinor)}</Mono>,
+    },
+    {
+      id: 'reference',
+      accessorFn: (r) => r.railRef ?? '',
+      header: t.mw_reference_header,
+      cell: ({ row }) => <Mono size={11.5} color={C.faint}>{row.original.railRef ?? '—'}</Mono>,
+    },
+    {
+      id: 'status',
+      accessorFn: (r) => (r.varianceMinor !== 0 ? 1 : 0),
+      header: t.mw_status_header,
+      cell: ({ row }) => {
+        const r = row.original
+        const short = r.varianceMinor !== 0
+        const skin = tone(short ? 'ochre' : 'green')
+        return (
+          <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <Icon name={short ? 'ph ph-scales' : 'ph-fill ph-check-circle'} size={14} color={skin.ic} />
+            <span style={{ fontSize: 12.5, fontWeight: 500, color: skin.ic }}>
+              {short ? fill(t.con_mon_short, { amount: naira(Math.abs(r.varianceMinor)) }) : t.con_mon_fully_alloc}
+            </span>
+          </span>
+        )
+      },
+    },
+  ], [t])
+
   return (
     <>
       <PageTitle>{t.con_mon_title}</PageTitle>
@@ -159,7 +202,7 @@ export function ConsoleRemit() {
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 10, marginTop: 20 }}>
         {stats.map((s) => (
-          <Panel key={s.k} pad={16} style={{ padding: '15px 16px' }}>
+          <Panel key={s.k} pad={16}>
             <div
               style={{
                 fontSize: 24, fontWeight: 700, letterSpacing: '-.03em',
@@ -185,7 +228,7 @@ export function ConsoleRemit() {
       )}
 
       {latest && (
-      <div style={{ marginTop: 22, padding: 18, border: `1.5px solid ${C.gBorder}`, borderRadius: 12, background: C.white }}>
+      <Panel pad={18} style={{ marginTop: 22, border: `1.5px solid ${C.gBorder}` }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 14, flexWrap: 'wrap' }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
@@ -239,7 +282,7 @@ export function ConsoleRemit() {
             ? fill(t.con_mon_foot_open, { amount: naira(Math.abs(latest.varianceMinor)), n: String(latest.openExceptions) })
             : t.con_mon_foot_clear}
         </div>
-      </div>
+      </Panel>
       )}
 
       {mayUpload && submitted !== undefined && (
@@ -341,34 +384,25 @@ export function ConsoleRemit() {
       {earlier.length > 0 && (
       <>
       <Kicker size={9.5} style={{ marginTop: 24 }}>{t.con_mon_earlier}</Kicker>
-      <div style={{ marginTop: 9, display: 'flex', flexDirection: 'column', gap: 7 }}>
-        {earlier.slice(page * pageSize, (page + 1) * pageSize).map((r) => {
-          const short = r.varianceMinor !== 0
-          const skin = tone(short ? 'ochre' : 'green')
-          return (
-            <div
-              key={r.cycleId}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 13, padding: '13px 15px',
-                border: `1px solid ${C.line}`, borderRadius: 11, background: C.white, flexWrap: 'wrap',
-              }}
-            >
-              <Mono size={12} color={C.faint} style={{ minWidth: 62 }}>{periodLabel(r.period)}</Mono>
-              <Mono size={14} weight={500} style={{ minWidth: 104 }}>{naira(r.receivedMinor)}</Mono>
-              <Mono size={11.5} color={C.faint} style={{ flex: 1, minWidth: 130 }}>{r.railRef ?? '—'}</Mono>
-              <span style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 6, minWidth: 126 }}>
-                <Icon name={short ? 'ph ph-scales' : 'ph-fill ph-check-circle'} size={14} color={skin.ic} />
-                <span style={{ fontSize: 12.5, fontWeight: 500, color: skin.ic }}>
-                  {short ? fill(t.con_mon_short, { amount: naira(Math.abs(r.varianceMinor)) }) : t.con_mon_fully_alloc}
-                </span>
-              </span>
-            </div>
-          )
-        })}
-      </div>
-      {earlier.length > pageSize && (
-        <Pagination page={page} pageSize={pageSize} total={earlier.length} noun="payments" onPageChange={setPage} />
-      )}
+      <DataTable
+        columns={columns}
+        data={earlier}
+        getRowId={(r) => r.cycleId}
+        getSearchText={(r) => [periodLabel(r.period), naira(r.receivedMinor), r.railRef ?? ''].join(' ')}
+        searchPlaceholder={t.con_audit_dt_search}
+        searchAriaLabel={t.con_audit_dt_search_aria}
+        columnsLabel={t.con_sched_table_columns}
+        columnsAriaLabel={t.con_sched_table_columns_aria}
+        noMatchLabel={t.con_audit_dt_no_match}
+        clearFiltersLabel={t.con_sched_table_clear_filters}
+        sortByTemplate={t.con_sched_table_sort_by}
+        sortedAscLabel={t.con_sched_table_sorted_asc}
+        sortedDescLabel={t.con_sched_table_sorted_desc}
+        defaultPageSize={8}
+        pageSizeOptions={[8, 16, 24]}
+        noun="payments"
+        initialSorting={[{ id: 'month', desc: true }]}
+      />
       </>
       )}
     </>

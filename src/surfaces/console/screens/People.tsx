@@ -5,7 +5,7 @@ import { LoadingLine, Spinner } from '../../../components/Spinner'
 import { Pagination } from '../../../components/Pagination'
 import { Sheet } from '../../../components/Sheet'
 import { Kicker, Mono } from '../../../components/primitives'
-import { PageSub, PageTitle, Panel } from '../../../components/surface'
+import { PageSub, PageTitle, Panel, Table, TableHead } from '../../../components/surface'
 import { C } from '../../../theme/tokens'
 import { tone } from '../data'
 import { useConsole } from '../state'
@@ -147,11 +147,21 @@ function MemberDetailSheetBody({
         </div>
       ) : (
         <div style={{ marginTop: 6 }}>
+          <div
+            style={{
+              display: 'grid', gridTemplateColumns: CONTRIB_TEMPLATE, gap: 12, alignItems: 'baseline',
+              padding: '4px 0 8px', borderBottom: `1px solid ${C.line7}`,
+            }}
+          >
+            <Mono size={9.5} color={C.g} style={{ letterSpacing: '.1em' }}>{t.mw_month_header}</Mono>
+            <Mono size={9.5} color={C.g} style={{ letterSpacing: '.1em', textAlign: 'right' }}>{t.mw_amount_header}</Mono>
+            <Mono size={9.5} color={C.g} style={{ letterSpacing: '.1em', textAlign: 'right' }}>{t.mw_status_header}</Mono>
+          </div>
           {detail.contributions.map((r) => (
             <div
               key={`${r.period}-${r.railRef ?? ''}`}
               style={{
-                display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'baseline',
+                display: 'grid', gridTemplateColumns: CONTRIB_TEMPLATE, gap: 12, alignItems: 'baseline',
                 padding: '9px 0', borderBottom: `1px solid ${C.line7}`,
               }}
             >
@@ -161,11 +171,9 @@ function MemberDetailSheetBody({
                   {' '}· {r.source}{r.railRef ? ` · ${r.railRef}` : ''}
                 </span>
               </span>
-              <span style={{ display: 'flex', gap: 10, alignItems: 'baseline' }}>
-                <Mono size={13}>{naira(r.amountMinor)}</Mono>
-                <span style={{ fontSize: 12.5, color: r.status === 'confirmed' ? C.gd : C.ochreInk }}>
-                  {titleCase(r.status)}
-                </span>
+              <Mono size={13} style={{ textAlign: 'right' }}>{naira(r.amountMinor)}</Mono>
+              <span style={{ fontSize: 12.5, color: r.status === 'confirmed' ? C.gd : C.ochreInk, textAlign: 'right' }}>
+                {titleCase(r.status)}
               </span>
             </div>
           ))}
@@ -185,6 +193,24 @@ function DetailFact({ label, value }: { label: string; value: string }) {
 }
 
 const ROSTER_FILTER_KEYS = ['all', 'paid', 'not_deducted', 'no_beneficiary'] as const
+
+/* The one input style (Admin.tsx `pwdInput`): every text input on this screen
+   uses it — a bare `field` class has no definition anywhere in the app, and
+   the NIN / service-number / search boxes were rendering as browser-default
+   boxes. `fontFamily: inherit` is the one addition: this screen's fields
+   already set it, and a bare input does not inherit the page font. */
+const inputStyle = {
+  width: '100%', boxSizing: 'border-box', padding: '11px 12px',
+  border: `1.5px solid ${C.line}`, borderRadius: 10, fontSize: 15, fontFamily: 'inherit',
+} as const
+
+/* One shared grid for the roster table, one for the benefit-cases table and
+   one for the contributions list in the member record: the header row and
+   every row use the same template, so the plan, standing and status columns
+   line up down the page. */
+const ROSTER_TEMPLATE = 'minmax(200px, 1.8fr) minmax(100px, 0.8fr) minmax(160px, 1fr) auto'
+const CASES_TEMPLATE = 'minmax(110px, 0.7fr) minmax(220px, 1.6fr) auto'
+const CONTRIB_TEMPLATE = 'minmax(180px, 1.6fr) auto auto'
 
 export function ConsoleRoster() {
   const { rfilter, activeSponsorId, set, go } = useConsole()
@@ -305,67 +331,76 @@ export function ConsoleRoster() {
 
       {failed && <NotLive what={t.sh_notlive_what_roster} />}
 
-      <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 7 }}>
-        {shown.map((m) => {
-          const standing = standingOf(t, m)
-          const skin = tone(standing.tone)
-          const active = selectedId === m.id
-          return (
-            <button
-              key={m.id}
-              type="button"
-              onClick={() => setSelectedId(m.id)}
-              aria-expanded={active}
-              aria-label={fill(t.con_ppl_open_record, { name: m.name })}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 13, padding: '13px 15px',
-                border: active ? `1.5px solid ${C.g}` : `1px solid ${C.line}`,
-                borderRadius: 11,
-                background: active ? C.gTint : C.white,
-                flexWrap: 'wrap',
-                width: '100%',
-                textAlign: 'left',
-                cursor: 'pointer',
-              }}
-            >
-              <div
+      <div style={{ marginTop: 14 }}>
+        <Table>
+          <TableHead
+            template={ROSTER_TEMPLATE}
+            columns={[
+              { label: t.mw_person_header },
+              { label: t.con_audit_hdr_plan },
+              { label: t.mw_status_header },
+              { label: '' },
+            ]}
+          />
+          {shown.map((m) => {
+            const standing = standingOf(t, m)
+            const skin = tone(standing.tone)
+            const active = selectedId === m.id
+            return (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setSelectedId(m.id)}
+                aria-expanded={active}
+                aria-label={fill(t.con_ppl_open_record, { name: m.name })}
                 style={{
-                  flex: 'none', width: 32, height: 32, borderRadius: '50%', background: skin.bg,
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  fontSize: 12, fontWeight: 700, color: skin.fg,
+                  display: 'grid', gridTemplateColumns: ROSTER_TEMPLATE, alignItems: 'center',
+                  width: '100%', padding: 0, border: 0, borderTop: '1px solid #EFEEE8',
+                  background: active ? C.gTint : C.white,
+                  textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit',
                 }}
               >
-                {initialsOf(m.name)}
-              </div>
-              <div style={{ flex: 1, minWidth: 160 }}>
-                <div style={{ fontSize: 14, fontWeight: 600, color: C.ink }}>{m.name}</div>
-                <Mono size={11.5} color={C.faint} style={{ display: 'block', marginTop: 2 }}>
-                  {m.cspId ? `CSP ${m.cspId}` : titleCase(m.status)}
-                  {m.serviceNo ? ` · SVC ${m.serviceNo}` : ''}
-                </Mono>
-              </div>
-              <div style={{ flex: 'none', minWidth: 88 }}>
-                <div style={{ fontSize: 12.5, fontWeight: 500, color: C.ink }}>{titleCase(m.tier)}</div>
-                <Mono size={11.5} color={C.faint} style={{ display: 'block', marginTop: 2 }}>
-                  {m.grade ?? '—'}
-                </Mono>
-              </div>
-              <div style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 6, minWidth: 150 }}>
-                <Icon name={standing.icon} size={14} color={skin.ic} />
-                <span style={{ fontSize: 12.5, fontWeight: 500, color: skin.ic }}>{standing.label}</span>
-              </div>
-              <span
-                style={{
-                  flex: 'none', display: 'inline-flex', alignItems: 'center', gap: 4,
-                  fontSize: 12, fontWeight: 600, color: active ? C.gd : C.mut,
-                }}
-              >
-                {t.con_ppl_view}
-                <Icon name="ph ph-caret-right" size={14} color={active ? C.g : C.faint} />
-              </span>
-            </button>
-          )
-        })}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px', minWidth: 0 }}>
+                  <div
+                    style={{
+                      flex: 'none', width: 32, height: 32, borderRadius: '50%', background: skin.bg,
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      fontSize: 12, fontWeight: 700, color: skin.fg,
+                    }}
+                  >
+                    {initialsOf(m.name)}
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 14, fontWeight: 600, color: C.ink }}>{m.name}</div>
+                    <Mono size={11.5} color={C.faint} style={{ display: 'block', marginTop: 2 }}>
+                      {m.cspId ? `CSP ${m.cspId}` : titleCase(m.status)}
+                      {m.serviceNo ? ` · SVC ${m.serviceNo}` : ''}
+                    </Mono>
+                  </div>
+                </div>
+                <div style={{ padding: '12px 16px' }}>
+                  <div style={{ fontSize: 12.5, fontWeight: 500, color: C.ink }}>{titleCase(m.tier)}</div>
+                  <Mono size={11.5} color={C.faint} style={{ display: 'block', marginTop: 2 }}>
+                    {m.grade ?? '—'}
+                  </Mono>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '12px 16px' }}>
+                  <Icon name={standing.icon} size={14} color={skin.ic} />
+                  <span style={{ fontSize: 12.5, fontWeight: 500, color: skin.ic }}>{standing.label}</span>
+                </div>
+                <span
+                  style={{
+                    display: 'inline-flex', alignItems: 'center', gap: 4, padding: '12px 16px 12px 0',
+                    fontSize: 12, fontWeight: 600, color: active ? C.gd : C.mut, whiteSpace: 'nowrap',
+                  }}
+                >
+                  {t.con_ppl_view}
+                  <Icon name="ph ph-caret-right" size={14} color={active ? C.g : C.faint} />
+                </span>
+              </button>
+            )
+          })}
+        </Table>
       </div>
 
       <Pagination
@@ -563,7 +598,7 @@ export function ConsoleMembers() {
           gap: 14, marginTop: 20, alignItems: 'start',
         }}
       >
-        <div style={{ padding: 18, border: `1px solid ${C.gBorder}`, borderRadius: 12, background: C.white }}>
+        <Panel pad={18} style={{ border: `1px solid ${C.gBorder}` }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Icon name="ph ph-user-plus" size={18} color={C.g} />
             <div style={{ fontSize: 16, fontWeight: 700 }}>{t.con_ppl_enrol_hr}</div>
@@ -637,9 +672,9 @@ export function ConsoleMembers() {
             {enrol.isPending && <Spinner size={15} color={C.surface} />}{enrol.isPending ? t.con_ppl_enrolling : t.con_ppl_verify_enrol}
           </button>
 
-        </div>
+        </Panel>
 
-        <div style={{ padding: 18, border: `1px solid ${C.clayBorder}`, borderRadius: 12, background: C.white }}>
+        <Panel pad={18} style={{ border: `1px solid ${C.clayBorder}` }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Icon name="ph ph-user-minus" size={18} color={C.clay} />
             <div style={{ fontSize: 16, fontWeight: 700 }}>{t.con_ppl_remove_title}</div>
@@ -752,7 +787,7 @@ export function ConsoleMembers() {
               </div>
             ))}
           </div>
-        </div>
+        </Panel>
       </div>
     </>
   )
@@ -770,11 +805,7 @@ function Field({
       <input
         type="text"
         {...input}
-        style={{
-          width: '100%', boxSizing: 'border-box', padding: '12px 13px',
-          border: `1px solid ${C.line3}`, borderRadius: 9, background: '#FDFDFB',
-          fontSize: 14, color: C.ink, outline: 'none', fontFamily: 'inherit',
-        }}
+        style={{ ...inputStyle, color: C.ink, outline: 'none' }}
       />
       {note && <span style={{ fontSize: 11.5, lineHeight: 1.45, color: C.faint }}>{note}</span>}
     </label>
@@ -917,7 +948,7 @@ export function ConsoleBenefitCases() {
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 10, marginTop: 18 }}>
         {stats.map((s) => (
-          <Panel key={s.k} pad={16} style={{ padding: '15px 16px' }}>
+          <Panel key={s.k} pad={16}>
             <div style={{ fontSize: 24, fontWeight: 700, letterSpacing: '-.03em', color: s.green ? C.gd : C.ink }}>
               {s.v}
             </div>
@@ -929,58 +960,73 @@ export function ConsoleBenefitCases() {
       {failed && <NotLive what={t.sh_notlive_what_benefit_cases} />}
 
       <Kicker size={9.5} style={{ marginTop: 24 }}>{t.con_ppl_open_cases}</Kicker>
-      <div style={{ marginTop: 9, display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {cases.cases.map((cl) => {
-          const look = caseLook(t, cl)
-          const skin = tone(look.tone)
-          return (
-            <div key={cl.ref} style={{ padding: 15, border: `1px solid ${skin.bc}`, borderRadius: 11, background: C.white }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                <Mono size={11.5} color={C.faint} style={{ minWidth: 110 }}>{cl.ref}</Mono>
-                <span style={{ flex: 1, minWidth: 150 }}>
-                  <span style={{ display: 'block', fontSize: 14, fontWeight: 600 }}>
-                    {caseMemberName(t, cl.kind, cl.memberName)}
-                  </span>
-                  <span style={{ display: 'block', fontSize: 12, color: C.faint, marginTop: 1 }}>
-                    {/* One string: the same line read "reported30.11.2026" live when the
-                        date sat in an expression between two words. */}
-                    {fill(t.con_ppl_case_reported_line, { kind: look.kind, date: dayFirst(cl.reportedAt) })}
-                  </span>
-                </span>
-                {/* No amount. See SponsorBenefitCase — what a family is paid is
-                    between them and the Benefit Fund. */}
-                <span
-                  style={{
-                    flex: 'none', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600,
-                    color: skin.ic, background: skin.bg, border: `1px solid ${skin.bc}`, borderRadius: 99, padding: '4px 11px',
-                  }}
-                >
-                  <Icon name={look.icon} size={13} />
-                  {look.state}
-                </span>
-              </div>
-
-              {cl.awaitingSponsor && (
-                <div
-                  style={{
-                    display: 'flex', alignItems: 'flex-start', gap: 9, marginTop: 11,
-                    paddingTop: 11, borderTop: `1px solid ${C.line7}`, flexWrap: 'wrap',
-                  }}
-                >
-                  <Icon name="ph-fill ph-info" size={16} color={C.mut} style={{ marginTop: 1 }} />
-                  <div style={{ flex: 1, minWidth: 160 }}>
-                    <div style={{ fontSize: 12.5, fontWeight: 600, color: C.ink }}>
-                      {t.con_ppl_nothing_asked}
+      <div style={{ marginTop: 9 }}>
+        <Table>
+          <TableHead
+            template={CASES_TEMPLATE}
+            columns={[
+              { label: t.con_audit_hdr_case },
+              { label: t.mw_person_header },
+              { label: t.mw_status_header },
+            ]}
+          />
+          {cases.cases.map((cl) => {
+            const look = caseLook(t, cl)
+            const skin = tone(look.tone)
+            return (
+              <div key={cl.ref} style={{ borderTop: '1px solid #EFEEE8' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: CASES_TEMPLATE, alignItems: 'center' }}>
+                  <div style={{ padding: '12px 16px' }}>
+                    <Mono size={11.5} color={C.faint}>{cl.ref}</Mono>
+                  </div>
+                  <div style={{ padding: '12px 16px' }}>
+                    <div style={{ fontSize: 14, fontWeight: 600 }}>
+                      {caseMemberName(t, cl.kind, cl.memberName)}
                     </div>
-                    <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.mut, marginTop: 2 }}>
-                      {t.con_ppl_nothing_asked_body}
+                    <div style={{ fontSize: 12, color: C.faint, marginTop: 1 }}>
+                      {/* One string: the same line read "reported30.11.2026" live when the
+                          date sat in an expression between two words. */}
+                      {fill(t.con_ppl_case_reported_line, { kind: look.kind, date: dayFirst(cl.reportedAt) })}
                     </div>
                   </div>
+                  {/* No amount. See SponsorBenefitCase — what a family is paid is
+                      between them and the Benefit Fund. */}
+                  <div style={{ padding: '12px 16px' }}>
+                    <span
+                      style={{
+                        display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600,
+                        color: skin.ic, background: skin.bg, border: `1px solid ${skin.bc}`, borderRadius: 99, padding: '4px 11px',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      <Icon name={look.icon} size={13} />
+                      {look.state}
+                    </span>
+                  </div>
                 </div>
-              )}
-            </div>
-          )
-        })}
+
+                {cl.awaitingSponsor && (
+                  <div
+                    style={{
+                      display: 'flex', alignItems: 'flex-start', gap: 9,
+                      padding: '11px 16px 12px', borderTop: `1px solid ${C.line7}`, flexWrap: 'wrap',
+                    }}
+                  >
+                    <Icon name="ph-fill ph-info" size={16} color={C.mut} style={{ marginTop: 1 }} />
+                    <div style={{ flex: 1, minWidth: 160 }}>
+                      <div style={{ fontSize: 12.5, fontWeight: 600, color: C.ink }}>
+                        {t.con_ppl_nothing_asked}
+                      </div>
+                      <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.mut, marginTop: 2 }}>
+                        {t.con_ppl_nothing_asked_body}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </Table>
       </div>
 
       <div style={{ marginTop: 14, fontSize: 12.5, lineHeight: 1.55, color: C.faint, maxWidth: 640 }}>

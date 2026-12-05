@@ -13,6 +13,7 @@ import { dayFirst, naira, titleCase, toE164 } from '../../../api/format'
 import { fill, reviewReasonText } from '../../../i18n'
 import type { ConsentPreview, Enrolled, JoiningResolved, Tier } from '../../../api/types'
 import { C, MONO } from '../../../theme/tokens'
+import { Panel } from '../../../components/surface'
 import { useWeb } from '../state'
 
 /** What the server said, rather than a generic apology. See api/auth. */
@@ -372,7 +373,7 @@ export function WebSignIn() {
             </>
           ) : (
             <>
-              <div style={{ marginTop: 22, padding: '16px 17px', border: `1px solid ${C.line3}`, borderRadius: 12, background: C.white }}>
+              <Panel pad={16} style={{ marginTop: 22 }}>
                 <div style={{ fontSize: 19, fontWeight: 700 }}>{resolved.fullName}</div>
                 <div style={{ fontSize: 14, lineHeight: 1.6, color: C.mut, marginTop: 5 }}>
                   {resolved.mda}
@@ -389,7 +390,7 @@ export function WebSignIn() {
                     {t.ph_join_declined_before}
                   </div>
                 )}
-              </div>
+              </Panel>
 
               {!resolved.maskedPhone && (
                 <div
@@ -645,10 +646,10 @@ export function WebSignIn() {
               date: dayFirst(enrolled.memberSince),
             })}
           </div>
-          <div style={{ marginTop: 22, padding: '14px 15px', border: `1px solid ${C.line3}`, borderRadius: 11, background: C.white }}>
+          <Panel pad={16} style={{ marginTop: 22 }}>
             <Kicker>{t.your_id}</Kicker>
             <Mono size={19} weight={500} style={{ display: 'block', marginTop: 4 }}>{enrolled.cspId}</Mono>
-          </div>
+          </Panel>
           {!enrolled.beneficiariesNamed && (
             <div style={{ fontSize: 13.5, lineHeight: 1.55, color: C.mut, marginTop: 14 }}>
               {t.ph_join_name_benes_page}

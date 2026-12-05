@@ -9,6 +9,7 @@ import type { LedgerRow } from '../../../api/types'
 import { C, MONO } from '../../../theme/tokens'
 import { Screen } from '../Screen'
 import { usePhone } from '../state'
+import { Table, TableHead } from '../../../components/surface'
 
 /**
  * How you pay. Payroll deduction has no retry semantics the app controls, so
@@ -216,52 +217,60 @@ export function ContributionsScreen() {
       </div>
 
       <Kicker style={{ marginTop: 26 }}>{t.recent}</Kicker>
+      {/* The last four months, on one shared grid with a header row — the same
+          ledger the web app shows in full, not a loose list of rows. */}
       <div style={{ marginTop: 6 }}>
-        {ledger.rows.slice(0, 4).map((r) => {
-          /* `src` used to be a fixture index; it is now derived from the row.
-             0 — arrived on the payroll file, 1 — still waiting. The translated
-             labels are indexed by it, so the mapping stays here rather than
-             spreading through the JSX. */
-          const src: 0 | 1 = r.status !== 'confirmed' ? 1 : 0
-          const icon = src === 1 ? 'ph ph-clock-countdown' : 'ph-fill ph-check-circle'
-          const ic = src === 1 ? C.faint : C.g
-          const source = src === 1 ? t.ct_src_pending : (sponsor?.ledger ?? '—')
-          return (
-            <div
-              key={r.period}
-              style={{
-                display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12,
-                padding: '14px 0', borderBottom: `1px solid ${C.line5}`,
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
-                <Icon name={icon} size={19} color={ic} />
-                <div>
-                  <div style={{ fontSize: 15, fontWeight: 500 }}>
-                    {t.deduction}
+        <Table minWidth={320}>
+          <TableHead
+            template="1fr auto"
+            columns={[
+              { label: t.mw_month_header },
+              { label: t.mw_amount_header, align: 'right' },
+            ]}
+          />
+          {ledger.rows.slice(0, 4).map((r) => {
+            /* `src` used to be a fixture index; it is now derived from the row.
+               0 — arrived on the payroll file, 1 — still waiting. The translated
+               labels are indexed by it, so the mapping stays here rather than
+               spreading through the JSX. */
+            const src: 0 | 1 = r.status !== 'confirmed' ? 1 : 0
+            const icon = src === 1 ? 'ph ph-clock-countdown' : 'ph-fill ph-check-circle'
+            const ic = src === 1 ? C.faint : C.g
+            const source = src === 1 ? t.ct_src_pending : (sponsor?.ledger ?? '—')
+            return (
+              <div
+                key={r.period}
+                style={{ display: 'grid', gridTemplateColumns: '1fr auto', borderTop: '1px solid #EFEEE8', alignItems: 'center' }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 11, padding: '12px 16px', minWidth: 0 }}>
+                  <Icon name={icon} size={19} color={ic} />
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 15, fontWeight: 500 }}>
+                      {t.deduction}
+                    </div>
+                    <Mono size={11.5} color={C.faint} style={{ display: 'block', marginTop: 2 }}>
+                      {periodLabel(r.period)} · {source}
+                    </Mono>
                   </div>
-                  <Mono size={11.5} color={C.faint} style={{ display: 'block', marginTop: 2 }}>
-                    {periodLabel(r.period)} · {source}
-                  </Mono>
+                </div>
+                <div style={{ textAlign: 'right', padding: '12px 16px' }}>
+                  {/* The amount is the row's most important number, so it is ink
+                      rather than the icon's tint — C.gSoft is a decorative green
+                      that measures 2.0:1 on cream. Which rail paid it is already
+                      said by the icon and by the state line below. */}
+                  <div style={{ fontSize: 15, fontWeight: 700, color: src === 1 ? C.mut : C.ink }}>
+                    {/* A waiting month shows what is due, not what arrived —
+                        the row carries zero until the file arrives. */}
+                    {naira(src === 1 ? monthlyMinor : r.amountMinor)}
+                  </div>
+                  <div style={{ fontSize: 11.5, color: C.faint, marginTop: 1 }}>
+                    {t.src[src]}
+                  </div>
                 </div>
               </div>
-              <div style={{ textAlign: 'right' }}>
-                {/* The amount is the row's most important number, so it is ink
-                    rather than the icon's tint — C.gSoft is a decorative green
-                    that measures 2.0:1 on cream. Which rail paid it is already
-                    said by the icon and by the state line below. */}
-                <div style={{ fontSize: 15, fontWeight: 700, color: src === 1 ? C.mut : C.ink }}>
-                  {/* A waiting month shows what is due, not what arrived —
-                      the row carries zero until the file arrives. */}
-                  {naira(src === 1 ? monthlyMinor : r.amountMinor)}
-                </div>
-                <div style={{ fontSize: 11.5, color: C.faint, marginTop: 1 }}>
-                  {t.src[src]}
-                </div>
-              </div>
-            </div>
-          )
-        })}
+            )
+          })}
+        </Table>
       </div>
 
 

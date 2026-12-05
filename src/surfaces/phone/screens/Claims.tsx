@@ -26,6 +26,17 @@ const CL_ICONS = [
   ['ph ph-user', 'ph ph-heart', 'ph ph-flower-lotus'],
 ]
 
+/**
+ * The one input style on this screen — the password fields' style from the
+ * settings page (7020444). The `field` class the wizard inputs used to carry
+ * has no definition anywhere in the app, so they rendered as bare
+ * browser-default boxes.
+ */
+const FIELD: React.CSSProperties = {
+  width: '100%', boxSizing: 'border-box', padding: '11px 12px',
+  border: `1.5px solid ${C.line}`, borderRadius: 10, fontSize: 15,
+}
+
 /** Five-step benefit-case wizard: what happened → who for → papers → review → done. */
 export function BenefitCaseScreen() {
   const { t, clStep, cl, set, go } = usePhone()
@@ -186,10 +197,9 @@ export function BenefitCaseScreen() {
                   {t.ben2_dis_subtype_label}
                 </span>
                 <select
-                  className="field"
                   value={disabilitySubtype}
                   onChange={(e) => setDisabilitySubtype(e.target.value)}
-                  style={{ width: '100%' }}
+                  style={FIELD}
                 >
                   {DISABILITY_SUBTYPES.map((s) => (
                     <option key={s} value={s}>{disabilitySubtypeName(t, s)}</option>
@@ -203,7 +213,6 @@ export function BenefitCaseScreen() {
                   {t.ben2_weeks_label}
                 </span>
                 <input
-                  className="field"
                   type="number"
                   inputMode="numeric"
                   min={1}
@@ -214,7 +223,7 @@ export function BenefitCaseScreen() {
                     const max = amounts?.temporary_disability?.max_weeks ?? 12
                     setWeeks(Math.min(Math.max(n, 1), max))
                   }}
-                  style={{ width: '100%' }}
+                  style={FIELD}
                 />
               </label>
             )}
@@ -224,12 +233,11 @@ export function BenefitCaseScreen() {
                   {t.ben2_bills_label}
                 </span>
                 <input
-                  className="field"
                   inputMode="numeric"
                   value={medicalBills}
                   onChange={(e) => setMedicalBills(e.target.value.replace(/[^\d]/g, ''))}
                   placeholder="0"
-                  style={{ width: '100%' }}
+                  style={FIELD}
                 />
               </label>
             )}
