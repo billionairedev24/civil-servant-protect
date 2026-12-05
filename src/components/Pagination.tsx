@@ -35,6 +35,7 @@ export function Pagination({
     : noun === 'members' ? t.con_sched_latest_members
     : noun === 'cases' ? t.con_pag_cases
     : noun === 'payments' ? t.con_pag_payments
+    : noun === 'months' ? t.con_pag_months
     : t.con_pag_records
 
   const pageNumbers = (): (number | 'ellipsis')[] => {

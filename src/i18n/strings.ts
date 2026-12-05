@@ -879,6 +879,35 @@ export interface Strings {
   con_sched_month_nobatch: string
   con_sched_nothing_sent: string
   con_sched_next_step: string
+  con_sched_table_search: string
+  con_sched_table_search_aria: string
+  con_sched_table_col_month: string
+  con_sched_table_col_members: string
+  con_sched_table_col_total: string
+  con_sched_table_col_batch: string
+  con_sched_table_col_next: string
+  con_sched_table_col_actions: string
+  con_sched_table_filter_state: string
+  con_sched_table_filter_all: string
+  con_sched_table_columns: string
+  con_sched_table_columns_aria: string
+  con_sched_table_no_match: string
+  con_sched_table_clear_filters: string
+  con_sched_table_sorted_asc: string
+  con_sched_table_sorted_desc: string
+  con_sched_table_sort_by: string
+  con_sched_act_open: string
+  con_sched_act_kicker: string
+  con_sched_act_view: string
+  con_sched_act_build_noperm: string
+  con_sched_act_build_hasbatch: string
+  con_sched_act_edit: string
+  con_sched_act_edit_closed: string
+  con_sched_act_edit_sent: string
+  con_sched_act_delete: string
+  con_sched_act_delete_reason: string
+  con_sched_act_reversal: string
+  con_sched_act_reversal_reason: string
   con_sched_loading_schedule: string
   con_sched_load_line: string
   con_sched_officer: string
@@ -1448,6 +1477,7 @@ export interface Strings {
   con_pag_cases: string
   con_pag_payments: string
   con_pag_records: string
+  con_pag_months: string
   con_sheet_close: string
   con_sheet_prev_record: string
   con_sheet_next_record: string
@@ -2414,6 +2444,35 @@ export const STRINGS: Record<Lang, Strings> = {
     con_sched_month_nobatch: "{rows} rows scheduled · no batch yet",
     con_sched_nothing_sent: "Nothing sent yet for this month.",
     con_sched_next_step: " · Next: {step}",
+    con_sched_table_search: "Search months…",
+    con_sched_table_search_aria: "Search months",
+    con_sched_table_col_month: "Month",
+    con_sched_table_col_members: "Members",
+    con_sched_table_col_total: "Total (₦)",
+    con_sched_table_col_batch: "Batch status",
+    con_sched_table_col_next: "Next step",
+    con_sched_table_col_actions: "Actions",
+    con_sched_table_filter_state: "Cycle state",
+    con_sched_table_filter_all: "All",
+    con_sched_table_columns: "Columns",
+    con_sched_table_columns_aria: "Show or hide columns",
+    con_sched_table_no_match: "No months match these filters.",
+    con_sched_table_clear_filters: "Clear filters",
+    con_sched_table_sorted_asc: "Sorted ascending",
+    con_sched_table_sorted_desc: "Sorted descending",
+    con_sched_table_sort_by: "Sort by {column}",
+    con_sched_act_open: "Actions for {month}",
+    con_sched_act_kicker: "MONTH ACTIONS",
+    con_sched_act_view: "View month detail",
+    con_sched_act_build_noperm: "Only a preparer or approver can build a batch.",
+    con_sched_act_build_hasbatch: "A batch already exists for this month.",
+    con_sched_act_edit: "Edit schedule",
+    con_sched_act_edit_closed: "Closed months are part of the auditable record and cannot be changed.",
+    con_sched_act_edit_sent: "A schedule cannot be edited once it has been sent.",
+    con_sched_act_delete: "Delete schedule",
+    con_sched_act_delete_reason: "Schedules cannot be deleted — they are part of the auditable record.",
+    con_sched_act_reversal: "Correct with a reversal batch",
+    con_sched_act_reversal_reason: "Reversal batches are not wired into this screen yet. A correction is a reversal batch, never a quiet edit.",
     con_sched_loading_schedule: "Loading the schedule…",
     con_sched_load_line: "{file} · sent by {by} · {date} · {rows} rows · {loaded} loaded",
     con_sched_officer: "an officer",
@@ -2982,6 +3041,7 @@ export const STRINGS: Record<Lang, Strings> = {
     con_pag_cases: "cases",
     con_pag_payments: "payments",
     con_pag_records: "records",
+    con_pag_months: "months",
     con_sheet_close: "Close {title}",
     con_sheet_prev_record: "Previous record",
     con_sheet_next_record: "Next record",
@@ -3941,6 +4001,35 @@ export const STRINGS: Record<Lang, Strings> = {
     con_sched_month_nobatch: "{rows} layuka a jadawali · babu batch tukuna",
     con_sched_nothing_sent: "Ba a aika komai ba tukuna don wannan wata.",
     con_sched_next_step: " · Na gaba: {step}",
+    con_sched_table_search: "Nemi watanni…",
+    con_sched_table_search_aria: "Nemi watanni",
+    con_sched_table_col_month: "Wata",
+    con_sched_table_col_members: "Membobi",
+    con_sched_table_col_total: "Jimla (₦)",
+    con_sched_table_col_batch: "Matsayin batch",
+    con_sched_table_col_next: "Mataki na gaba",
+    con_sched_table_col_actions: "Ayyuka",
+    con_sched_table_filter_state: "Matsayin zagaye",
+    con_sched_table_filter_all: "Duka",
+    con_sched_table_columns: "Ginshiƙai",
+    con_sched_table_columns_aria: "Nuna ko ɓoye ginshiƙai",
+    con_sched_table_no_match: "Babu watan da ya dace da waɗannan tacewa.",
+    con_sched_table_clear_filters: "Share tacewa",
+    con_sched_table_sorted_asc: "An jera daga ƙarami zuwa babba",
+    con_sched_table_sorted_desc: "An jera daga babba zuwa ƙarami",
+    con_sched_table_sort_by: "Jera ta {column}",
+    con_sched_act_open: "Ayyuka na {month}",
+    con_sched_act_kicker: "AYYUKAN WATA",
+    con_sched_act_view: "Duba bayanin wata",
+    con_sched_act_build_noperm: "Mai shiryawa ko mai amincewa kaɗai zai iya gina batch.",
+    con_sched_act_build_hasbatch: "An riga an gina batch na wannan wata.",
+    con_sched_act_edit: "Gyara jadawalin",
+    con_sched_act_edit_closed: "Watannin da aka rufe suna cikin tarihin da za a iya dubawa, ba za a iya canza su ba.",
+    con_sched_act_edit_sent: "Ba za a iya gyara jadawali ba da zarar an aika shi.",
+    con_sched_act_delete: "Share jadawali",
+    con_sched_act_delete_reason: "Ba za a iya share jadawali ba — suna cikin tarihin da za a iya dubawa.",
+    con_sched_act_reversal: "Gyara da reversal batch",
+    con_sched_act_reversal_reason: "Ba a haɗa reversal batches a wannan allon ba tukuna. Gyara shi ne reversal batch, ba gyara a ɓoye ba.",
     con_sched_loading_schedule: "Ana loda jadawali…",
     con_sched_load_line: "{file} · {by} ya aika · {date} · {rows} layuka · {loaded} an loda",
     con_sched_officer: "jamiʼi",
@@ -4509,6 +4598,7 @@ export const STRINGS: Record<Lang, Strings> = {
     con_pag_cases: "shariʼoʼi",
     con_pag_payments: "biya",
     con_pag_records: "rikodi",
+    con_pag_months: "watanni",
     con_sheet_close: "Rufe {title}",
     con_sheet_prev_record: "Rikodin da ya gabata",
     con_sheet_next_record: "Rikodi na gaba",
@@ -5468,6 +5558,35 @@ export const STRINGS: Record<Lang, Strings> = {
     con_sched_month_nobatch: "{rows} ọ̀rọ̀ a ṣètò · kò sí batch síbẹ̀",
     con_sched_nothing_sent: "Kò sí ohun tí a ránṣẹ́ síbẹ̀ fún oṣù yìí.",
     con_sched_next_step: " · Tókàn: {step}",
+    con_sched_table_search: "Wá àwọn oṣù…",
+    con_sched_table_search_aria: "Wá àwọn oṣù",
+    con_sched_table_col_month: "Oṣù",
+    con_sched_table_col_members: "Àwọn ọmọ ẹgbẹ́",
+    con_sched_table_col_total: "Àpapọ̀ (₦)",
+    con_sched_table_col_batch: "Ipò batch",
+    con_sched_table_col_next: "Ìgbésẹ̀ tó kàn",
+    con_sched_table_col_actions: "Àwọn ìṣe",
+    con_sched_table_filter_state: "Ipò ìyípo",
+    con_sched_table_filter_all: "Gbogbo",
+    con_sched_table_columns: "Àwọn ọ̀wọ́",
+    con_sched_table_columns_aria: "Fi àwọn ọ̀wọ́ hàn tàbí fi wọ́n pamọ́",
+    con_sched_table_no_match: "Kò sí oṣù tó bá àwọn àṣàyàn yìí mu.",
+    con_sched_table_clear_filters: "Pa àwọn àṣàyàn rẹ́",
+    con_sched_table_sorted_asc: "A ti tò ó láti kékeré sí ńlá",
+    con_sched_table_sorted_desc: "A ti tò ó láti ńlá sí kékeré",
+    con_sched_table_sort_by: "Tò nípa {column}",
+    con_sched_act_open: "Àwọn ìṣe fún {month}",
+    con_sched_act_kicker: "ÀWỌN ÌṢE OṢÙ",
+    con_sched_act_view: "Wo àlàyé oṣù",
+    con_sched_act_build_noperm: "Olùṣètò tàbí olùfọwọ́sì nìkan ló lè ṣe batch.",
+    con_sched_act_build_hasbatch: "A ti ṣe batch fún oṣù yìí tẹ́lẹ̀.",
+    con_sched_act_edit: "Ṣe àtúnṣe sí ìtòlẹ́sẹẹsẹ",
+    con_sched_act_edit_closed: "Àwọn oṣù tí a ti pa jẹ́ apá ìwé ìgbàsílẹ̀ tí a lè ṣàyẹ̀wò, a kò lè yí wọn padà.",
+    con_sched_act_edit_sent: "A kò lè ṣe àtúnṣe sí ìtòlẹ́sẹẹsẹ lẹ́yìn tí a bá ti rán an.",
+    con_sched_act_delete: "Pa ìtòlẹ́sẹẹsẹ rẹ́",
+    con_sched_act_delete_reason: "A kò lè pa ìtòlẹ́sẹẹsẹ rẹ́ — wọ́n jẹ́ apá ìwé ìgbàsílẹ̀ tí a lè ṣàyẹ̀wò.",
+    con_sched_act_reversal: "Ṣe àtúnṣe pẹ̀lú reversal batch",
+    con_sched_act_reversal_reason: "A kò tíì so reversal batch mọ́ ojú ìwé yìí. Àtúnṣe jẹ́ reversal batch, kì í ṣe àtúnṣe ìkọ̀kọ̀.",
     con_sched_loading_schedule: "A ń kó ìlànà…",
     con_sched_load_line: "{file} · {by} fi ránṣẹ́ · {date} · {rows} ọ̀rọ̀ · {loaded} a kó",
     con_sched_officer: "òṣìṣẹ́ kan",
@@ -6036,6 +6155,7 @@ export const STRINGS: Record<Lang, Strings> = {
     con_pag_cases: "ẹjọ́",
     con_pag_payments: "ìsanwó",
     con_pag_records: "àkọsílẹ̀",
+    con_pag_months: "oṣù",
     con_sheet_close: "Pa {title}",
     con_sheet_prev_record: "Àkọsílẹ̀ ìṣáájú",
     con_sheet_next_record: "Àkọsílẹ̀ tó ń bọ̀",
@@ -6995,6 +7115,35 @@ export const STRINGS: Record<Lang, Strings> = {
     con_sched_month_nobatch: "{rows} ahịrị a haziri · enweghị batch ọzọ",
     con_sched_nothing_sent: "Ezigabeghị ihe ọ bụla maka ọnwa a.",
     con_sched_next_step: " · Na-esote: {step}",
+    con_sched_table_search: "Chọọ ọnwa…",
+    con_sched_table_search_aria: "Chọọ ọnwa",
+    con_sched_table_col_month: "Ọnwa",
+    con_sched_table_col_members: "Ndị otu",
+    con_sched_table_col_total: "Ngụkọta (₦)",
+    con_sched_table_col_batch: "Ọnọdụ batch",
+    con_sched_table_col_next: "Nzọụkwụ ọzọ",
+    con_sched_table_col_actions: "Omume",
+    con_sched_table_filter_state: "Ọnọdụ okirikiri",
+    con_sched_table_filter_all: "Niile",
+    con_sched_table_columns: "Ogidi",
+    con_sched_table_columns_aria: "Gosi ma ọ bụ zoo ogidi",
+    con_sched_table_no_match: "Ọnwa ọ bụla adabaghị nzacha ndị a.",
+    con_sched_table_clear_filters: "Kpochapụ nzacha",
+    con_sched_table_sorted_asc: "Ahaziri site na obere ruo nnukwu",
+    con_sched_table_sorted_desc: "Ahaziri site na nnukwu ruo obere",
+    con_sched_table_sort_by: "Hazie site na {column}",
+    con_sched_act_open: "Omume maka {month}",
+    con_sched_act_kicker: "OMUME ỌNWA",
+    con_sched_act_view: "Lee nkọwa ọnwa",
+    con_sched_act_build_noperm: "Naanị onye na-akwadebe ma ọ bụ onye na-akwado nwere ike ịrụ batch.",
+    con_sched_act_build_hasbatch: "E wuola batch maka ọnwa a.",
+    con_sched_act_edit: "Dezie usoro",
+    con_sched_act_edit_closed: "Ọnwa ndị emechiri bụ akụkụ nke ndekọ a ga-enyocha, enweghị ike ịgbanwe ha.",
+    con_sched_act_edit_sent: "Enweghị ike idezi usoro ozugbo ezigara ya.",
+    con_sched_act_delete: "Hichapụ usoro",
+    con_sched_act_delete_reason: "Enweghị ike ihichapụ usoro — ha bụ akụkụ nke ndekọ a ga-enyocha.",
+    con_sched_act_reversal: "Jiri reversal batch dozie",
+    con_sched_act_reversal_reason: "Ejikọbeghị reversal batches na ihuenyo a. Mmezi bụ reversal batch, ọ bụghị ndezi nzuzo.",
     con_sched_loading_schedule: "Na-ebu usoro…",
     con_sched_load_line: "{file} · {by} zigara · {date} · {rows} ahịrị · {loaded} ebugoro",
     con_sched_officer: "onye ọrụ",
@@ -7563,6 +7712,7 @@ export const STRINGS: Record<Lang, Strings> = {
     con_pag_cases: "okwu",
     con_pag_payments: "ịkwụ ụgwọ",
     con_pag_records: "ndekọ",
+    con_pag_months: "ọnwa",
     con_sheet_close: "Mechie {title}",
     con_sheet_prev_record: "Ndekọ gara aga",
     con_sheet_next_record: "Ndekọ na-abịa",
@@ -8522,6 +8672,35 @@ export const STRINGS: Record<Lang, Strings> = {
     con_sched_month_nobatch: "{rows} rows scheduled · no batch yet",
     con_sched_nothing_sent: "Nothing send yet for dis month.",
     con_sched_next_step: " · Next: {step}",
+    con_sched_table_search: "Search months…",
+    con_sched_table_search_aria: "Search months",
+    con_sched_table_col_month: "Month",
+    con_sched_table_col_members: "Members",
+    con_sched_table_col_total: "Total (₦)",
+    con_sched_table_col_batch: "Batch status",
+    con_sched_table_col_next: "Next step",
+    con_sched_table_col_actions: "Actions",
+    con_sched_table_filter_state: "Cycle state",
+    con_sched_table_filter_all: "All",
+    con_sched_table_columns: "Columns",
+    con_sched_table_columns_aria: "Show or hide columns",
+    con_sched_table_no_match: "No month match dis filters.",
+    con_sched_table_clear_filters: "Clear filters",
+    con_sched_table_sorted_asc: "E sort from small to big",
+    con_sched_table_sorted_desc: "E sort from big to small",
+    con_sched_table_sort_by: "Sort by {column}",
+    con_sched_act_open: "Actions for {month}",
+    con_sched_act_kicker: "MONTH ACTIONS",
+    con_sched_act_view: "View month detail",
+    con_sched_act_build_noperm: "Na preparer or approver alone fit build batch.",
+    con_sched_act_build_hasbatch: "Batch don already dey for dis month.",
+    con_sched_act_edit: "Edit schedule",
+    con_sched_act_edit_closed: "Months wey don close na part of di auditable record, you no fit change dem.",
+    con_sched_act_edit_sent: "You no fit edit schedule after dem don send am.",
+    con_sched_act_delete: "Delete schedule",
+    con_sched_act_delete_reason: "You no fit delete schedules — dem na part of di auditable record.",
+    con_sched_act_reversal: "Correct with reversal batch",
+    con_sched_act_reversal_reason: "Dem never wire reversal batches for dis screen yet. Correction na reversal batch, no be quiet edit.",
     con_sched_loading_schedule: "Dem dey load di schedule…",
     con_sched_load_line: "{file} · {by} send am · {date} · {rows} rows · {loaded} loaded",
     con_sched_officer: "one officer",
@@ -9090,6 +9269,7 @@ export const STRINGS: Record<Lang, Strings> = {
     con_pag_cases: "cases",
     con_pag_payments: "payments",
     con_pag_records: "records",
+    con_pag_months: "months",
     con_sheet_close: "Close {title}",
     con_sheet_prev_record: "Previous record",
     con_sheet_next_record: "Next record",

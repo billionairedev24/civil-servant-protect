@@ -1,8 +1,11 @@
 import { friendly } from '../../../api/problems'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../../components/Icon'
 import { LoadingLine, Spinner } from '../../../components/Spinner'
 import { BatchStatusChart } from '../../../components/charts'
+import { DataTable, tableFilterSelectStyle } from '../../../components/DataTable'
+import { Sheet } from '../../../components/Sheet'
+import type { ColumnDef, ExpandedState } from '@tanstack/react-table'
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
 import { C } from '../../../theme/tokens'
@@ -468,13 +471,53 @@ export function ConsoleSchedule() {
 }
 
 /**
+ * One month as the table sees it: every fact the old month card showed, as
+ * a sortable/filterable value plus the text the cell shows, and the
+ * load/batch/cycle the expanded detail and the actions dialog need.
+ */
+type MonthRow = {
+  monthKey: string
+  period: string
+  label: string
+  stateKey: string
+  stateWords: string
+  members: number | null
+  membersText: string
+  totalMinor: number | null
+  totalText: string
+  batchStatusKey: string | null
+  batchStatus: string
+  nextStep: string | null
+  load: ScheduleLoad | undefined
+  batch: BatchView | undefined
+  cycle: { state: string } | undefined
+  steps: MonthStep[]
+  closed: boolean
+}
+
+type MonthStep = {
+  title: string
+  detail: string
+  state: 'done' | 'current' | 'todo'
+  action?: { label: string; onClick: () => void }
+}
+
+/** Numeric sort with empty months last, whichever direction the sort runs. */
+function sortNullsLast(a: number | null, b: number | null): number {
+  if (a === null && b === null) return 0
+  if (a === null) return 1
+  if (b === null) return -1
+  return a - b
+}
+
+/**
  * One timeline per month — the single list the Schedule screen keeps.
  *
  * Schedule history, batch history and the exchange log were three lists of
  * the same month, with different counts and no bridge between them: a sent
  * schedule never appeared in the batch history, and the exchange log showed
- * two rows per batch once money came back. This merges them into one card
- * per month, newest first, with the seven steps of the month in order —
+ * two rows per batch once money came back. This merges them into one row
+ * per month in a table, newest first, with the seven steps of the month in order —
  * schedule sent → batch built → authorised → instruction sent → return
  * received → reconciled → cycle closed — each with what that step knows
  * (who, when, how much), and the next step named where the month stands.
@@ -513,6 +556,205 @@ function MonthTimeline(props: {
     .sort()
     .reverse()
   const openMonth = expandedMonth ?? months[0] ?? null
+  const [actionsRow, setActionsRow] = useState<MonthRow | null>(null)
+
+  // One row per month, for the table: every fact the old card showed, as a
+  // value the table can sort and filter on plus the text the cell shows. The
+  // seven-step detail is not a column — it is the row's expanded content.
+  const rows: MonthRow[] = months.map((monthKey) => {
+    const period = `${monthKey}-01`
+    const load = loads?.schedules.find((s) => s.period.slice(0, 7) === monthKey)
+    const batch = batches?.find((b) => b.payrollMonth.slice(0, 7) === monthKey && b.batchType === 'deduction')
+    const cycle = cycleList?.cycles.find((c) => c.period.slice(0, 7) === monthKey)
+    const inbound = exchangeList?.exchanges.find(
+      (e) => e.direction === 'inbound' && e.period.slice(0, 7) === monthKey,
+    )
+    const steps = monthSteps({ monthKey, period, load, batch, cycle, inbound, latestCycle })
+    const nextStep = steps.find((s) => s.state === 'current')
+    return {
+      monthKey,
+      period,
+      label: periodLabel(period),
+      stateKey: cycle?.state ?? 'none',
+      stateWords: cycleStateWords(cycle?.state, t),
+      members: batch ? batch.lineCount : load ? load.rowCount : null,
+      membersText: batch
+        ? batch.lineCount.toLocaleString('en-NG')
+        : load
+          ? load.rowCount.toLocaleString('en-NG')
+          : '—',
+      totalMinor: batch ? batch.totalAmountMinor : null,
+      totalText: batch ? naira(batch.totalAmountMinor) : '—',
+      batchStatusKey: batch?.status ?? null,
+      batchStatus: batch ? batchStatusLabel(batch.status, t) : '—',
+      nextStep: nextStep ? nextStep.title.toLowerCase() : null,
+      load,
+      batch,
+      cycle,
+      steps,
+      closed: cycle?.state === 'closed',
+    }
+  })
+
+  const columns = useMemo<ColumnDef<MonthRow, unknown>[]>(() => [
+    {
+      id: 'month',
+      header: t.con_sched_table_col_month,
+      accessorFn: (row) => row.monthKey,
+      filterFn: (row, _columnId, value) => value === 'all' || row.original.stateKey === value,
+      enableHiding: false,
+      cell: ({ row }) => (
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, minWidth: 150 }}>
+          <Icon
+            name={row.getIsExpanded() ? 'ph ph-caret-up' : 'ph ph-caret-down'}
+            size={15}
+            color={C.mut}
+          />
+          <div>
+            <div style={{ fontSize: 14, fontWeight: 700 }}>{row.original.label}</div>
+            <div style={{ fontSize: 12, color: C.faint, marginTop: 1 }}>{row.original.stateWords}</div>
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: 'members',
+      header: t.con_sched_table_col_members,
+      accessorFn: (row) => row.members,
+      sortingFn: (a, b, columnId) => sortNullsLast(
+        a.getValue(columnId) as number | null,
+        b.getValue(columnId) as number | null,
+      ),
+      meta: { align: 'right' },
+      cell: ({ row }) => (
+        <span style={{ fontVariantNumeric: 'tabular-nums' }}>{row.original.membersText}</span>
+      ),
+    },
+    {
+      id: 'total',
+      header: t.con_sched_table_col_total,
+      accessorFn: (row) => row.totalMinor,
+      sortingFn: (a, b, columnId) => sortNullsLast(
+        a.getValue(columnId) as number | null,
+        b.getValue(columnId) as number | null,
+      ),
+      meta: { align: 'right' },
+      cell: ({ row }) => (
+        <span style={{ fontVariantNumeric: 'tabular-nums' }}>{row.original.totalText}</span>
+      ),
+    },
+    {
+      id: 'batchStatus',
+      header: t.con_sched_table_col_batch,
+      accessorFn: (row) => row.batchStatus,
+      filterFn: (row, _columnId, value) => value === 'all' || row.original.batchStatusKey === value,
+      cell: ({ row }) => row.original.batchStatus,
+    },
+    {
+      id: 'nextStep',
+      header: t.con_sched_table_col_next,
+      accessorFn: (row) => row.nextStep ?? '',
+      cell: ({ row }) => row.original.nextStep ?? '—',
+    },
+    {
+      id: 'actions',
+      header: t.con_sched_table_col_actions,
+      enableSorting: false,
+      enableHiding: false,
+      cell: ({ row }) => (
+        <button
+          type="button"
+          aria-label={fill(t.con_sched_act_open, { month: row.original.label })}
+          onClick={(e) => {
+            e.stopPropagation()
+            setActionsRow(row.original)
+          }}
+          style={{
+            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+            width: 34, height: 34, borderRadius: 8, border: `1px solid ${C.line}`,
+            background: C.white, color: C.mut, cursor: 'pointer',
+          }}
+        >
+          <Icon name="ph ph-dots-three-vertical" size={18} />
+        </button>
+      ),
+    },
+  ], [t])
+
+  // The filter options are the values actually present, in the workflow's
+  // own order — a status no month has is not offered as a filter.
+  const batchStatusKeys = ['draft', 'authorised', 'submitted', 'remitted', 'reconciled']
+    .filter((key) => rows.some((r) => r.batchStatusKey === key))
+  const cycleStateKeys = ['draft', 'sent', 'awaiting_return', 'reconciling', 'closed', 'none']
+    .filter((key) => rows.some((r) => r.stateKey === key))
+
+  // The table owns one open month at a time, as the card list did: the
+  // newest month is open until another is picked.
+  const expanded: ExpandedState = openMonth ? { [openMonth]: true } : {}
+  const onExpandedChange = (next: ExpandedState) => {
+    const nextMap = next === true ? {} : next
+    const current = openMonth ? { [openMonth]: true } : {}
+    const newlyOpened = Object.keys(nextMap).find((k) => nextMap[k] && !current[k])
+    if (newlyOpened) {
+      setExpandedMonth(newlyOpened)
+      return
+    }
+    const stillOpen = Object.keys(nextMap).find((k) => nextMap[k])
+    setExpandedMonth(stillOpen ?? null)
+  }
+
+  // The expanded month detail — the seven steps and their actions —
+  // re-housed under the table row, content and actions unchanged.
+  const renderMonthDetail = (row: MonthRow) => (
+    <div style={{ marginTop: 10 }}>
+      {row.steps.map((step, i) => (
+        <div
+          key={step.title}
+          style={{ display: 'flex', gap: 11, padding: '9px 0', borderTop: i === 0 ? 'none' : `1px solid ${C.line7}` }}
+        >
+          <span
+            style={{
+              flex: 'none', width: 20, height: 20, borderRadius: '50%', marginTop: 1,
+              display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+              fontSize: 11, fontWeight: 700,
+              background: step.state === 'done' ? C.g : step.state === 'current' ? C.ochreBg : C.white,
+              color: step.state === 'done' ? C.white : step.state === 'current' ? C.ochreInk : C.faint,
+              border: `1.5px solid ${step.state === 'done' ? C.g : step.state === 'current' ? C.ochreBorder : C.line}`,
+            }}
+          >
+            {step.state === 'done' ? '✓' : i + 1}
+          </span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 13.5, fontWeight: step.state === 'todo' ? 500 : 600, color: step.state === 'todo' ? C.mut : C.ink }}>
+              {step.title}
+            </div>
+            <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.mut, marginTop: 1 }}>{step.detail}</div>
+            {step.action && (
+              <button
+                type="button"
+                className="btn btn-sm btn-secondary"
+                style={{ height: 38, gap: 7, marginTop: 8 }}
+                onClick={step.action.onClick}
+              >
+                {step.action.label}
+              </button>
+            )}
+          </div>
+        </div>
+      ))}
+      {pickedScheduleId !== null && row.load?.batchId === pickedScheduleId && (
+        <>
+          {pickedLoad === undefined && (
+            <div style={{ fontSize: 13, color: C.mut, marginTop: 12 }}>{t.con_sched_loading_schedule}</div>
+          )}
+          {pickedLoad && <BatchProgress batch={pickedLoad} />}
+          {pickedLoad?.state === 'complete' && (
+            <RollFilePanel sponsorId={sponsorId} batchId={pickedScheduleId} />
+          )}
+        </>
+      )}
+    </div>
+  )
 
   return (
     <Panel pad={18} style={{ marginTop: 14 }}>
@@ -529,98 +771,83 @@ function MonthTimeline(props: {
           {t.con_sched_no_months}
         </div>
       )}
-      {months.map((monthKey) => {
-        const period = `${monthKey}-01`
-        const load = loads?.schedules.find((s) => s.period.slice(0, 7) === monthKey)
-        const batch = batches?.find((b) => b.payrollMonth.slice(0, 7) === monthKey && b.batchType === 'deduction')
-        const cycle = cycleList?.cycles.find((c) => c.period.slice(0, 7) === monthKey)
-        const inbound = exchangeList?.exchanges.find(
-          (e) => e.direction === 'inbound' && e.period.slice(0, 7) === monthKey,
-        )
-        const isOpen = openMonth === monthKey
-        const stateWords = cycleStateWords(cycle?.state, t)
-        const steps = monthSteps({ monthKey, period, load, batch, cycle, inbound, latestCycle })
-        const nextStep = steps.find((s) => s.state === 'current')
-        return (
-          <div key={monthKey} style={{ borderTop: `1px solid ${C.line7}`, marginTop: 12, paddingTop: 12 }}>
-            <button
-              type="button"
-              onClick={() => setExpandedMonth(isOpen ? null : monthKey)}
-              aria-expanded={isOpen}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap',
-                background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left',
-                width: '100%', padding: 0,
-              }}
-            >
-              <div style={{ flex: 1, minWidth: 170 }}>
-                <div style={{ fontSize: 14.5, fontWeight: 700 }}>
-                  {periodLabel(period)} · {stateWords}
-                </div>
-                <div style={{ fontSize: 12, color: C.faint, marginTop: 2 }}>
-                  {batch
-                    ? fill(t.con_sched_month_batch, {members: batch.lineCount.toLocaleString('en-NG'), amount: naira(batch.totalAmountMinor), status: batchStatusLabel(batch.status, t)})
-                    : load
-                      ? fill(t.con_sched_month_nobatch, {rows: load.rowCount.toLocaleString('en-NG')})
-                      : t.con_sched_nothing_sent}
-                  {nextStep ? fill(t.con_sched_next_step, {step: nextStep.title.toLowerCase()}) : ''}
-                </div>
-              </div>
-              <Icon name={isOpen ? 'ph ph-caret-up' : 'ph ph-caret-down'} size={16} color={C.mut} />
-            </button>
-            {isOpen && (
-              <div style={{ marginTop: 10 }}>
-                {steps.map((step, i) => (
-                  <div
-                    key={step.title}
-                    style={{ display: 'flex', gap: 11, padding: '9px 0', borderTop: i === 0 ? 'none' : `1px solid ${C.line7}` }}
-                  >
-                    <span
-                      style={{
-                        flex: 'none', width: 20, height: 20, borderRadius: '50%', marginTop: 1,
-                        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                        fontSize: 11, fontWeight: 700,
-                        background: step.state === 'done' ? C.g : step.state === 'current' ? C.ochreBg : C.white,
-                        color: step.state === 'done' ? C.white : step.state === 'current' ? C.ochreInk : C.faint,
-                        border: `1.5px solid ${step.state === 'done' ? C.g : step.state === 'current' ? C.ochreBorder : C.line}`,
-                      }}
-                    >
-                      {step.state === 'done' ? '✓' : i + 1}
-                    </span>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 13.5, fontWeight: step.state === 'todo' ? 500 : 600, color: step.state === 'todo' ? C.mut : C.ink }}>
-                        {step.title}
-                      </div>
-                      <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.mut, marginTop: 1 }}>{step.detail}</div>
-                      {step.action && (
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-secondary"
-                          style={{ height: 38, gap: 7, marginTop: 8 }}
-                          onClick={step.action.onClick}
-                        >
-                          {step.action.label}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-                {pickedScheduleId !== null && load?.batchId === pickedScheduleId && (
-                  <>
-                    {pickedLoad === undefined && (
-                      <div style={{ fontSize: 13, color: C.mut, marginTop: 12 }}>{t.con_sched_loading_schedule}</div>
-                    )}
-                    {pickedLoad && <BatchProgress batch={pickedLoad} />}
-                    {pickedLoad?.state === 'complete' && (
-                      <RollFilePanel sponsorId={sponsorId} batchId={pickedScheduleId} />
-                    )}
-                  </>
-                )}
-              </div>
-            )}
-          </div>
-        )
-      })}
+      {months.length > 0 && (
+        <DataTable
+          columns={columns}
+          data={rows}
+          getRowId={(row) => row.monthKey}
+          getSearchText={(row) => [row.label, row.stateWords, row.batchStatus, row.nextStep ?? '', row.membersText, row.totalText].join(' ')}
+          searchPlaceholder={t.con_sched_table_search}
+          searchAriaLabel={t.con_sched_table_search_aria}
+          filterControls={(table) => (
+            <>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, color: C.mut, whiteSpace: 'nowrap' }}>
+                {t.con_sched_table_col_batch}
+                <select
+                  aria-label={t.con_sched_table_col_batch}
+                  value={(table.getColumn('batchStatus')?.getFilterValue() as string | undefined) ?? 'all'}
+                  onChange={(e) => table.getColumn('batchStatus')?.setFilterValue(e.target.value)}
+                  style={tableFilterSelectStyle()}
+                >
+                  <option value="all">{t.con_sched_table_filter_all}</option>
+                  {batchStatusKeys.map((key) => (
+                    <option key={key} value={key}>{batchStatusLabel(key, t)}</option>
+                  ))}
+                </select>
+              </label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, color: C.mut, whiteSpace: 'nowrap' }}>
+                {t.con_sched_table_filter_state}
+                <select
+                  aria-label={t.con_sched_table_filter_state}
+                  value={(table.getColumn('month')?.getFilterValue() as string | undefined) ?? 'all'}
+                  onChange={(e) => table.getColumn('month')?.setFilterValue(e.target.value)}
+                  style={tableFilterSelectStyle()}
+                >
+                  <option value="all">{t.con_sched_table_filter_all}</option>
+                  {cycleStateKeys.map((key) => (
+                    <option key={key} value={key}>{cycleStateWords(key === 'none' ? null : key, t)}</option>
+                  ))}
+                </select>
+              </label>
+            </>
+          )}
+          columnsLabel={t.con_sched_table_columns}
+          columnsAriaLabel={t.con_sched_table_columns_aria}
+          noMatchLabel={t.con_sched_table_no_match}
+          clearFiltersLabel={t.con_sched_table_clear_filters}
+          sortByTemplate={t.con_sched_table_sort_by}
+          sortedAscLabel={t.con_sched_table_sorted_asc}
+          sortedDescLabel={t.con_sched_table_sorted_desc}
+          expanded={expanded}
+          onExpandedChange={onExpandedChange}
+          renderExpanded={renderMonthDetail}
+          noun="months"
+          initialSorting={[{ id: 'month', desc: true }]}
+        />
+      )}
+      <MonthActionsDialog
+        row={actionsRow}
+        onClose={() => setActionsRow(null)}
+        onView={(row) => {
+          setExpandedMonth(row.monthKey)
+          setActionsRow(null)
+        }}
+        onOpenLoad={(row) => {
+          if (row.load) setPickedScheduleId(row.load.batchId)
+          setExpandedMonth(row.monthKey)
+          setActionsRow(null)
+        }}
+        onOpenBatch={(row) => {
+          if (row.batch) onSelectBatch(row.batch.batchId)
+          setActionsRow(null)
+        }}
+        onBuildBatch={onBuildBatchForMonth
+          ? (row) => {
+              onBuildBatchForMonth(row.monthKey)
+              setActionsRow(null)
+            }
+          : undefined}
+      />
     </Panel>
   )
 
@@ -632,7 +859,7 @@ function MonthTimeline(props: {
     cycle: { state: string } | undefined
     inbound: DataExchange | undefined
     latestCycle: SponsorDashboard['cycle']
-  }): { title: string; detail: string; state: 'done' | 'current' | 'todo'; action?: { label: string; onClick: () => void } }[] {
+  }): MonthStep[] {
     const { monthKey, period, load, batch, cycle, inbound, latestCycle } = args
     const monthLabel = periodLabel(period)
     const batchStatus = batch?.status ?? null
@@ -645,7 +872,7 @@ function MonthTimeline(props: {
     const returnedAt =
       latestCycle?.period.slice(0, 7) === monthKey ? latestCycle.returnedAt : null
 
-    const steps: { title: string; detail: string; state: 'done' | 'current' | 'todo'; action?: { label: string; onClick: () => void } }[] = [
+    const steps: MonthStep[] = [
       {
         title: t.con_cycle_sent,
         detail: load
@@ -670,7 +897,7 @@ function MonthTimeline(props: {
         action: batch
           ? { label: t.con_sched_open_batch_panel, onClick: () => onSelectBatch(batch.batchId) }
           : onBuildBatchForMonth
-            ? { label: fill(t.con_sched_build_month_batch, {period: monthLabel}), onClick: () => onBuildBatchForMonth(monthKey) }
+            ? { label: fill(t.con_sched_build_month_batch, {month: monthLabel}), onClick: () => onBuildBatchForMonth(monthKey) }
             : undefined,
       },
       {
@@ -726,6 +953,117 @@ function MonthTimeline(props: {
     if (firstTodo >= 0) steps[firstTodo].state = 'current'
     return steps
   }
+}
+
+/**
+ * The row's operations, in one dialog — the CRUD surface for a month.
+ *
+ * What a month genuinely supports is small, and the dialog says so rather
+ * than offering dead buttons. View is always there; the load and the batch
+ * open where they already live; Build appears only for a role that may
+ * build, and only while no batch exists. There is no edit or delete
+ * endpoint for a schedule or a batch anywhere in the API — a second upload
+ * for the same month is accepted by the backend but resets the cycle to
+ * "sent" and stages a duplicate load, so it is not offered as an edit —
+ * and a correction to a reconciled month is a reversal batch, whose
+ * endpoint takes per-member lines and is not wired into this screen yet.
+ * Both are shown disabled with the plain reason, so the officer sees what
+ * exists and why the rest does not. Nothing here is destructive, so there
+ * is nothing to confirm; a discard/delete, if one is ever added, confirms
+ * inside this dialog before firing.
+ */
+function MonthActionsDialog(props: {
+  row: MonthRow | null
+  onClose: () => void
+  onView: (row: MonthRow) => void
+  onOpenLoad: (row: MonthRow) => void
+  onOpenBatch: (row: MonthRow) => void
+  onBuildBatch?: (row: MonthRow) => void
+}) {
+  const t = useT()
+  const { row, onClose, onView, onOpenLoad, onOpenBatch, onBuildBatch } = props
+  if (row === null) return null
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      kicker={t.con_sched_act_kicker}
+      title={`${row.label} · ${row.stateWords}`}
+      subtitle={
+        row.batch
+          ? fill(t.con_sched_month_batch, {members: row.batch.lineCount.toLocaleString('en-NG'), amount: naira(row.batch.totalAmountMinor), status: batchStatusLabel(row.batch.status, t)})
+          : row.load
+            ? fill(t.con_sched_month_nobatch, {rows: row.load.rowCount.toLocaleString('en-NG')})
+            : t.con_sched_nothing_sent
+      }
+    >
+      <div style={{ marginTop: 2 }}>
+        <DialogOption label={t.con_sched_act_view} onClick={() => onView(row)} />
+        {row.load && (
+          <DialogOption label={t.con_sched_open_load} onClick={() => onOpenLoad(row)} divided />
+        )}
+        {row.batch && (
+          <DialogOption label={t.con_sched_open_batch_panel} onClick={() => onOpenBatch(row)} divided />
+        )}
+        <DialogOption
+          label={fill(t.con_sched_build_month_batch, {month: row.label})}
+          reason={row.batch ? t.con_sched_act_build_hasbatch : onBuildBatch ? undefined : t.con_sched_act_build_noperm}
+          disabled={Boolean(row.batch) || !onBuildBatch}
+          onClick={onBuildBatch ? () => onBuildBatch(row) : undefined}
+          divided
+        />
+        <DialogOption
+          label={t.con_sched_act_edit}
+          reason={row.closed ? t.con_sched_act_edit_closed : t.con_sched_act_edit_sent}
+          disabled
+          divided
+        />
+        <DialogOption
+          label={t.con_sched_act_delete}
+          reason={t.con_sched_act_delete_reason}
+          disabled
+          divided
+        />
+        {row.batch?.status === 'reconciled' && (
+          <DialogOption
+            label={t.con_sched_act_reversal}
+            reason={t.con_sched_act_reversal_reason}
+            disabled
+            divided
+          />
+        )}
+      </div>
+    </Sheet>
+  )
+}
+
+/** One option in the actions dialog: a working action, or a disabled one with the plain reason why. */
+function DialogOption(props: {
+  label: string
+  reason?: string
+  disabled?: boolean
+  onClick?: () => void
+  divided?: boolean
+}) {
+  const { label, reason, disabled, onClick, divided } = props
+  return (
+    <div style={{ borderTop: divided ? `1px solid ${C.line7}` : 'none', padding: '4px 0' }}>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={onClick}
+        style={{
+          display: 'block', width: '100%', textAlign: 'left', background: 'none',
+          border: 'none', padding: '10px 2px', cursor: disabled ? 'not-allowed' : 'pointer',
+        }}
+      >
+        <div style={{ fontSize: 14.5, fontWeight: 600, color: disabled ? C.ghost2 : C.ink }}>{label}</div>
+        {reason && (
+          <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.mut, marginTop: 2 }}>{reason}</div>
+        )}
+      </button>
+    </div>
+  )
 }
 
 /**
