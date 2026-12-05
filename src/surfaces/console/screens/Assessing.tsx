@@ -2,6 +2,7 @@ import { friendly, UserFacingError } from '../../../api/problems'
 import { disabilityPct } from '../../../api/benefit-case'
 import { useState } from 'react'
 import { Icon } from '../../../components/Icon'
+import { LoadingLine, Spinner } from '../../../components/Spinner'
 import { Pagination } from '../../../components/Pagination'
 import { Sheet } from '../../../components/Sheet'
 import { BenefitCasesByStatusChart } from '../../../components/charts'
@@ -98,7 +99,7 @@ export function ConsoleAssessing() {
     return (
       <>
         <PageTitle>{t.con_as_title}</PageTitle>
-        {failed ? <NotLive what={t.sh_notlive_what_queue} /> : <PageSub>{t.loading}</PageSub>}
+        {failed ? <NotLive what={t.sh_notlive_what_queue} /> : <PageSub><LoadingLine /></PageSub>}
       </>
     )
   }
@@ -270,7 +271,7 @@ function BenefitCaseDetail({
   if (!benefitCase) {
     return (
       <div style={{ padding: '0 15px 15px', borderTop: `1px solid ${C.line7}` }}>
-        {failed ? <NotLive what={t.sh_notlive_what_benefit_case} /> : <div style={{ fontSize: 13, color: C.faint, marginTop: 12 }}>{t.loading}</div>}
+        {failed ? <NotLive what={t.sh_notlive_what_benefit_case} /> : <div style={{ fontSize: 13, color: C.faint, marginTop: 12 }}><LoadingLine /></div>}
       </div>
     )
   }
@@ -458,7 +459,7 @@ function BenefitCaseDetail({
                   disabled={noteTooShort || decideCase.isPending}
                   onClick={() => decide('approve')}
                 >
-                  {t.con_as_approve}
+                  {decideCase.isPending && <Spinner size={15} color={C.surface} />}{t.con_as_approve}
                 </button>
                 {/*
                  * Asking for more is not available in this demo (decision
@@ -489,7 +490,7 @@ function BenefitCaseDetail({
                   disabled={noteTooShort || decideCase.isPending}
                   onClick={() => decide('decline')}
                 >
-                  {t.con_as_decline}
+                  {decideCase.isPending && <Spinner size={15} />}{t.con_as_decline}
                 </button>
                 {noteTooShort && (
                   <span style={{ alignSelf: 'center', fontSize: 12.5, color: C.mut }}>
@@ -552,7 +553,7 @@ function BenefitCaseDetail({
                   disabled={bankCode.length !== 3 || account.length !== 10 || pay.isPending}
                   onClick={() => pay.mutate({ bankCode, accountNumber: account })}
                 >
-                  {pay.isPending ? t.con_sched_sending : t.con_as_send_payment}
+                  {pay.isPending && <Spinner size={15} color={C.surface} />}{pay.isPending ? t.con_sched_sending : t.con_as_send_payment}
                 </button>
               </div>
             </>

@@ -5,7 +5,7 @@ import { dayFirst, naira } from '../../../src/api/format'
 import { docName } from '../../../src/components/docs'
 import { C } from '../../../src/theme/tokens'
 import { benefitKindName, fill, useT } from '../../../src/i18n'
-import { Card, Kicker, Screen, Sub, Title } from '../ui'
+import { Loading, Card, Kicker, Screen, Sub, Title } from '../ui'
 
 /**
  * Where a benefit case has got to.
@@ -39,7 +39,7 @@ export function BenefitCaseTrackScreen() {
     return (
       <Screen>
         <Title>{t.claim_status}</Title>
-        <Sub>{failed ? fill(t.sh_notlive_template, { what: t.sh_notlive_what_benefit_request }) : t.loading}</Sub>
+        {failed ? <Sub>{fill(t.sh_notlive_template, { what: t.sh_notlive_what_benefit_request })}</Sub> : <Loading label={t.loading} />}
       </Screen>
     )
   }

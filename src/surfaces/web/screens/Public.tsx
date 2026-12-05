@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Icon } from '../../../components/Icon'
+import { Spinner } from '../../../components/Spinner'
 import { Kicker, Mono } from '../../../components/primitives'
 import { useAuth } from '../../../api/auth'
 import { useApi } from '../../../api/provider'
@@ -295,7 +296,7 @@ export function WebSignIn() {
             disabled={busy || resuming || identifier.trim() === ''}
             onClick={() => void find()}
           >
-            {busy ? '…' : t.ph_join_find_btn}
+            {busy && <Spinner size={16} color={C.surface} />}{t.ph_join_find_btn}
           </button>
           {resuming && (
             <div style={{ fontSize: 12.5, lineHeight: 1.5, color: C.faint, marginTop: 12 }}>
@@ -411,7 +412,7 @@ export function WebSignIn() {
                   disabled={busy || !resolved.maskedPhone}
                   onClick={() => void send()}
                 >
-                  {busy ? '…' : t.ph_join_send_code}
+                  {busy && <Spinner size={16} color={C.surface} />}{t.ph_join_send_code}
                 </button>
                 <button
                   type="button"
@@ -505,7 +506,7 @@ export function WebSignIn() {
                 className="btn-inline"
                 style={{ fontSize: 12.5, whiteSpace: 'nowrap' }}
               >
-                {t.ph_join_resend}
+                {busy && <Spinner size={13} />}{t.ph_join_resend}
               </button>
             </div>
             {codeFromOutbox && (
@@ -522,7 +523,7 @@ export function WebSignIn() {
               disabled={busy || code.length !== 6}
               onClick={() => void verify()}
             >
-              {busy ? '…' : t.ph_join_verify}
+              {busy && <Spinner size={16} color={C.surface} />}{t.ph_join_verify}
             </button>
           </div>
           {error && <SignInProblem message={error} />}
@@ -615,7 +616,7 @@ export function WebSignIn() {
                   disabled={busy || !preview || !tier}
                   onClick={() => void confirm()}
                 >
-                  {busy ? '…' : t.ph_join_agree}
+                  {busy && <Spinner size={16} color={C.surface} />}{t.ph_join_agree}
                 </button>
                 <button
                   type="button"
@@ -623,7 +624,7 @@ export function WebSignIn() {
                   disabled={busy}
                   onClick={() => void decline()}
                 >
-                  {t.ph_join_decline}
+                  {busy && <Spinner size={16} />}{t.ph_join_decline}
                 </button>
               </div>
             </>
@@ -808,7 +809,7 @@ export function WebNextOfKin() {
             disabled={busy || cspId.length < 6 || msisdn.replace(/\D/g, '').length < 10}
             onClick={() => void ask()}
           >
-            {busy ? '…' : t.start_funeral}
+            {busy && <Spinner size={16} color={C.surface} />}{t.start_funeral}
           </button>
         </>
       ) : (
@@ -841,7 +842,7 @@ export function WebNextOfKin() {
             disabled={busy || code.length !== 6}
             onClick={() => void verify()}
           >
-            {busy ? '…' : t.continue}
+            {busy && <Spinner size={16} color={C.surface} />}{t.continue}
           </button>
         </>
       )}

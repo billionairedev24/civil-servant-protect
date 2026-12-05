@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { friendly } from '../../../api/problems'
 import { Icon } from '../../../components/Icon'
+import { Spinner } from '../../../components/Spinner'
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
 import { C } from '../../../theme/tokens'
@@ -162,7 +163,7 @@ export function ConsoleReviewQueue() {
       )}
 
       {reviews === undefined && !failed && (
-        <div style={{ fontSize: 13, color: C.mut, marginTop: 20 }}>{t.con_rev_loading}</div>
+        <div style={{ fontSize: 13, color: C.mut, marginTop: 20 }}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Spinner size={14} />{t.con_rev_loading}</span></div>
       )}
 
       {reviews !== undefined && queue.length === 0 && (
@@ -279,7 +280,7 @@ export function ConsoleReviewQueue() {
                     onClick={() => decide('cleared')}
                   >
                     <Icon name="ph ph-check-circle" size={16} />
-                    {busy ? t.con_rev_recording : t.con_rev_clear}
+                    {busy && <Spinner size={15} color={C.surface} />}{busy ? t.con_rev_recording : t.con_rev_clear}
                   </button>
                   <button
                     type="button"
@@ -289,7 +290,7 @@ export function ConsoleReviewQueue() {
                     onClick={() => decide('rejected')}
                   >
                     <Icon name="ph ph-x-circle" size={16} />
-                    {busy ? t.con_rev_recording : t.con_rev_turn_away}
+                    {busy && <Spinner size={15} />}{busy ? t.con_rev_recording : t.con_rev_turn_away}
                   </button>
                 </div>
                 {!noteReady && (

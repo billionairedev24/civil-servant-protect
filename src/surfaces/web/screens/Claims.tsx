@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Icon } from '../../../components/Icon'
+import { LoadingLine, Spinner } from '../../../components/Spinner'
 import { Kicker, Mono } from '../../../components/primitives'
 import { useBenefitCase, useBenefitAmounts, useMyBenefitCases, useSummary } from '../../../api/queries'
 import {
@@ -302,7 +303,7 @@ export function WebBenefitCase() {
                   )}
                 </>
               ) : amountsQuery.isFetching ? (
-                t.loading
+                <LoadingLine />
               ) : null}
             </div>
           )}
@@ -465,7 +466,7 @@ export function WebBenefitCase() {
           disabled={busy || (clStep === 2 && docs.length > 0 && benefitCase.outstanding > 0)}
           onClick={() => void next()}
         >
-          {benefitCase.opening ? t.benefit_case_opening : t.cl_cta[clStep]}
+          {busy && <Spinner size={16} color={C.surface} />}{benefitCase.opening ? t.benefit_case_opening : t.cl_cta[clStep]}
         </button>
       </div>
 
@@ -524,7 +525,7 @@ export function WebBenefitCaseTrack() {
     return (
       <div className="rise page">
         <PageTitle>{t.claim_status}</PageTitle>
-        {failed ? <NotLive what={t.sh_notlive_what_benefit_request} /> : <div style={{ fontSize: 14, color: C.mut, marginTop: 4 }}>{t.loading}</div>}
+        {failed ? <NotLive what={t.sh_notlive_what_benefit_request} /> : <div style={{ fontSize: 14, color: C.mut, marginTop: 4 }}><LoadingLine /></div>}
       </div>
     )
   }

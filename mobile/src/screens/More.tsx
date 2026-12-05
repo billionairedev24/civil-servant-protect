@@ -5,7 +5,7 @@ import { naira } from '../../../src/api/format'
 import { LANGS, useT, type Lang } from '../../../src/i18n'
 import { C } from '../../../src/theme/tokens'
 import { rememberedCard } from '../storage'
-import { Button, Card, Kicker, Pick, Screen, Sub, Title } from '../ui'
+import { Loading, Button, Card, Kicker, Pick, Screen, Sub, Title } from '../ui'
 
 /**
  * Everything that is not one of the three things a member opens the app for.
@@ -33,7 +33,7 @@ export function MoreScreen({
   if (!summary) {
     return (
       <Screen>
-        <Title>{t.loading}</Title>
+        <Loading label={t.loading} />
       </Screen>
     )
   }

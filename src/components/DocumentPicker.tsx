@@ -1,8 +1,7 @@
 import { useRef } from 'react'
-import { Icon } from './Icon'
+import { Spinner } from './Spinner'
 import { useT } from '../i18n'
 import { ACCEPTED, docName } from './docs'
-import { C } from '../theme/tokens'
 import type { DocState } from '../api/benefit-case'
 
 export { ACCEPTED, docName }
@@ -48,7 +47,7 @@ export function DocumentPicker({
           opacity: sending ? 0.6 : 1,
         }}
       >
-        {sending && <Icon name="ph ph-circle-notch" size={14} color={C.g} />}
+        {sending && <Spinner size={14} />}
         {label ?? (sending ? t.doc_sending : done ? t.doc_replace : t.doc_add)}
       </button>
       <input

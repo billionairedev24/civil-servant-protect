@@ -67,11 +67,25 @@ public class AuthServerLoginController {
             input:focus { outline: none; border-color: #046A38; }
             button[type=submit] { width: 100%%; margin-top: 18px; height: 46px; border: 0; border-radius: 10px; background: #046A38; color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }
             button[type=submit]:hover { background: #03502A; }
+            button[type=submit]:disabled { opacity: .7; cursor: default; }
             .alert { padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-bottom: 12px; }
             .err { background: #FBEFEA; border: 1px solid #E2B3A3; color: #7C2B14; }
             .ok { background: #E8F1EC; border: 1px solid #A9C5B6; color: #03502A; }
             .forgot { margin: 16px 0 0; text-align: center; font-size: 13.5px; }
             .forgot a { color: #046A38; }
+            /*
+             * Small print, moved here from the console app's old sign-in card
+             * when that card was removed: the console now sends the browser
+             * straight to this page, so the two notes that lived on the card
+             * — members belong at the member app, sessions end after 20 idle
+             * minutes — belong here, under the form. English only: this page
+             * has no locale machinery, and it is the page, not the app.
+             */
+            .fine { margin: 18px 0 0; padding-top: 14px; border-top: 1px solid #E7E5DC; }
+            .fine p { margin: 0 0 6px; font-size: 12.5px; line-height: 1.55; color: #8A938C; }
+            .fine p:last-child { margin-bottom: 0; }
+            .spin { display: inline-block; width: 14px; height: 14px; border: 2px solid rgba(255,255,255,.4); border-top-color: #fff; border-radius: 50%%; animation: csp-spin .8s linear infinite; vertical-align: -2px; margin-right: 8px; }
+            @keyframes csp-spin { to { transform: rotate(360deg); } }
           </style>
         </head>
         <body>
@@ -89,7 +103,21 @@ public class AuthServerLoginController {
               <button type="submit">Sign in</button>
             </form>
             <p class="forgot"><a href="%s">Forgot password?</a></p>
+            <div class="fine">
+              <p>This is for staff who run the scheme for an employer. If you are a member of the scheme yourself, sign in at the member app with your phone number.</p>
+              <p>Sessions end after 20 minutes idle.</p>
+            </div>
           </main>
+          <script>
+            // The sign-in posts and the page turns over: disable the button
+            // and show a spinner while the server answers, so a slow post
+            // cannot be submitted twice and does not read as a dead click.
+            document.querySelector('form').addEventListener('submit', function () {
+              var b = this.querySelector('button[type=submit]');
+              b.disabled = true;
+              b.innerHTML = '<span class="spin"></span>Signing in\\u2026';
+            });
+          </script>
         </body>
         </html>
         """.formatted(banner, csrfField, escape(forgotUrl(request)));

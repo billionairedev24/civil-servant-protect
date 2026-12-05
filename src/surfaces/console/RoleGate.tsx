@@ -1,21 +1,27 @@
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../api/auth'
 import { PageSub, PageTitle } from '../../components/surface'
+import { Spinner } from '../../components/Spinner'
 import { fill, useT } from '../../i18n'
 
 /** While the session is still loading: no nav, no screen, nothing that
     flashes into something else a beat later. The session is one fast read
-    and is usually cached, so this is brief. */
-export function ConsoleLoading() {
+    and is usually cached, so this is brief. The spinner is the shared one —
+    see `components/Spinner.tsx` — not a second loader invented here. */
+export function ConsoleLoading({ label }: { label?: string }) {
   const t = useT()
   return (
     <div
+      role="status"
       style={{
         minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center',
         background: '#F7F6F2', padding: 24,
       }}
     >
-      <div style={{ fontSize: 13.5, color: '#6B7280' }}>{t.loading}</div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13.5, color: '#6B7280' }}>
+        <Spinner size={17} color="#6B7280" />
+        {label ?? t.loading}
+      </div>
     </div>
   )
 }

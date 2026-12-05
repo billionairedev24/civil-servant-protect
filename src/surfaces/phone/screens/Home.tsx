@@ -1,4 +1,5 @@
 import { Icon } from '../../../components/Icon'
+import { LoadingLine } from '../../../components/Spinner'
 import { Kicker, Mono } from '../../../components/primitives'
 import { initialsOf } from '../../../api/format'
 import { useBeneficiaries, useMyBenefitCases, useSummary } from '../../../api/queries'
@@ -16,7 +17,7 @@ export function HomeScreen() {
   if (!summary || !nominated || !mine) {
     return (
       <Screen scroll>
-        <div style={{ fontSize: 13, color: C.faint, paddingTop: 10 }}>{t.loading}</div>
+        <div style={{ fontSize: 13, color: C.faint, paddingTop: 10 }}><LoadingLine /></div>
       </Screen>
     )
   }

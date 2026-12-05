@@ -5,7 +5,7 @@ import { useLive } from '../../../src/api/live'
 import { dayFirst, titleCase } from '../../../src/api/format'
 import { C } from '../../../src/theme/tokens'
 import { fill, useT } from '../../../src/i18n'
-import { Button, Card, Kicker, Screen, Sub, Title } from '../ui'
+import { Loading, Button, Card, Kicker, Screen, Sub, Title } from '../ui'
 
 /**
  * Who gets paid, and in what proportion.
@@ -28,7 +28,7 @@ export function BeneficiariesScreen() {
     return (
       <Screen>
         <Title>{t.benes_title}</Title>
-        <Sub>{failed ? fill(t.sh_notlive_template, { what: t.sh_notlive_what_named }) : t.loading}</Sub>
+        {failed ? <Sub>{fill(t.sh_notlive_template, { what: t.sh_notlive_what_named })}</Sub> : <Loading label={t.loading} />}
       </Screen>
     )
   }

@@ -4,6 +4,7 @@ import type { OutboxMessage } from '../../../api/types'
 import { LONG_MONTHS } from '../../../api/format'
 import { C } from '../../../theme/tokens'
 import { Icon } from '../../../components/Icon'
+import { Spinner } from '../../../components/Spinner'
 import { Mono } from '../../../components/primitives'
 import { fill, useT, type Strings } from '../../../i18n'
 
@@ -159,13 +160,13 @@ function ConsoleOutboxScreen() {
             opacity: outbox.isFetching ? 0.6 : 1,
           }}
         >
-          <Icon name="ph ph-arrow-clockwise" size={14} color={C.mut} />
+          {outbox.isFetching ? <Spinner size={14} color={C.mut} /> : <Icon name="ph ph-arrow-clockwise" size={14} color={C.mut} />}
           {outbox.isFetching ? t.con_out_checking : t.con_out_refresh}
         </button>
       </div>
 
       {outbox.isPending && (
-        <p style={{ fontSize: 14, color: C.mut, marginTop: 24 }}>{t.con_out_checking_outbox}</p>
+        <p style={{ fontSize: 14, color: C.mut, marginTop: 24 }}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Spinner size={14} />{t.con_out_checking_outbox}</span></p>
       )}
 
       {failed && (

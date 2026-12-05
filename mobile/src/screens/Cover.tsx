@@ -4,7 +4,7 @@ import { useLive } from '../../../src/api/live'
 import { BENEFIT_LABEL_INDEX, benefitValue, naira, titleCase } from '../../../src/api/format'
 import { C } from '../../../src/theme/tokens'
 import { fill, useT } from '../../../src/i18n'
-import { Card, Kicker, RecordRow, Screen, Sub, Title } from '../ui'
+import { Loading, Card, Kicker, RecordRow, Screen, Sub, Title } from '../ui'
 
 /**
  * What this member's plan actually pays.
@@ -22,7 +22,7 @@ export function CoverScreen() {
   if (!summary || !schedule) {
     return (
       <Screen>
-        <Title>{t.loading}</Title>
+        <Loading label={t.loading} />
       </Screen>
     )
   }

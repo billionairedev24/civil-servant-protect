@@ -1,4 +1,5 @@
 import { Icon } from '../../../components/Icon'
+import { LoadingLine } from '../../../components/Spinner'
 import { Kicker } from '../../../components/primitives'
 import { LANGS, type Lang } from '../../../i18n'
 import { C } from '../../../theme/tokens'
@@ -39,7 +40,7 @@ export function WebProfile() {
     return (
       <div className="rise page">
         <PageTitle>{t.mw_profile_title}</PageTitle>
-        {failed ? <NotLive what={t.sh_notlive_what_record} /> : <PageSub>{t.loading}</PageSub>}
+        {failed ? <NotLive what={t.sh_notlive_what_record} /> : <PageSub><LoadingLine /></PageSub>}
       </div>
     )
   }
@@ -223,7 +224,7 @@ function MyConsentPanel({
           {t.mw_consent_no_joining}
         </div>
       ) : loading ? (
-        <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 9 }}>{t.loading}</div>
+        <div style={{ fontSize: 13, lineHeight: 1.55, color: C.mut, marginTop: 9 }}><LoadingLine /></div>
       ) : consent ? (
         <div style={{ marginTop: 9 }}>
           {[

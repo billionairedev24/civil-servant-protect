@@ -86,6 +86,22 @@ button:focus-visible,
   }
 }
 
+/*
+ * The one loading motion in the app. A spinner is the `ph-circle-notch`
+ * glyph turning on this keyframe — see `src/components/Spinner.tsx`, the
+ * only place a loading indicator is built — never a second animation, so a
+ * wait reads the same on every surface.
+ */
+@keyframes csp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.csp-spin {
+  animation: csp-spin 0.9s linear infinite;
+}
+
 @keyframes rise {
   from {
     opacity: 0;

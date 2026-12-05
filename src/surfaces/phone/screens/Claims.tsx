@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Icon } from '../../../components/Icon'
+import { LoadingLine, Spinner } from '../../../components/Spinner'
 import { Mono, RecordRow, StepBars } from '../../../components/primitives'
 import { useBenefitAmounts, useBenefitCase, useMyBenefitCases, useSummary } from '../../../api/queries'
 import {
@@ -433,7 +434,7 @@ export function BenefitCaseScreen() {
           disabled={busy || (clStep === 2 && docs.length > 0 && benefitCase.outstanding > 0)}
           onClick={() => void next()}
         >
-          {benefitCase.opening ? t.benefit_case_opening : t.cl_cta[clStep]}
+          {busy && <Spinner size={16} color={C.surface} />}{benefitCase.opening ? t.benefit_case_opening : t.cl_cta[clStep]}
         </button>
       </div>
     </Screen>
@@ -471,7 +472,7 @@ export function BenefitCaseTrackScreen() {
     }
     return (
       <Screen scroll>
-        {failed ? <NotLive what={t.sh_notlive_what_benefit_request} /> : <div style={{ fontSize: 13.5, color: C.mut, paddingTop: 14 }}>{t.loading}</div>}
+        {failed ? <NotLive what={t.sh_notlive_what_benefit_request} /> : <div style={{ fontSize: 13.5, color: C.mut, paddingTop: 14 }}><LoadingLine /></div>}
       </Screen>
     )
   }

@@ -1,4 +1,5 @@
 import { Icon } from '../../../components/Icon'
+import { LoadingLine } from '../../../components/Spinner'
 import { Kicker, Mono, ScreenTitle, Sub } from '../../../components/primitives'
 import { downloadCsv } from '../../../api/csv'
 import { useContributions, useMyMandate, useSummary } from '../../../api/queries'
@@ -126,7 +127,7 @@ export function ContributionsScreen() {
     return (
       <Screen scroll>
         <ScreenTitle style={{ paddingTop: 12 }}>{t.paid_title}</ScreenTitle>
-        {failed ? <NotLive what={t.sh_notlive_what_contributions} /> : <Sub>{t.loading}</Sub>}
+        {failed ? <NotLive what={t.sh_notlive_what_contributions} /> : <Sub><LoadingLine /></Sub>}
       </Screen>
     )
   }

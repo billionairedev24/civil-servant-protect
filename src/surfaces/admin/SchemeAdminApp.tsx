@@ -71,14 +71,15 @@ export function SchemeAdminApp({
 }) {
   const { pathname } = useLocation()
   const nav = useNavigate()
-  const t = useT()
   const navigate = (to: ConsoleScreen) =>
     nav({ pathname: ADMIN_URLS[to], search: window.location.search })
 
-  // Live and signed out: the front door, not a dashboard full of empty panels.
-  // On fixtures `signedIn` is always true, so the demo is unchanged.
+  // Live and signed out: straight to the sign-in page — the same direct
+  // login as the console (see `ConsoleSignIn`): no landing card, a spinner
+  // while the redirect or the code exchange is in flight. On fixtures
+  // `signedIn` is always true, so the demo is unchanged.
   const { signedIn } = useAuth()
-  if (!signedIn) return <ConsoleSignIn title={t.adm_signin_title} />
+  if (!signedIn) return <ConsoleSignIn />
 
   return (
     <ConsoleStateProvider

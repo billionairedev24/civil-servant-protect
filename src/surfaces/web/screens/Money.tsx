@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { Icon } from '../../../components/Icon'
+import { LoadingLine, Spinner } from '../../../components/Spinner'
 import { Kicker, Mono } from '../../../components/primitives'
 import { C, MONO } from '../../../theme/tokens'
 import { BENE_RULES } from '../data'
@@ -37,7 +38,7 @@ export function WebContributions() {
     return (
       <div className="rise page">
         <PageTitle>{t.paid_title}</PageTitle>
-        {failed ? <NotLive what={t.sh_notlive_what_contributions} /> : <PageSub>{t.loading}</PageSub>}
+        {failed ? <NotLive what={t.sh_notlive_what_contributions} /> : <PageSub><LoadingLine /></PageSub>}
       </div>
     )
   }
@@ -296,7 +297,7 @@ export function WebBeneficiaries() {
     return (
       <div className="rise page">
         <PageTitle>{t.benes_title}</PageTitle>
-        {failed ? <NotLive what={t.sh_notlive_what_named} /> : <PageSub>{t.loading}</PageSub>}
+        {failed ? <NotLive what={t.sh_notlive_what_named} /> : <PageSub><LoadingLine /></PageSub>}
       </div>
     )
   }
@@ -610,7 +611,7 @@ export function WebBeneficiaries() {
             disabled={confirm.isPending}
             onClick={() => confirm.mutate(undefined, { onSuccess: () => go('home') })}
           >
-            {confirm.isPending ? '…' : t.confirm_correct}
+            {confirm.isPending && <Spinner size={15} color={C.surface} />}{t.confirm_correct}
           </button>
         )}
       </div>

@@ -69,8 +69,11 @@ export function SponsorConsoleApp({
   const navigate = (to: ConsoleScreen) =>
     nav({ pathname: CONSOLE_URLS[to], search: window.location.search })
 
-  // Live and signed out: the front door, not a dashboard full of empty panels.
-  // On fixtures `signedIn` is always true, so the demo is unchanged.
+  // Live and signed out: straight to the sign-in page, not a dashboard full
+  // of empty panels and not a card in front of the sign-in. `ConsoleSignIn`
+  // redirects to the authorization server's login form on mount and shows a
+  // spinner while the redirect — or the code exchange on the way back — is
+  // in flight. On fixtures `signedIn` is always true, so the demo is unchanged.
   const { signedIn } = useAuth()
   if (!signedIn) return <ConsoleSignIn />
 

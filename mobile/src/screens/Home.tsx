@@ -6,7 +6,7 @@ import { naira } from '../../../src/api/format'
 import { C } from '../../../src/theme/tokens'
 import { useT } from '../../../src/i18n'
 import { rememberCard, rememberedCard } from '../storage'
-import { Button, Card, Kicker, Pick, Screen, Sub, Title } from '../ui'
+import { Loading, Button, Card, Kicker, Pick, Screen, Sub, Title } from '../ui'
 
 /**
  * What a member opens the app to find out.
@@ -45,7 +45,7 @@ export function HomeScreen({
     return (
       <Screen>
         <Text style={s.greeting}>{t.greeting}</Text>
-        <Sub>{t.loading}</Sub>
+        <Loading label={t.loading} />
       </Screen>
     )
   }

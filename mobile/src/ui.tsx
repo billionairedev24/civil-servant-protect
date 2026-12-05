@@ -127,6 +127,22 @@ export function Button({
   )
 }
 
+/**
+ * Spinner plus the "Loading…" line, for a screen whose data has not arrived
+ * yet — the native half of the web's `LoadingLine` in
+ * `src/components/Spinner.tsx`. Same idea, platform idiom: the
+ * ActivityIndicator is the spinner here, so no second loader is invented
+ * per screen.
+ */
+export function Loading({ label }: { label: string }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
+      <ActivityIndicator color={C.g} />
+      <Text style={{ fontSize: 14.5, lineHeight: 21, color: C.mut }}>{label}</Text>
+    </View>
+  )
+}
+
 /** A tappable row — the phone's whole navigation vocabulary, near enough. */
 export function Pick({
   head,

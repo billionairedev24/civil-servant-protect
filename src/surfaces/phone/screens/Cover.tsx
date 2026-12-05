@@ -1,5 +1,6 @@
 import { friendly } from '../../../api/problems'
 import { Icon } from '../../../components/Icon'
+import { LoadingLine, Spinner } from '../../../components/Spinner'
 import { Mono, ScreenTitle, Sub } from '../../../components/primitives'
 import { fill, type Strings } from '../../../i18n'
 import {
@@ -26,7 +27,7 @@ export function ProtectionCardScreen() {
     return (
       <Screen scroll>
         <ScreenTitle style={{ paddingTop: 12 }}>{t.card_title}</ScreenTitle>
-        {failed ? <NotLive what={t.sh_notlive_what_card} /> : <Sub>{t.loading}</Sub>}
+        {failed ? <NotLive what={t.sh_notlive_what_card} /> : <Sub><LoadingLine /></Sub>}
       </Screen>
     )
   }
@@ -179,7 +180,7 @@ export function BenefitsScreen() {
     return (
       <Screen scroll>
         <ScreenTitle style={{ paddingTop: 12 }}>{t.cover_title}</ScreenTitle>
-        {failed ? <NotLive what={t.sh_notlive_what_schedule} /> : <Sub>{t.loading}</Sub>}
+        {failed ? <NotLive what={t.sh_notlive_what_schedule} /> : <Sub><LoadingLine /></Sub>}
       </Screen>
     )
   }
@@ -242,7 +243,7 @@ export function BeneficiariesScreen() {
     return (
       <Screen scroll>
         <ScreenTitle style={{ paddingTop: 12 }}>{t.benes_title}</ScreenTitle>
-        {failed ? <NotLive what={t.sh_notlive_what_named} /> : <Sub>{t.loading}</Sub>}
+        {failed ? <NotLive what={t.sh_notlive_what_named} /> : <Sub><LoadingLine /></Sub>}
       </Screen>
     )
   }
@@ -332,7 +333,7 @@ export function BeneConfirmScreen() {
   if (!nominated) {
     return (
       <Screen scroll>
-        {failed ? <NotLive what={t.sh_notlive_what_named} /> : <Sub>{t.loading}</Sub>}
+        {failed ? <NotLive what={t.sh_notlive_what_named} /> : <Sub><LoadingLine /></Sub>}
       </Screen>
     )
   }
@@ -442,7 +443,7 @@ export function BeneConfirmScreen() {
           disabled={confirm.isPending}
           onClick={yes}
         >
-          {confirm.isPending ? '…' : t.beneconf_yes}
+          {confirm.isPending && <Spinner size={16} color={C.surface} />}{t.beneconf_yes}
         </button>
         <button type="button" className="btn btn-md btn-secondary" style={{ width: '100%' }} onClick={() => go('benes')}>
           {t.beneconf_changed}
@@ -471,7 +472,7 @@ export function FamilyScreen() {
     return (
       <Screen scroll>
         <ScreenTitle style={{ paddingTop: 12 }}>{t.fam_title}</ScreenTitle>
-        {failed ? <NotLive what={t.sh_notlive_what_family_benefit} /> : <Sub>{t.loading}</Sub>}
+        {failed ? <NotLive what={t.sh_notlive_what_family_benefit} /> : <Sub><LoadingLine /></Sub>}
       </Screen>
     )
   }

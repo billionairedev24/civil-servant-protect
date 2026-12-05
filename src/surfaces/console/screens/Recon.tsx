@@ -3,6 +3,7 @@ import { ApiError } from '../../../api/client'
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { Icon } from '../../../components/Icon'
+import { LoadingLine, Spinner } from '../../../components/Spinner'
 import { Pagination } from '../../../components/Pagination'
 import { Sheet } from '../../../components/Sheet'
 import { ExceptionsByKindChart } from '../../../components/charts'
@@ -217,7 +218,7 @@ export function ConsoleRecon() {
     return (
       <>
         <PageTitle>{t.con_recon_title}</PageTitle>
-        {failed ? <NotLive what={t.sh_notlive_what_reconciliation} /> : <PageSub>{t.loading}</PageSub>}
+        {failed ? <NotLive what={t.sh_notlive_what_reconciliation} /> : <PageSub><LoadingLine /></PageSub>}
       </>
     )
   }
@@ -570,7 +571,7 @@ export function ConsoleRecon() {
             onClick={() => setConfirmingClose(true)}
           >
             <Icon name="ph ph-check-circle" size={16} />
-            {close.isPending ? t.con_recon_closing : t.con_recon_finish}
+            {close.isPending && <Spinner size={15} color={C.surface} />}{close.isPending ? t.con_recon_closing : t.con_recon_finish}
           </button>
         )}
       </div>
@@ -605,7 +606,7 @@ export function ConsoleRecon() {
               onClick={closeCycle}
             >
               <Icon name="ph ph-check-circle" size={16} />
-              {close.isPending ? t.con_recon_closing : fill(t.con_recon_finish_month, { month: monthName(cyclePeriod) })}
+              {close.isPending && <Spinner size={15} color={C.surface} />}{close.isPending ? t.con_recon_closing : fill(t.con_recon_finish_month, { month: monthName(cyclePeriod) })}
             </button>
             <button
               type="button"
@@ -1120,7 +1121,7 @@ export function ConsoleException() {
         ) : (
           <>
             <PageTitle>{t.con_nav_recon}</PageTitle>
-            {failed ? <NotLive what={t.sh_notlive_what_exception} /> : <PageSub>{t.loading}</PageSub>}
+            {failed ? <NotLive what={t.sh_notlive_what_exception} /> : <PageSub><LoadingLine /></PageSub>}
           </>
         )}
       </>

@@ -6,7 +6,7 @@ import { dayFirst, naira, titleCase } from '../../../src/api/format'
 import { C } from '../../../src/theme/tokens'
 import { useT } from '../../../src/i18n'
 import { rememberQr, rememberedCard, rememberedQr } from '../storage'
-import { Card, Kicker, RecordRow, Screen, Sub, Title } from '../ui'
+import { Loading, Card, Kicker, RecordRow, Screen, Sub, Title } from '../ui'
 
 /**
  * The protection card, which has to work with no network.
@@ -62,7 +62,7 @@ export function CardScreen() {
         {failed ? (
           <Sub>{t.ph_card_load_failed}</Sub>
         ) : (
-          <Sub>{t.loading}</Sub>
+          <Loading label={t.loading} />
         )}
       </Screen>
     )

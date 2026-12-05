@@ -1,4 +1,5 @@
 import { Icon } from '../../../components/Icon'
+import { LoadingLine } from '../../../components/Spinner'
 import { MdaComparisonChart } from '../../../components/charts'
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
@@ -28,7 +29,7 @@ export function SchemeDashboardView({ onPickMda }: { onPickMda?: () => void } = 
     return (
       <>
         <PageTitle>{t.con_sch_title}</PageTitle>
-        {failed ? <NotLive what={t.sh_notlive_what_overview} /> : <PageSub>{t.loading}</PageSub>}
+        {failed ? <NotLive what={t.sh_notlive_what_overview} /> : <PageSub><LoadingLine /></PageSub>}
       </>
     )
   }

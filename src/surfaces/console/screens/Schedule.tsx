@@ -1,6 +1,7 @@
 import { friendly } from '../../../api/problems'
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../../../components/Icon'
+import { LoadingLine, Spinner } from '../../../components/Spinner'
 import { BatchStatusChart } from '../../../components/charts'
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
@@ -104,7 +105,7 @@ export function ConsoleSchedule() {
     return (
       <>
         <PageTitle>{t.con_sched_title}</PageTitle>
-        <PageSub>{t.loading}</PageSub>
+        <PageSub><LoadingLine /></PageSub>
       </>
     )
   }
@@ -123,7 +124,7 @@ export function ConsoleSchedule() {
       return (
         <>
           <PageTitle>{t.con_sched_title}</PageTitle>
-          {schemeFailed ? <NotLive what={t.sh_notlive_what_overview} /> : <PageSub>{t.loading}</PageSub>}
+          {schemeFailed ? <NotLive what={t.sh_notlive_what_overview} /> : <PageSub><LoadingLine /></PageSub>}
         </>
       )
     }
@@ -144,7 +145,7 @@ export function ConsoleSchedule() {
     return (
       <>
         <PageTitle>{t.con_sched_title}</PageTitle>
-        <PageSub>{t.loading}</PageSub>
+        <PageSub><LoadingLine /></PageSub>
       </>
     )
   }
@@ -336,7 +337,7 @@ export function ConsoleSchedule() {
               onClick={send}
             >
               <Icon name="ph ph-paper-plane-tilt" size={17} />
-              {upload.isPending ? t.con_sched_sending : fill(t.con_sched_send_to, {dest: profile.destShort})}
+              {upload.isPending && <Spinner size={16} color={C.surface} />}{upload.isPending ? t.con_sched_sending : fill(t.con_sched_send_to, {dest: profile.destShort})}
             </button>
             <button
               type="button"
@@ -1292,7 +1293,7 @@ function PayrollBatchPanel(props: {
           onClick={buildBatch}
         >
           <Icon name="ph ph-rows" size={16} />
-          {build.isPending ? t.con_sched_building : t.con_sched_build_batch_btn}
+          {build.isPending && <Spinner size={16} color={C.surface} />}{build.isPending ? t.con_sched_building : t.con_sched_build_batch_btn}
         </button>
       </div>
       <div style={{ fontSize: 12, lineHeight: 1.5, color: C.faint, marginTop: 8 }}>
@@ -1409,7 +1410,7 @@ function PayrollBatchPanel(props: {
               onClick={doAuthorise}
             >
               <Icon name="ph ph-check-circle" size={16} />
-              {authorise.isPending ? t.con_sched_authorising : t.con_sched_authorise}
+              {authorise.isPending && <Spinner size={15} color={C.surface} />}{authorise.isPending ? t.con_sched_authorising : t.con_sched_authorise}
             </button>
             )}
             {mayBuild && (
@@ -1422,7 +1423,7 @@ function PayrollBatchPanel(props: {
               onClick={doSubmit}
             >
               <Icon name="ph ph-paper-plane-tilt" size={16} />
-              {submit.isPending ? t.con_sched_sending : t.con_sched_send_instr}
+              {submit.isPending && <Spinner size={15} color={C.surface} />}{submit.isPending ? t.con_sched_sending : t.con_sched_send_instr}
             </button>
             )}
             {mayBuild && (
@@ -1435,7 +1436,7 @@ function PayrollBatchPanel(props: {
               onClick={doReconcile}
             >
               <Icon name="ph ph-scales" size={16} />
-              {reconcile.isPending ? t.con_sched_reconciling_btn : t.con_sched_reconcile}
+              {reconcile.isPending && <Spinner size={15} color={C.surface} />}{reconcile.isPending ? t.con_sched_reconciling_btn : t.con_sched_reconcile}
             </button>
             )}
             <button
@@ -1492,7 +1493,7 @@ function PayrollBatchPanel(props: {
               onClick={doReceiveExchange}
             >
               <Icon name="ph ph-arrows-left-right" size={16} />
-              {exchangeReturn.isPending ? t.loading : t.con_sched_load_return}
+              {exchangeReturn.isPending && <Spinner size={15} color={C.surface} />}{exchangeReturn.isPending ? t.loading : t.con_sched_load_return}
             </button>
             <button
               type="button"
@@ -1742,7 +1743,7 @@ function BatchProgress({ batch }: { batch: ScheduleBatch }) {
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'baseline' }}>
         <span style={{ fontSize: 13.5, fontWeight: 600, color: done ? C.gd : C.ink }}>
-          {done ? t.con_sched_loaded : t.loading}
+          {done ? t.con_sched_loaded : <LoadingLine />}
         </span>
         <Mono size={12} color={C.mut}>
           {fill(t.con_sched_progress_of, {loaded: batch.loadedCount.toLocaleString('en-NG'), staged: batch.stagedCount.toLocaleString('en-NG')})}

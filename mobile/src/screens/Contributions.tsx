@@ -5,7 +5,7 @@ import { useLive } from '../../../src/api/live'
 import { dayFirst, naira, periodLabel, titleCase } from '../../../src/api/format'
 import { C } from '../../../src/theme/tokens'
 import { fill, useT, type Strings } from '../../../src/i18n'
-import { Card, Kicker, Screen, Sub, Title } from '../ui'
+import { Loading, Card, Kicker, Screen, Sub, Title } from '../ui'
 import type { LedgerRow } from '../../../src/api/types'
 
 /**
@@ -32,7 +32,7 @@ export function ContributionsScreen() {
     return (
       <Screen>
         <Title>{t.more_i[0]}</Title>
-        <Sub>{failed ? fill(t.sh_notlive_template, { what: t.sh_notlive_what_ledger }) : t.loading}</Sub>
+        {failed ? <Sub>{fill(t.sh_notlive_template, { what: t.sh_notlive_what_ledger })}</Sub> : <Loading label={t.loading} />}
       </Screen>
     )
   }

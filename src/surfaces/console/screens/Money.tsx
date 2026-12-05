@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { Icon } from '../../../components/Icon'
+import { LoadingLine, Spinner } from '../../../components/Spinner'
 import { Pagination } from '../../../components/Pagination'
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
@@ -55,7 +56,7 @@ export function ConsoleRemit() {
     return (
       <>
         <PageTitle>{t.con_mon_title}</PageTitle>
-        {failed ? <NotLive what={t.sh_notlive_what_payments} /> : <PageSub>{t.loading}</PageSub>}
+        {failed ? <NotLive what={t.sh_notlive_what_payments} /> : <PageSub><LoadingLine /></PageSub>}
       </>
     )
   }
@@ -280,7 +281,7 @@ export function ConsoleRemit() {
             onClick={receiveFromExchange}
           >
             <Icon name="ph ph-arrows-left-right" size={16} />
-            {exchangeReturn.isPending ? t.loading : t.con_sched_load_return}
+            {exchangeReturn.isPending && <Spinner size={15} color={C.surface} />}{exchangeReturn.isPending ? t.loading : t.con_sched_load_return}
           </button>
           <button
             type="button"
@@ -295,7 +296,7 @@ export function ConsoleRemit() {
             onClick={() => returnFile.current?.click()}
           >
             <Icon name="ph ph-upload-simple" size={16} />
-            {ingest.isPending ? t.con_mon_ingesting : returnFileName || t.con_mon_upload_csv}
+            {ingest.isPending && <Spinner size={15} />}{ingest.isPending ? t.con_mon_ingesting : returnFileName || t.con_mon_upload_csv}
           </button>
           {awaitingBatch && (
             <button

@@ -1,6 +1,7 @@
 import { friendly } from '../../../api/problems'
 import { useEffect, useState } from 'react'
 import { Icon } from '../../../components/Icon'
+import { LoadingLine, Spinner } from '../../../components/Spinner'
 import { Pagination } from '../../../components/Pagination'
 import { Sheet } from '../../../components/Sheet'
 import { Kicker, Mono } from '../../../components/primitives'
@@ -80,7 +81,7 @@ function MemberDetailSheetBody({
   if (loading || !detail) {
     return (
       <div style={{ padding: '24px 0', color: C.mut, fontSize: 13.5 }}>
-        {t.con_ppl_loading_record}
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Spinner size={14} />{t.con_ppl_loading_record}</span>
       </div>
     )
   }
@@ -214,7 +215,7 @@ export function ConsoleRoster() {
     return (
       <>
         <PageTitle>{t.con_nav_members}</PageTitle>
-        {failed ? <NotLive what={t.sh_notlive_what_roster} /> : <PageSub>{t.loading}</PageSub>}
+        {failed ? <NotLive what={t.sh_notlive_what_roster} /> : <PageSub><LoadingLine /></PageSub>}
       </>
     )
   }
@@ -633,7 +634,7 @@ export function ConsoleMembers() {
             title={can('MEMBERS_MANAGE') ? undefined : t.con_ppl_cannot_enrol}
             onClick={assistOne}
           >
-            {enrol.isPending ? t.con_ppl_enrolling : t.con_ppl_verify_enrol}
+            {enrol.isPending && <Spinner size={15} color={C.surface} />}{enrol.isPending ? t.con_ppl_enrolling : t.con_ppl_verify_enrol}
           </button>
 
         </div>
@@ -714,7 +715,7 @@ export function ConsoleMembers() {
             title={can('MEMBERS_MANAGE') ? undefined : t.con_ppl_cannot_remove}
             onClick={removeOne}
           >
-            {leave.isPending ? t.con_ppl_taking_off : t.con_ppl_take_off}
+            {leave.isPending && <Spinner size={15} />}{leave.isPending ? t.con_ppl_taking_off : t.con_ppl_take_off}
           </button>
 
           {leaveProblem && <Problem message={leaveProblem} />}
@@ -880,7 +881,7 @@ export function ConsoleBenefitCases() {
     return (
       <>
         <PageTitle>{t.con_nav_claims}</PageTitle>
-        {failed ? <NotLive what={t.sh_notlive_what_benefit_cases} /> : <PageSub>{t.loading}</PageSub>}
+        {failed ? <NotLive what={t.sh_notlive_what_benefit_cases} /> : <PageSub><LoadingLine /></PageSub>}
       </>
     )
   }

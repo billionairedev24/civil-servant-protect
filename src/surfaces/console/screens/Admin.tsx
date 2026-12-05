@@ -1,6 +1,7 @@
 import { friendly } from '../../../api/problems'
 import { Fragment, useEffect, useState } from 'react'
 import { Icon } from '../../../components/Icon'
+import { LoadingLine, Spinner } from '../../../components/Spinner'
 import {
   BatchStatusChart,
   BenefitCasesByStatusChart,
@@ -71,7 +72,7 @@ export function ConsoleSettings() {
     return (
       <>
         <PageTitle>{t.con_nav_settings}</PageTitle>
-        {trailFailed ? <NotLive what={t.sh_notlive_what_audit_trail} /> : <PageSub>{t.loading}</PageSub>}
+        {trailFailed ? <NotLive what={t.sh_notlive_what_audit_trail} /> : <PageSub><LoadingLine /></PageSub>}
       </>
     )
   }
@@ -396,7 +397,7 @@ function BenefitAmountsPanel() {
         <Kicker size={9.5} style={{ marginTop: 26 }}>{t.adm_ben2_title}</Kicker>
         {failed
           ? <NotLive what={t.adm_ben2_title} />
-          : <div style={{ fontSize: 13, color: C.faint, marginTop: 9 }}>{t.loading}</div>}
+          : <div style={{ fontSize: 13, color: C.faint, marginTop: 9 }}><LoadingLine /></div>}
       </>
     )
   }
@@ -592,7 +593,7 @@ function BenefitAmountsPanel() {
               disabled={!dirty || invalid || save.isPending}
               onClick={submit}
             >
-              {save.isPending ? t.con_sched_sending : t.adm_ben2_save}
+              {save.isPending && <Spinner size={15} color={C.surface} />}{save.isPending ? t.con_sched_sending : t.adm_ben2_save}
             </button>
             {saved && (
               <span style={{ fontSize: 12.5, color: C.gd, paddingBottom: 12 }}>{t.adm_ben2_saved}</span>
@@ -752,7 +753,7 @@ function ChangePasswordCard() {
         disabled={busy || !current || !pw || !pw2}
         onClick={() => void submit()}
       >
-        {t.con_pwd_change_btn}
+        {busy && <Spinner size={16} color={C.surface} />}{t.con_pwd_change_btn}
       </button>
     </Panel>
   )
@@ -838,7 +839,7 @@ function AdminResetForm({ user, onClose }: { user: ConsoleUser; onClose: () => v
           disabled={busy || !pw || !pw2}
           onClick={() => void submit()}
         >
-          {t.adm_pwd_reset_btn}
+          {busy && <Spinner size={16} color={C.surface} />}{t.adm_pwd_reset_btn}
         </button>
         <button type="button" className="btn" onClick={onClose}>
           {t.back}
@@ -993,7 +994,7 @@ function DemoResetPanel() {
               title={!matches ? fill(t.con_adm_reset_type_title, { phrase: RESET_PHRASE }) : undefined}
               onClick={run}
             >
-              {reset.isPending ? t.con_adm_resetting : t.con_adm_wipe}
+              {reset.isPending && <Spinner size={14} />}{reset.isPending ? t.con_adm_resetting : t.con_adm_wipe}
             </button>
             <button
               type="button"
@@ -1380,7 +1381,7 @@ export function ConsoleStuckCalls() {
     return (
       <>
         <PageTitle>{t.adm_nav_stuck}</PageTitle>
-        {failed ? <NotLive what={t.sh_notlive_what_list} /> : <PageSub>{t.loading}</PageSub>}
+        {failed ? <NotLive what={t.sh_notlive_what_list} /> : <PageSub><LoadingLine /></PageSub>}
       </>
     )
   }

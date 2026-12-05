@@ -742,15 +742,11 @@ export interface Strings {
   con_shell_account: string
   con_shell_sign_out: string
   con_shell_member_app: string
-  con_signin_title: string
   con_signin_err_complete: string
   con_signin_err_unavailable: string
   con_signin_err_start: string
-  con_signin_sub: string
   con_signin_taking: string
-  con_signin_continue: string
-  con_signin_footer: string
-  con_signin_session: string
+    con_signin_retry: string
   con_pwd_forgot_link: string
   con_pwd_title: string
   con_pwd_sub: string
@@ -1532,7 +1528,6 @@ export interface Strings {
   adm_tab_collect: string
   adm_tab_cases: string
   adm_tab_more: string
-  adm_signin_title: string
   adm_pwd_reset_btn: string
   adm_pwd_reset_for: string
   adm_pwd_reset_sub: string
@@ -2282,15 +2277,11 @@ export const STRINGS: Record<Lang, Strings> = {
     con_shell_account: "Account",
     con_shell_sign_out: "Sign out",
     con_shell_member_app: "Member app",
-    con_signin_title: "Sponsor console",
     con_signin_err_complete: "We could not complete your sign-in. Please try again.",
     con_signin_err_unavailable: "Sign-in is unavailable at the moment. Please tell your scheme administrator.",
     con_signin_err_start: "We could not start your sign-in. Please try again.",
-    con_signin_sub: "Sign in with your ministry or scheme operations account.",
     con_signin_taking: "Taking you there…",
-    con_signin_continue: "Continue to sign in",
-    con_signin_footer: "This is for staff who run the scheme for an employer. If you are a member of the scheme yourself, sign in at the member app with your phone number.",
-    con_signin_session: "Sessions end after 20 minutes idle.",
+    con_signin_retry: "Try again",
     con_pwd_forgot_link: "Forgot password?",
     con_pwd_title: "Reset your password",
     con_pwd_sub: "Enter your console username. We will send a 6-digit code to your scheme email — in the demo, read it in the demo outbox.",
@@ -3070,7 +3061,6 @@ export const STRINGS: Record<Lang, Strings> = {
     adm_tab_collect: "Collect",
     adm_tab_cases: "Cases",
     adm_tab_more: "More",
-    adm_signin_title: "Scheme admin",
     adm_pwd_reset_btn: "Reset password",
     adm_pwd_reset_for: "Reset password for {name}",
     adm_pwd_reset_sub: "Set a new password for this officer. They will need it the next time they sign in — tell them what it is.",
@@ -3814,15 +3804,11 @@ export const STRINGS: Record<Lang, Strings> = {
     con_shell_account: "Asusu",
     con_shell_sign_out: "Fita",
     con_shell_member_app: "App na memba",
-    con_signin_title: "Naʼurar mai tallafa",
     con_signin_err_complete: "Ba mu iya kammala shigarka ba. Da fatan za a sake gwadawa.",
     con_signin_err_unavailable: "Shiga ba ya nan a yanzu. Da fatan za a gaya wa mai gudanar da shirin.",
     con_signin_err_start: "Ba mu iya fara shigarka ba. Da fatan za a sake gwadawa.",
-    con_signin_sub: "Shiga da asusun maʼaikatarka ko na ayyukan shirin.",
     con_signin_taking: "Ana kai ka can…",
-    con_signin_continue: "Ci gaba da shiga",
-    con_signin_footer: "Wannan don maʼaikatan da ke gudanar da shirin ga maʼaikaci ne. Idan kai memba ne na shirin da kanka, shiga a app na memba da lambar wayarka.",
-    con_signin_session: "Zama yana ƙarewa bayan mintuna 20 ba tare da aiki ba.",
+    con_signin_retry: "Sake gwadawa",
     con_pwd_forgot_link: "Ka manta kalmar sirri?",
     con_pwd_title: "Sake saita kalmar sirrinka",
     con_pwd_sub: "Shigar da sunan mai amfani na kọnsol ɗinka. Za mu aiko lambar lambobi shida zuwa imel ɗin tsarinka — a cikin demo, karanta ta a cikin akwatin demo.",
@@ -4602,7 +4588,6 @@ export const STRINGS: Record<Lang, Strings> = {
     adm_tab_collect: "Tara",
     adm_tab_cases: "Lamurra",
     adm_tab_more: "Ƙari",
-    adm_signin_title: "Mai gudanar da tsari",
     adm_pwd_reset_btn: "Sake saita kalmar sirri",
     adm_pwd_reset_for: "Sake saita kalmar sirri ga {name}",
     adm_pwd_reset_sub: "Saita sabuwar kalmar sirri ga wannan jami'i. Za su buƙace ta a lokacin da za su shiga na gaba — faɗa musu mene ne.",
@@ -5346,15 +5331,11 @@ export const STRINGS: Record<Lang, Strings> = {
     con_shell_account: "Àkántì",
     con_shell_sign_out: "Jáde",
     con_shell_member_app: "Àpù ìjọ",
-    con_signin_title: "Kọ́nsọ́ọ̀lù olùrànwọ́",
     con_signin_err_complete: "A kò lè parí ìwọlé rẹ. Jọ̀wọ́ gbìyànjú lẹ́ẹ̀kan sí i.",
     con_signin_err_unavailable: "Ìwọlé kò sí ní ìsinsìnyí. Jọ̀wọ́ sọ fún adarí ẹgbẹ́ náà.",
     con_signin_err_start: "A kò lè bẹ̀rẹ̀ ìwọlé rẹ. Jọ̀wọ́ gbìyànjú lẹ́ẹ̀kan sí i.",
-    con_signin_sub: "Wọlé pẹ̀lú àkántì iléeṣẹ́ rẹ tàbí ti iṣẹ́ ẹgbẹ́.",
     con_signin_taking: "A ń mú ọ lọ…",
-    con_signin_continue: "Tẹ̀síwájú láti wọlé",
-    con_signin_footer: "Èyí jẹ́ fún òṣìṣẹ́ tí ó ń ṣe ẹgbẹ́ náà fún agbanisíṣẹ́. Tí ìwọ fúnra rẹ bá jẹ́ ọmọ ẹgbẹ́, wọlé ní àpù ọmọ ẹgbẹ́ pẹ̀lú nọ́mbà fóònù rẹ.",
-    con_signin_session: "Àkókò ìjókòó parí lẹ́yìn ìṣẹ́jú 20 tí kò sí ìṣiṣẹ́.",
+    con_signin_retry: "Gbìyànjú lẹ́ẹ̀kan sí i",
     con_pwd_forgot_link: "Ṣé o gbàgbé ọ̀rọ̀ ìpamọ́?",
     con_pwd_title: "Tún ọ̀rọ̀ ìpamọ́ rẹ ṣe",
     con_pwd_sub: "Tẹ orúkọ ìjọba console rẹ. A óo ránṣẹ́ koodu nọ́mbà mẹ́fà sí ímeèlì ètò rẹ — nínú ìfihàn, ka á nínú àpótí ìfihàn.",
@@ -6134,7 +6115,6 @@ export const STRINGS: Record<Lang, Strings> = {
     adm_tab_collect: "Gba",
     adm_tab_cases: "Ẹjọ́",
     adm_tab_more: "Òmíràn",
-    adm_signin_title: "Alábòójútó ètò",
     adm_pwd_reset_btn: "Tún ọ̀rọ̀ ìpamọ́ ṣe",
     adm_pwd_reset_for: "Tún ọ̀rọ̀ ìpamọ́ ṣe fún {name}",
     adm_pwd_reset_sub: "Ṣe ọ̀rọ̀ ìpamọ́ tuntun fún òṣìṣẹ́ yìí. Wọn yóò nílò rẹ̀ nígbà tí wọn bá wọlé lẹ́ẹ̀kan sí i — sọ fún wọn ohun tí ó jẹ́.",
@@ -6878,15 +6858,11 @@ export const STRINGS: Record<Lang, Strings> = {
     con_shell_account: "Akaụntụ",
     con_shell_sign_out: "Pụọ",
     con_shell_member_app: "Ngwa otu",
-    con_signin_title: "Kọnsọl onye nkwado",
     con_signin_err_complete: "Anyị enweghị ike imecha nbanye gị. Biko nwaa ọzọ.",
     con_signin_err_unavailable: "Nbanye adịghị ugbu a. Biko gwa onye nchịkwa atụmatụ.",
     con_signin_err_start: "Anyị enweghị ike ịmalite nbanye gị. Biko nwaa ọzọ.",
-    con_signin_sub: "Jiri akaụntụ ministri gị ma ọ bụ nke ọrụ atụmatụ banye.",
     con_signin_taking: "Na-akpọrọ gị ebe ahụ…",
-    con_signin_continue: "Gaa nʼihu ịbanye",
-    con_signin_footer: "Nke a bụ maka ndị ọrụ na-ahụ maka atụmatụ maka onye ọrụ. Ọ bụrụ na ị bụ onye otu nʼonwe gị, jiri nọmba ekwentị gị banye na ngwa otu.",
-    con_signin_session: "Oge na-agwụ mgbe nkeji 20 na-enweghị ọrụ.",
+    con_signin_retry: "Nwaa ọzọ",
     con_pwd_forgot_link: "Ị chefuru okwuntughe?",
     con_pwd_title: "Tọgharịa okwuntughe gị",
     con_pwd_sub: "Tinye aha njirimara console gị. Anyị ga-eziga koodu ọnụọgụgụ isii na email atụmatụ gị — na demo, gụọ ya na igbe demo.",
@@ -7666,7 +7642,6 @@ export const STRINGS: Record<Lang, Strings> = {
     adm_tab_collect: "Chịkọta",
     adm_tab_cases: "Okwu",
     adm_tab_more: "Ọzọ",
-    adm_signin_title: "Onye nchịkwa atụmatụ",
     adm_pwd_reset_btn: "Tọgharịa okwuntughe",
     adm_pwd_reset_for: "Tọgharịa okwuntughe maka {name}",
     adm_pwd_reset_sub: "Tọọ okwuntughe ọhụrụ maka onye ọrụ a. Ha ga-achọ ya oge ọzọ ha ga-abanye — gwa ha ihe ọ bụ.",
@@ -8410,15 +8385,11 @@ export const STRINGS: Record<Lang, Strings> = {
     con_shell_account: "Account",
     con_shell_sign_out: "Sign out",
     con_shell_member_app: "Member app",
-    con_signin_title: "Sponsor console",
     con_signin_err_complete: "We no fit complete your sign-in. Abeg try again.",
     con_signin_err_unavailable: "Sign-in no dey now. Abeg tell your scheme administrator.",
     con_signin_err_start: "We no fit start your sign-in. Abeg try again.",
-    con_signin_sub: "Sign in with your ministry or scheme operations account.",
     con_signin_taking: "E dey take you go there…",
-    con_signin_continue: "Continue to sign in",
-    con_signin_footer: "Dis one na for staff wey dey run di scheme for employer. If you be member yourself, sign in for member app with your phone number.",
-    con_signin_session: "Sessions dey end after 20 minutes idle.",
+    con_signin_retry: "Try again",
     con_pwd_forgot_link: "You forget your password?",
     con_pwd_title: "Reset your password",
     con_pwd_sub: "Enter your console username. We go send 6-digit code to your scheme email — for demo, read am for demo outbox.",
@@ -9198,7 +9169,6 @@ export const STRINGS: Record<Lang, Strings> = {
     adm_tab_collect: "Collect",
     adm_tab_cases: "Cases",
     adm_tab_more: "More",
-    adm_signin_title: "Scheme admin",
     adm_pwd_reset_btn: "Reset password",
     adm_pwd_reset_for: "Reset password for {name}",
     adm_pwd_reset_sub: "Set new password for dis officer. Dem go need am next time dem sign in — tell dem wetin e be.",

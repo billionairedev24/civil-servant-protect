@@ -1,4 +1,5 @@
 import { useSchedule } from '../../../api/queries'
+import { LoadingLine } from '../../../components/Spinner'
 import { BENEFIT_LABEL_INDEX, naira, useLive } from '../../../api/live'
 import { C } from '../../../theme/tokens'
 import { useT } from '../../../i18n'
@@ -14,7 +15,7 @@ import { useT } from '../../../i18n'
 export function TierList({ selected, onSelect }: { selected: number; onSelect: (i: number) => void }) {
   const t = useT()
   const { data: schedule } = useLive(useSchedule())
-  if (!schedule) return <div style={{ fontSize: 13, color: C.mut }}>{t.loading}</div>
+  if (!schedule) return <div style={{ fontSize: 13, color: C.mut }}><LoadingLine /></div>
 
   /*
    * The line under each plan: the headline benefit, from that plan's own

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Icon } from '../../../components/Icon'
+import { LoadingLine } from '../../../components/Spinner'
 import { MonthlyContributionsChart } from '../../../components/charts'
 import { Kicker, Mono } from '../../../components/primitives'
 import { PageSub, PageTitle, Panel } from '../../../components/surface'
@@ -225,7 +226,7 @@ function SponsorDashboardView() {
     return (
       <>
         <PageTitle>{t.con_dash_title_cycle}</PageTitle>
-        {failed ? <NotLive what={t.sh_notlive_what_cycle} /> : <PageSub>{t.loading}</PageSub>}
+        {failed ? <NotLive what={t.sh_notlive_what_cycle} /> : <PageSub><LoadingLine /></PageSub>}
       </>
     )
   }

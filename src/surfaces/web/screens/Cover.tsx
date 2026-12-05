@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Icon } from '../../../components/Icon'
+import { LoadingLine, Spinner } from '../../../components/Spinner'
 import { Kicker, Mono } from '../../../components/primitives'
 import { C, MONO } from '../../../theme/tokens'
 import { WEB_ONLY_COVER } from '../data'
@@ -23,7 +24,7 @@ export function WebDashboard() {
     return (
       <div className="rise page">
         <PageTitle>{t.greeting}</PageTitle>
-        {failed ? <NotLive what={t.sh_notlive_what_account} /> : <PageSub>{t.loading}</PageSub>}
+        {failed ? <NotLive what={t.sh_notlive_what_account} /> : <PageSub><LoadingLine /></PageSub>}
       </div>
     )
   }
@@ -255,7 +256,7 @@ export function WebBenefits() {
     return (
       <div className="rise page">
         <PageTitle>{t.cover_title}</PageTitle>
-        {failed ? <NotLive what={t.sh_notlive_what_schedule} /> : <PageSub>{t.loading}</PageSub>}
+        {failed ? <NotLive what={t.sh_notlive_what_schedule} /> : <PageSub><LoadingLine /></PageSub>}
       </div>
     )
   }
@@ -350,7 +351,7 @@ export function WebCard() {
     return (
       <div className="rise page">
         <PageTitle>{t.card_title}</PageTitle>
-        {failed ? <NotLive what={t.sh_notlive_what_card} /> : <PageSub>{t.loading}</PageSub>}
+        {failed ? <NotLive what={t.sh_notlive_what_card} /> : <PageSub><LoadingLine /></PageSub>}
       </div>
     )
   }
@@ -472,7 +473,7 @@ export function WebFamily() {
     return (
       <div className="rise page">
         <PageTitle>{t.fam_title}</PageTitle>
-        {failed ? <NotLive what={t.sh_notlive_what_family_benefit} /> : <PageSub>{t.loading}</PageSub>}
+        {failed ? <NotLive what={t.sh_notlive_what_family_benefit} /> : <PageSub><LoadingLine /></PageSub>}
       </div>
     )
   }
@@ -522,7 +523,7 @@ export function WebFamily() {
                     disabled={remove.isPending}
                     onClick={() => remove.mutate(d.id)}
                   >
-                    {t.benes_remove}
+                    {remove.isPending && <Spinner size={13} />}{t.benes_remove}
                   </button>
                 )}
               </div>
@@ -630,7 +631,7 @@ export function WebFamily() {
               )
             }
           >
-            {add.isPending ? t.mw_adding : t.mw_add_family_benefit}
+            {add.isPending && <Spinner size={15} color={C.surface} />}{add.isPending ? t.mw_adding : t.mw_add_family_benefit}
           </button>
 
           {add.data && (
